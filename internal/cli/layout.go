@@ -1,0 +1,242 @@
+package cli
+
+import (
+	"bytes"
+	"fmt"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"sort"
+	"strings"
+)
+
+type layout struct {
+	root string
+}
+
+type layoutEntry struct {
+	path       string
+	mode       string
+	executable bool
+	symlink    bool
+}
+
+// loadLocalLayout validates that path is the root of a git work tree and
+// records its canonical root.
+func loadLocalLayout(path string) (*layout, error) {
+	if _, err := exec.LookPath("git"); err != nil {
+		return nil, fmt.Errorf("git executable not found in PATH")
+	}
+	abs, err := filepath.Abs(path)
+	if err != nil {
+		return nil, fmt.Errorf("invalid --layout %q: %v", path, err)
+	}
+	info, err := os.Stat(abs)
+	if err != nil {
+		return nil, fmt.Errorf("layout %s: %v", path, err)
+	}
+	if !info.IsDir() {
+		return nil, fmt.Errorf("layout %s is not a directory", path)
+	}
+
+	top, err := gitOutput(abs, "rev-parse", "--show-toplevel")
+	if err != nil {
+		return nil, fmt.Errorf("layout %s is not a git work tree: %v", path, err)
+	}
+	topAbs := strings.TrimSpace(string(top))
+	if canonicalPath(topAbs) != canonicalPath(abs) {
+		return nil, fmt.Errorf("layout %s is not a git work tree root (repository root is %s)", path, topAbs)
+	}
+	return &layout{root: canonicalPath(abs)}, nil
+}
+
+// files enumerates the tracked, non-excluded entries and collects warnings for
+// entries that are present in the index but cannot or should not be copied.
+func (l *layout) files() ([]layoutEntry, []string, error) {
+	raw, err := gitOutput(l.root, "ls-files", "-s", "-z")
+	if err != nil {
+		return nil, nil, fmt.Errorf("list tracked files in layout %s: %v", l.root, err)
+	}
+
+	var entries []layoutEntry
+	var warnings []string
+	for _, entry := range parseIndex(raw) {
+		if isExcluded(entry.path) {
+			continue
+		}
+		if entry.mode == "160000" {
+			warnings = append(warnings, "submodule entry skipped: "+entry.path)
+			continue
+		}
+		src := filepath.Join(l.root, filepath.FromSlash(entry.path))
+		if _, err := os.Lstat(src); err != nil {
+			if os.IsNotExist(err) {
+				warnings = append(warnings, "tracked file missing from working tree, skipped: "+entry.path)
+				continue
+			}
+			return nil, nil, fmt.Errorf("inspect tracked file %s: %v", entry.path, err)
+		}
+		entries = append(entries, entry)
+	}
+
+	untracked, err := gitOutput(l.root, "ls-files", "--others", "--exclude-standard", "-z")
+	if err != nil {
+		return nil, nil, fmt.Errorf("list untracked files in layout %s: %v", l.root, err)
+	}
+	for _, path := range parseNul(untracked) {
+		warnings = append(warnings, "untracked file not copied: "+path)
+	}
+	return entries, warnings, nil
+}
+
+func parseIndex(raw []byte) []layoutEntry {
+	var entries []layoutEntry
+	for _, record := range bytes.Split(raw, []byte{0}) {
+		if len(record) == 0 {
+			continue
+		}
+		tab := bytes.IndexByte(record, '\t')
+		if tab < 0 {
+			continue
+		}
+		fields := strings.Fields(string(record[:tab]))
+		if len(fields) < 3 || fields[2] != "0" {
+			continue
+		}
+		entries = append(entries, layoutEntry{
+			path:       string(record[tab+1:]),
+			mode:       fields[0],
+			executable: fields[0] == "100755",
+			symlink:    fields[0] == "120000",
+		})
+	}
+	sort.Slice(entries, func(i, j int) bool { return entries[i].path < entries[j].path })
+	return entries
+}
+
+func parseNul(raw []byte) []string {
+	var paths []string
+	for _, record := range bytes.Split(raw, []byte{0}) {
+		if len(record) != 0 {
+			paths = append(paths, string(record))
+		}
+	}
+	return paths
+}
+
+func isExcluded(path string) bool {
+	for _, prefix := range []string{
+		".git/",
+		"_output/",
+		".tmp/",
+		"app/",
+		"api/",
+		"deploy/compose/services/",
+		"clients/packages/types/src/gen/",
+	} {
+		if strings.HasPrefix(path, prefix) {
+			return true
+		}
+	}
+	if strings.HasSuffix(path, ".pb.go") {
+		return true
+	}
+	return path == "docs/openapi/openapi.yaml"
+}
+
+func validateTarget(target, layoutRoot string) error {
+	if isWithin(layoutRoot, target) {
+		return fmt.Errorf("target directory %s is inside the layout %s", target, layoutRoot)
+	}
+	info, err := os.Lstat(target)
+	if err != nil {
+		if os.IsNotExist(err) {
+			return nil
+		}
+		return fmt.Errorf("inspect target directory %s: %v", target, err)
+	}
+	if !info.IsDir() {
+		return fmt.Errorf("target %s is not a directory", target)
+	}
+	dirEntries, err := os.ReadDir(target)
+	if err != nil {
+		return fmt.Errorf("read target directory %s: %v", target, err)
+	}
+	var unexpected []string
+	for _, entry := range dirEntries {
+		if entry.Name() != ".git" {
+			unexpected = append(unexpected, entry.Name())
+		}
+	}
+	if len(unexpected) != 0 {
+		return fmt.Errorf("target directory %s is not empty; found %s", target, strings.Join(unexpected, ", "))
+	}
+	return nil
+}
+
+func isWithin(parent, child string) bool {
+	rel, err := filepath.Rel(parent, child)
+	if err != nil {
+		return false
+	}
+	return rel == "." || (rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator)))
+}
+
+func copyEntries(layoutRoot, target string, entries []layoutEntry) error {
+	for _, entry := range entries {
+		src := filepath.Join(layoutRoot, filepath.FromSlash(entry.path))
+		dst := filepath.Join(target, filepath.FromSlash(entry.path))
+		if err := os.MkdirAll(filepath.Dir(dst), 0o755); err != nil {
+			return fmt.Errorf("create directory for %s: %v", entry.path, err)
+		}
+		if entry.symlink {
+			linkTarget, err := os.Readlink(src)
+			if err != nil {
+				return fmt.Errorf("read symlink %s: %v", entry.path, err)
+			}
+			if err := os.Symlink(linkTarget, dst); err != nil {
+				return fmt.Errorf("create symlink %s: %v", entry.path, err)
+			}
+			continue
+		}
+		data, err := os.ReadFile(src)
+		if err != nil {
+			return fmt.Errorf("read %s: %v", entry.path, err)
+		}
+		perm := os.FileMode(0o644)
+		if entry.executable {
+			perm = 0o755
+		}
+		if err := os.WriteFile(dst, data, perm); err != nil {
+			return fmt.Errorf("write %s: %v", entry.path, err)
+		}
+		if entry.executable {
+			if err := os.Chmod(dst, 0o755); err != nil {
+				return fmt.Errorf("set executable mode on %s: %v", entry.path, err)
+			}
+		}
+	}
+	return nil
+}
+
+func gitOutput(dir string, args ...string) ([]byte, error) {
+	cmd := exec.Command("git", append([]string{"-C", dir}, args...)...)
+	var stderr bytes.Buffer
+	cmd.Stderr = &stderr
+	out, err := cmd.Output()
+	if err != nil {
+		message := strings.TrimSpace(stderr.String())
+		if message == "" {
+			return nil, err
+		}
+		return nil, fmt.Errorf("%v: %s", err, message)
+	}
+	return out, nil
+}
+
+func canonicalPath(path string) string {
+	if resolved, err := filepath.EvalSymlinks(path); err == nil {
+		return resolved
+	}
+	return filepath.Clean(path)
+}
