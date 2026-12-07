@@ -3,6 +3,7 @@ package cli
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -189,6 +190,40 @@ func TestNewCleansUpTemporaryGitClone(t *testing.T) {
 		assertContains(t, stderr, "does-not-exist")
 		assertEmptyDir(t, tmpRoot, ".")
 	})
+}
+
+// TestNewRoutesSCPStyleGitURLToClone proves an SCP-style layout is cloned rather
+// than mistaken for a local work tree. The clone is made to fail deterministically
+// without touching the network by replacing ssh with /bin/false.
+func TestNewRoutesSCPStyleGitURLToClone(t *testing.T) {
+	cases := []string{
+		"user@127.0.0.1:org/repo",
+		"127.0.0.1:org/repo",
+	}
+	for _, layoutURL := range cases {
+		t.Run(layoutURL, func(t *testing.T) {
+			target := newTestTarget(t, "scp-url")
+			t.Setenv("GIT_SSH_COMMAND", "/bin/false")
+			t.Setenv("GIT_TERMINAL_PROMPT", "0")
+
+			_, stderr, code := run(t,
+				"new", target,
+				"--layout", layoutURL,
+				"--module", "github.com/example/project",
+			)
+			if code == 0 {
+				t.Fatal("exit code = 0, want failure")
+			}
+			if strings.Contains(stderr, "not a git work tree") {
+				t.Fatalf("SCP-style layout %q was treated as a local work tree:\n%s", layoutURL, stderr)
+			}
+			assertContains(t, stderr, "clone")
+			assertContains(t, stderr, layoutURL)
+			if _, err := os.Stat(target); !os.IsNotExist(err) {
+				t.Errorf("target was created before clone failure: %v", err)
+			}
+		})
+	}
 }
 
 func TestNewFailsClearlyWhenGitIsNotExecutable(t *testing.T) {
