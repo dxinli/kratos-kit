@@ -143,8 +143,25 @@ func runNew(dir string, opts newOptions, stdout, stderr io.Writer) error {
 		}
 	}
 
-	printSummary(stdout, layout, target, targetIdentity, len(entries), rewritten, emptyDirs)
+	printSummary(stdout, newSummary{
+		layout:    layout,
+		target:    target,
+		identity:  targetIdentity,
+		copied:    len(entries),
+		rewritten: rewritten,
+		emptyDirs: emptyDirs,
+	})
 	return nil
+}
+
+// newSummary is the successful outcome of a `new` run, rendered to stdout.
+type newSummary struct {
+	layout    *layout
+	target    string
+	identity  projectIdentity
+	copied    int
+	rewritten int
+	emptyDirs []string
 }
 
 // looksLikeGitURL reports whether a --layout value denotes a remote repository
@@ -212,16 +229,16 @@ func isASCIIAlpha(c byte) bool {
 	return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z')
 }
 
-func printSummary(w io.Writer, layout *layout, target string, identity projectIdentity, copied, rewritten int, emptyDirs []string) {
-	fmt.Fprintf(w, "Layout: %s\n", layout.describe())
-	fmt.Fprintf(w, "Target: %s\n", target)
-	fmt.Fprintf(w, "Name: %s\n", identity.name)
-	fmt.Fprintf(w, "Env prefix: %s\n", identity.envPrefix)
-	fmt.Fprintf(w, "Copied: %d files\n", copied)
-	fmt.Fprintf(w, "Rewritten: %d files\n", rewritten)
-	fmt.Fprintf(w, "Empty directories: %s\n", strings.Join(emptyDirs, ", "))
+func printSummary(w io.Writer, summary newSummary) {
+	fmt.Fprintf(w, "Layout: %s\n", summary.layout.describe())
+	fmt.Fprintf(w, "Target: %s\n", summary.target)
+	fmt.Fprintf(w, "Name: %s\n", summary.identity.name)
+	fmt.Fprintf(w, "Env prefix: %s\n", summary.identity.envPrefix)
+	fmt.Fprintf(w, "Copied: %d files\n", summary.copied)
+	fmt.Fprintf(w, "Rewritten: %d files\n", summary.rewritten)
+	fmt.Fprintf(w, "Empty directories: %s\n", strings.Join(summary.emptyDirs, ", "))
 	fmt.Fprintf(w, "Next steps:\n")
-	fmt.Fprintf(w, "  cd %s\n", target)
+	fmt.Fprintf(w, "  cd %s\n", summary.target)
 	fmt.Fprintf(w, "  make setup\n")
 	fmt.Fprintf(w, "  make gen\n")
 }
