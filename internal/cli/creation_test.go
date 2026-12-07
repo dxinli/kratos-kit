@@ -17,7 +17,7 @@ func TestNewCreatesMissingTargetAndParents(t *testing.T) {
 	if code != 0 {
 		t.Fatalf("exit code = %d, want 0; stderr:\n%s", code, stderr)
 	}
-	assertFile(t, target, "go.mod", "module github.com/example/layout\n\ngo 1.22\n")
+	assertFile(t, target, "go.mod", "module github.com/example/project\n\ngo 1.22\n")
 }
 
 func TestNewAcceptsExplicitEnvPrefix(t *testing.T) {

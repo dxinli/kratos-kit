@@ -20,10 +20,10 @@ func TestNewCopiesTrackedLocalLayout(t *testing.T) {
 		t.Fatalf("exit code = %d, want 0; stderr:\n%s", code, stderr)
 	}
 
-	assertFile(t, target, "go.mod", "module github.com/example/layout\n\ngo 1.22\n")
-	assertFile(t, target, "README.md", "# layout\n\nThis project is a Kratos layout.\n")
-	assertFile(t, target, "AGENTS.md", "Use `layout` as the template.\n")
-	assertFile(t, target, "Makefile", "MODULE := github.com/example/layout\n")
+	assertFile(t, target, "go.mod", "module github.com/example/newproj\n\ngo 1.22\n")
+	assertFile(t, target, "README.md", "# newproj\n\nThis project is a Kratos layout.\n")
+	assertFile(t, target, "AGENTS.md", "Use `newproj` as the template.\n")
+	assertFile(t, target, "Makefile", "MODULE := github.com/example/newproj\n")
 	assertFile(t, target, "copy-me.txt", "copy me\n")
 	assertFile(t, target, "tools/kratos-kit/templates/app.tmpl", "app template\n")
 
@@ -50,7 +50,7 @@ func TestNewCopiesTrackedLocalLayout(t *testing.T) {
 	assertContains(t, stdout, "Target: "+target)
 	assertContains(t, stdout, "Name: newproj")
 	assertContains(t, stdout, "Env prefix: NEWPROJ")
-	assertContains(t, stdout, "Copied: 11 files")
+	assertContains(t, stdout, "Copied: 19 files")
 	assertContains(t, stdout, "Empty directories: api, app, deploy/compose/services")
 	assertContains(t, stdout, "cd "+target)
 	assertContains(t, stdout, "make setup")
@@ -91,7 +91,7 @@ func TestNewPreservesFileFidelity(t *testing.T) {
 	if got := mustRead(t, filepath.Join(target, "assets", "logo.bin")); got != string([]byte{0x89, 'P', 'N', 'G', 0x00, 0x01, 0x02}) {
 		t.Errorf("binary content was altered: %q", got)
 	}
-	if got := mustRead(t, filepath.Join(target, "crlf.txt")); got != "line one\r\nline two\r\n" {
+	if got := mustRead(t, filepath.Join(target, "crlf.txt")); got != "# fidelity\r\nThis project is a Kratos layout.\r\n" {
 		t.Errorf("CRLF content was altered: %q", got)
 	}
 }

@@ -1,0 +1,5 @@
+name: layout-dev
+services:
+  db:
+    environment:
+      POSTGRES_DB: layout_test
