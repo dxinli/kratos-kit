@@ -17,6 +17,19 @@ func run(t *testing.T, args ...string) (stdout, stderr string, code int) {
 	return out.String(), errOut.String(), code
 }
 
+// mustRunNew executes `new` with the required flags plus extra, and fails the
+// test unless it succeeds. It returns the captured stdout and stderr.
+func mustRunNew(t *testing.T, layout, target, module string, extra ...string) (stdout, stderr string) {
+	t.Helper()
+	args := []string{"new", target, "--layout", layout, "--module", module}
+	args = append(args, extra...)
+	stdout, stderr, code := run(t, args...)
+	if code != 0 {
+		t.Fatalf("new exit code = %d, want 0; stderr:\n%s", code, stderr)
+	}
+	return stdout, stderr
+}
+
 // newTestLayout copies the testdata fixture into a temporary directory, adds
 // files whose git metadata cannot live comfortably in testdata (binary, CRLF,
 // executable, symlink), then initializes and commits it as a git work tree.

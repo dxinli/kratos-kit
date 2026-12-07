@@ -57,14 +57,7 @@ func TestNewClonesGitURLLayoutAtDefaultHead(t *testing.T) {
 	layout := newGitURLLayout(t)
 	target := newTestTarget(t, "remote-default")
 
-	stdout, stderr, code := run(t,
-		"new", target,
-		"--layout", layout.url,
-		"--module", "github.com/example/remote",
-	)
-	if code != 0 {
-		t.Fatalf("exit code = %d, want 0; stderr:\n%s", code, stderr)
-	}
+	stdout, _ := mustRunNew(t, layout.url, target, "github.com/example/remote")
 
 	assertFile(t, target, "copy-me.txt", "default head\n")
 	assertFile(t, target, "pkg/keep.txt", "keep me\n")
@@ -80,15 +73,7 @@ func TestNewClonesGitURLLayoutAtBranch(t *testing.T) {
 	layout := newGitURLLayout(t)
 	target := newTestTarget(t, "remote-branch")
 
-	stdout, stderr, code := run(t,
-		"new", target,
-		"--layout", layout.url,
-		"--ref", layout.branch,
-		"--module", "github.com/example/remote",
-	)
-	if code != 0 {
-		t.Fatalf("exit code = %d, want 0; stderr:\n%s", code, stderr)
-	}
+	stdout, _ := mustRunNew(t, layout.url, target, "github.com/example/remote", "--ref", layout.branch)
 
 	assertFile(t, target, "copy-me.txt", "feature tip\n")
 	assertContains(t, stdout, "Layout: git")
@@ -100,15 +85,7 @@ func TestNewClonesGitURLLayoutAtTag(t *testing.T) {
 	layout := newGitURLLayout(t)
 	target := newTestTarget(t, "remote-tag")
 
-	stdout, stderr, code := run(t,
-		"new", target,
-		"--layout", layout.url,
-		"--ref", layout.tag,
-		"--module", "github.com/example/remote",
-	)
-	if code != 0 {
-		t.Fatalf("exit code = %d, want 0; stderr:\n%s", code, stderr)
-	}
+	stdout, _ := mustRunNew(t, layout.url, target, "github.com/example/remote", "--ref", layout.tag)
 
 	assertFile(t, target, "copy-me.txt", "copy me\n")
 	assertContains(t, stdout, "ref: "+layout.tag)
@@ -118,15 +95,7 @@ func TestNewClonesGitURLLayoutAtCommit(t *testing.T) {
 	layout := newGitURLLayout(t)
 	target := newTestTarget(t, "remote-commit")
 
-	stdout, stderr, code := run(t,
-		"new", target,
-		"--layout", layout.url,
-		"--ref", layout.commit,
-		"--module", "github.com/example/remote",
-	)
-	if code != 0 {
-		t.Fatalf("exit code = %d, want 0; stderr:\n%s", code, stderr)
-	}
+	stdout, _ := mustRunNew(t, layout.url, target, "github.com/example/remote", "--ref", layout.commit)
 
 	assertFile(t, target, "copy-me.txt", "feature branch\n")
 	assertContains(t, stdout, "ref: "+layout.commit)
@@ -160,15 +129,7 @@ func TestNewCleansUpTemporaryGitClone(t *testing.T) {
 		tmpRoot := t.TempDir()
 		t.Setenv("TMPDIR", tmpRoot)
 
-		_, stderr, code := run(t,
-			"new", target,
-			"--layout", layout.url,
-			"--ref", layout.branch,
-			"--module", "github.com/example/remote",
-		)
-		if code != 0 {
-			t.Fatalf("exit code = %d, want 0; stderr:\n%s", code, stderr)
-		}
+		mustRunNew(t, layout.url, target, "github.com/example/remote", "--ref", layout.branch)
 		assertEmptyDir(t, tmpRoot, ".")
 	})
 

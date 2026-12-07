@@ -171,14 +171,7 @@ func TestNewAllowsTargetWithOnlyGitDirectory(t *testing.T) {
 	target := newTestTarget(t, "with-git")
 	writeFile(t, filepath.Join(target, ".git", "HEAD"), "ref: refs/heads/main\n")
 
-	_, stderr, code := run(t,
-		"new", target,
-		"--layout", layout,
-		"--module", "github.com/example/project",
-	)
-	if code != 0 {
-		t.Fatalf("exit code = %d, want 0; stderr:\n%s", code, stderr)
-	}
+	mustRunNew(t, layout, target, "github.com/example/project")
 	assertFile(t, target, ".git/HEAD", "ref: refs/heads/main\n")
 	assertFile(t, target, "go.mod", "module github.com/example/project\n\ngo 1.22\n")
 }
@@ -187,9 +180,7 @@ func TestNewFailsOnSecondRun(t *testing.T) {
 	layout := newTestLayout(t)
 	target := newTestTarget(t, "twice")
 	args := []string{"new", target, "--layout", layout, "--module", "github.com/example/project"}
-	if _, stderr, code := run(t, args...); code != 0 {
-		t.Fatalf("first run exit code = %d, want 0; stderr:\n%s", code, stderr)
-	}
+	mustRunNew(t, layout, target, "github.com/example/project")
 	_, stderr, code := run(t, args...)
 	if code == 0 {
 		t.Fatal("second run exit code = 0, want failure")
