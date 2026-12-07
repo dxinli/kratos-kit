@@ -92,11 +92,26 @@ func resolveGitRef(root, url, ref string) (string, error) {
 	return "", fmt.Errorf("--ref %q not found in layout %s", ref, url)
 }
 
+// entryKind is the git index mode of a tracked entry. It centralises the four
+// modes `new` understands.
+type entryKind string
+
+const (
+	kindRegular    entryKind = "100644"
+	kindExecutable entryKind = "100755"
+	kindSymlink    entryKind = "120000"
+	kindGitlink    entryKind = "160000"
+)
+
+func (k entryKind) executable() bool { return k == kindExecutable }
+func (k entryKind) symlink() bool    { return k == kindSymlink }
+func (k entryKind) gitlink() bool    { return k == kindGitlink }
+
+// layoutEntry is one tracked path to copy. The kind captures both the file
+// mode and how to materialise the entry.
 type layoutEntry struct {
-	path       string
-	mode       string
-	executable bool
-	symlink    bool
+	path string
+	kind entryKind
 }
 
 // requireGit fails early with an actionable error when the git executable is
@@ -151,7 +166,7 @@ func (l *layout) trackedEntries() ([]layoutEntry, []string, error) {
 		if isExcluded(entry.path) {
 			continue
 		}
-		if entry.mode == "160000" {
+		if entry.kind.gitlink() {
 			warnings = append(warnings, "submodule entry skipped: "+entry.path)
 			continue
 		}
@@ -191,10 +206,8 @@ func parseIndex(raw []byte) []layoutEntry {
 			continue
 		}
 		entries = append(entries, layoutEntry{
-			path:       string(record[tab+1:]),
-			mode:       fields[0],
-			executable: fields[0] == "100755",
-			symlink:    fields[0] == "120000",
+			path: string(record[tab+1:]),
+			kind: entryKind(fields[0]),
 		})
 	}
 	sort.Slice(entries, func(i, j int) bool { return entries[i].path < entries[j].path })
@@ -280,7 +293,7 @@ func copyEntries(layoutRoot, target string, entries []layoutEntry, rewriter *ide
 		if err := os.MkdirAll(filepath.Dir(dst), 0o755); err != nil {
 			return rewritten, fmt.Errorf("create directory for %s: %v", entry.path, err)
 		}
-		if entry.symlink {
+		if entry.kind.symlink() {
 			linkTarget, err := os.Readlink(src)
 			if err != nil {
 				return rewritten, fmt.Errorf("read symlink %s: %v", entry.path, err)
@@ -302,13 +315,13 @@ func copyEntries(layoutRoot, target string, entries []layoutEntry, rewriter *ide
 			}
 		}
 		perm := os.FileMode(0o644)
-		if entry.executable {
+		if entry.kind.executable() {
 			perm = 0o755
 		}
 		if err := os.WriteFile(dst, data, perm); err != nil {
 			return rewritten, fmt.Errorf("write %s: %v", entry.path, err)
 		}
-		if entry.executable {
+		if entry.kind.executable() {
 			if err := os.Chmod(dst, 0o755); err != nil {
 				return rewritten, fmt.Errorf("set executable mode on %s: %v", entry.path, err)
 			}
