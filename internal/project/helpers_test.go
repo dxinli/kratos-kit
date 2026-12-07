@@ -1,21 +1,31 @@
-package newcmd_test
+package project_test
 
 import (
 	"bytes"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
 
-	"github.com/dxinli/kratos-kit/internal/cli"
+	"github.com/dxinli/kratos-kit/internal/project"
 )
 
-// run executes the CLI through its public seam and captures streams and exit code.
+// run executes the new command directly, mirroring the root's error handling:
+// errors become exit code 1 and a single "Error:" line on stderr.
 func run(t *testing.T, args ...string) (stdout, stderr string, code int) {
 	t.Helper()
 	var out, errOut bytes.Buffer
-	code = cli.Execute(args, &out, &errOut)
+	cmd := project.NewCommand(&out, &errOut)
+	cmd.SetArgs(args)
+	cmd.SetOut(&out)
+	cmd.SetErr(&errOut)
+	cmd.SilenceErrors = true
+	if err := cmd.Execute(); err != nil {
+		fmt.Fprintf(&errOut, "Error: %v\n", err)
+		code = 1
+	}
 	return out.String(), errOut.String(), code
 }
 
@@ -23,7 +33,7 @@ func run(t *testing.T, args ...string) (stdout, stderr string, code int) {
 // test unless it succeeds. It returns the captured stdout and stderr.
 func mustRunNew(t *testing.T, layout, target, module string, extra ...string) (stdout, stderr string) {
 	t.Helper()
-	args := []string{"new", target, "--layout", layout, "--module", module}
+	args := []string{target, "--layout", layout, "--module", module}
 	args = append(args, extra...)
 	stdout, stderr, code := run(t, args...)
 	if code != 0 {

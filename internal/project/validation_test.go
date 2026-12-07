@@ -1,4 +1,4 @@
-package newcmd_test
+package project_test
 
 import (
 	"os"
@@ -9,7 +9,7 @@ import (
 func TestNewRequiresLayoutAndModule(t *testing.T) {
 	t.Run("missing layout", func(t *testing.T) {
 		target := newTestTarget(t, "missing-layout")
-		_, stderr, code := run(t, "new", target, "--module", "github.com/example/project")
+		_, stderr, code := run(t, target, "--module", "github.com/example/project")
 		if code == 0 {
 			t.Fatal("exit code = 0, want failure")
 		}
@@ -22,7 +22,7 @@ func TestNewRequiresLayoutAndModule(t *testing.T) {
 	t.Run("missing module", func(t *testing.T) {
 		layout := newTestLayout(t)
 		target := newTestTarget(t, "missing-module")
-		_, stderr, code := run(t, "new", target, "--layout", layout)
+		_, stderr, code := run(t, target, "--layout", layout)
 		if code == 0 {
 			t.Fatal("exit code = 0, want failure")
 		}
@@ -48,7 +48,7 @@ func TestNewRejectsInvalidFlagValuesBeforeWriting(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			layout := newTestLayout(t)
 			target := newTestTarget(t, "invalid")
-			args := append([]string{"new", target, "--layout", layout}, tc.args...)
+			args := append([]string{target, "--layout", layout}, tc.args...)
 			_, stderr, code := run(t, args...)
 			if code == 0 {
 				t.Fatal("exit code = 0, want failure")
@@ -65,7 +65,7 @@ func TestNewRejectsRefWithLocalLayout(t *testing.T) {
 	layout := newTestLayout(t)
 	target := newTestTarget(t, "with-ref")
 	_, stderr, code := run(t,
-		"new", target,
+		target,
 		"--layout", layout,
 		"--module", "github.com/example/project",
 		"--ref", "main",
@@ -85,7 +85,7 @@ func TestNewRequiresLayoutToBeGitWorkTreeRoot(t *testing.T) {
 		copyTree(t, filepath.Join("testdata", "layout"), layout)
 		target := newTestTarget(t, "not-git")
 		_, stderr, code := run(t,
-			"new", target,
+			target,
 			"--layout", layout,
 			"--module", "github.com/example/project",
 		)
@@ -103,7 +103,7 @@ func TestNewRequiresLayoutToBeGitWorkTreeRoot(t *testing.T) {
 		}
 		target := newTestTarget(t, "sub-layout")
 		_, stderr, code := run(t,
-			"new", target,
+			target,
 			"--layout", sub,
 			"--module", "github.com/example/project",
 		)
@@ -120,7 +120,7 @@ func TestNewRejectsUnsafeTargets(t *testing.T) {
 		target := newTestTarget(t, "non-empty")
 		writeFile(t, filepath.Join(target, "keep.txt"), "keep\n")
 		_, stderr, code := run(t,
-			"new", target,
+			target,
 			"--layout", layout,
 			"--module", "github.com/example/project",
 		)
@@ -137,7 +137,7 @@ func TestNewRejectsUnsafeTargets(t *testing.T) {
 		target := newTestTarget(t, "target-file")
 		writeFile(t, target, "existing\n")
 		_, stderr, code := run(t,
-			"new", target,
+			target,
 			"--layout", layout,
 			"--module", "github.com/example/project",
 		)
@@ -152,7 +152,7 @@ func TestNewRejectsUnsafeTargets(t *testing.T) {
 		layout := newTestLayout(t)
 		target := filepath.Join(layout, "nested", "out")
 		_, stderr, code := run(t,
-			"new", target,
+			target,
 			"--layout", layout,
 			"--module", "github.com/example/project",
 		)
@@ -179,7 +179,7 @@ func TestNewAllowsTargetWithOnlyGitDirectory(t *testing.T) {
 func TestNewFailsOnSecondRun(t *testing.T) {
 	layout := newTestLayout(t)
 	target := newTestTarget(t, "twice")
-	args := []string{"new", target, "--layout", layout, "--module", "github.com/example/project"}
+	args := []string{target, "--layout", layout, "--module", "github.com/example/project"}
 	mustRunNew(t, layout, target, "github.com/example/project")
 	_, stderr, code := run(t, args...)
 	if code == 0 {

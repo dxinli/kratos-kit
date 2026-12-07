@@ -1,10 +1,10 @@
 # GLOSSARY
 
-`kit` 的代码生成术语。
+kratos-kit 的代码生成术语。
 
 ## kratos-kit
 
-`kit/code-gen` 实现的代码生成 CLI；负责项目骨架、应用骨架、数据层与 API 层生成。**避免**：代码生成器、generator。
+本仓库实现的代码生成 CLI；负责项目骨架、应用骨架、数据层与 API 层生成。**避免**：代码生成器、generator。
 
 ## 数据单元
 
@@ -16,11 +16,19 @@
 
 ## 应用骨架
 
-`app` 生成的一个应用单元：`cmd/`、`configs/`、`internal/`、`api/<name>/v1`、`deploy/compose/services/<name>.yml`。**避免**：应用单元（与数据/API 单元混淆）。
+`app new` 生成的一个应用单元：`cmd/`、`configs/`、`internal/`、`api/<name>/v1`、`deploy/compose/services/<name>.yml`。**避免**：应用单元（与数据/API 单元混淆）。
+
+## 项目骨架
+
+`new` 生成的工程：layout 仓库的 tracked 文件经模块路径、项目名、环境变量前缀改写后的产物；`api/`、`app/`、`deploy/compose/services/` 为空目录，含 `tools/kratos-kit/templates/`。**避免**：模板项目、初始项目、最小 layout。
+
+## layout
+
+`--layout` 指向的输入模板仓库；`new` 只复制其 tracked 文件。**避免**：模板项目、骨架。
 
 ## Compose 片段
 
-`deploy/compose/services/<name>.yml`；由 `app` 生成，`new` 不复制，data/api 不修改。
+`deploy/compose/services/<name>.yml`；由 `app new` 生成，`new` 不复制，data/api 不修改。
 
 ## 叶子文件
 
@@ -68,11 +76,11 @@ service 转换 → usecase → Repo 接口调用；止于 Repo 接口，不含 d
 
 ## 标准 CRUD proto
 
-`gen api --all` 为 service app 中没有 proto 的 Repo 自动生成的契约：端点按 API 规范命名，带 `// repo:` 注解。**避免**：模板 proto。
+`gen api <app> --all` 为 service app 中没有 proto 的 Repo 自动生成的契约：端点按 API 规范命名，带 `// repo:` 注解。**避免**：模板 proto。
 
 ## 批量
 
-`gen data --all` / `gen api --all`；按表或按 service 执行。
+`gen data <app> --all` / `gen api <app> --all`；按表或按 service 执行。
 
 ## 追加式生成
 
@@ -86,13 +94,9 @@ sqlc 从 migrations 生成的 `models.go`；提供表、列、Go 类型与可空
 
 主键为 `id` 或 `<单数表名>_id`；整数 identity 与 uuid 用 DB 默认，text 由调用方提供。
 
-## 最小 layout
-
-`new --layout` 的产物：工程壳 + `tools/kratos-kit/templates/`；`api/`、`app/`、`deploy/compose/services/` 为空。
-
 ## 占位契约
 
-`app` 生成的 `Ping` proto，用于验证五层链路。
+`app new` 生成的 `Ping` proto，用于验证五层链路。
 
 ## 端点
 

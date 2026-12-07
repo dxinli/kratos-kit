@@ -1,4 +1,4 @@
-package newcmd_test
+package project_test
 
 import (
 	"os"
@@ -178,7 +178,7 @@ func TestNewRejectsUnusableLayoutGoMod(t *testing.T) {
 			tc.prepare(t, layout)
 			target := newTestTarget(t, "bad-gomod")
 			_, stderr, code := run(t,
-				"new", target,
+				target,
 				"--layout", layout,
 				"--module", "github.com/example/project",
 			)
