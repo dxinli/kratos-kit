@@ -121,7 +121,7 @@ func runNew(dir string, opts newOptions, stdout, stderr io.Writer) error {
 	targetIdentity := projectIdentity{module: opts.module, name: name, envPrefix: envPrefix}
 	rewriter := newIdentityRewriter(sourceIdentity, targetIdentity)
 
-	entries, warnings, err := layout.files()
+	entries, warnings, err := layout.trackedEntries()
 	if err != nil {
 		return err
 	}

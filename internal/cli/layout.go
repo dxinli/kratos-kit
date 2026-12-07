@@ -134,9 +134,12 @@ func loadLocalLayout(path string) (*layout, error) {
 	return &layout{root: canonicalPath(abs)}, nil
 }
 
-// files enumerates the tracked, non-excluded entries and collects warnings for
-// entries that are present in the index but cannot or should not be copied.
-func (l *layout) files() ([]layoutEntry, []string, error) {
+// trackedEntries enumerates the tracked, non-excluded entries to copy and
+// returns warnings for entries present in the index but skipped: gitlinks
+// (submodules) and tracked files deleted from the working tree. Untracked files
+// also produce warnings. Excluded paths are dropped before the existence check,
+// so a deleted excluded file does not warn.
+func (l *layout) trackedEntries() ([]layoutEntry, []string, error) {
 	raw, err := gitOutput(l.root, "ls-files", "-s", "-z")
 	if err != nil {
 		return nil, nil, fmt.Errorf("list tracked files in layout %s: %v", l.root, err)
