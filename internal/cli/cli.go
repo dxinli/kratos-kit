@@ -78,11 +78,8 @@ func runNew(dir string, opts newOptions, stdout, stderr io.Writer) error {
 	if opts.module == "" {
 		return fmt.Errorf("--module is required")
 	}
-	if looksLikeGitURL(opts.layout) {
-		return fmt.Errorf("git URL layouts are not supported yet: %s", opts.layout)
-	}
-	if opts.ref != "" {
-		return fmt.Errorf("--ref requires a git URL layout; %s is a local path", opts.layout)
+	if err := requireGit(); err != nil {
+		return err
 	}
 	if err := module.CheckPath(opts.module); err != nil {
 		return fmt.Errorf("invalid --module %q: %v", opts.module, err)
@@ -107,9 +104,12 @@ func runNew(dir string, opts newOptions, stdout, stderr io.Writer) error {
 		return fmt.Errorf("invalid --env-prefix %q: must match %s and not end with '_'", envPrefix, envPrefixRE)
 	}
 
-	layout, err := loadLocalLayout(opts.layout)
+	layout, err := resolveLayout(opts.layout, opts.ref)
 	if err != nil {
 		return err
+	}
+	if layout.cleanup != nil {
+		defer func() { _ = layout.cleanup() }()
 	}
 	if err := validateTarget(target, layout.root); err != nil {
 		return err
@@ -136,7 +136,7 @@ func runNew(dir string, opts newOptions, stdout, stderr io.Writer) error {
 		}
 	}
 
-	printSummary(stdout, layout.root, target, name, envPrefix, len(entries), emptyDirs)
+	printSummary(stdout, layout, target, name, envPrefix, len(entries), emptyDirs)
 	return nil
 }
 
@@ -144,8 +144,8 @@ func looksLikeGitURL(layout string) bool {
 	return strings.Contains(layout, "://") || strings.HasPrefix(layout, "git@")
 }
 
-func printSummary(w io.Writer, layoutRoot, target, name, envPrefix string, copied int, emptyDirs []string) {
-	fmt.Fprintf(w, "Layout: local (%s)\n", layoutRoot)
+func printSummary(w io.Writer, layout *layout, target, name, envPrefix string, copied int, emptyDirs []string) {
+	fmt.Fprintf(w, "Layout: %s\n", layout.describe())
 	fmt.Fprintf(w, "Target: %s\n", target)
 	fmt.Fprintf(w, "Name: %s\n", name)
 	fmt.Fprintf(w, "Env prefix: %s\n", envPrefix)
