@@ -82,6 +82,23 @@ func envPrefixFromName(name string) string {
 type textReplacement struct {
 	old []byte
 	new []byte
+	// leftBoundary requires the match not to be preceded by an identifier
+	// character, so a derived name inside a larger identifier such as
+	// "kratos-layout/tools" is left alone.
+	leftBoundary bool
+}
+
+// isIdentifierByte reports whether b may be part of an identifier adjacent to a
+// derived project name.
+func isIdentifierByte(b byte) bool {
+	switch {
+	case b >= 'a' && b <= 'z', b >= 'A' && b <= 'Z', b >= '0' && b <= '9':
+		return true
+	case b == '_', b == '-':
+		return true
+	default:
+		return false
+	}
 }
 
 // identityRewriter performs a single left-to-right pass over file content. A
@@ -95,14 +112,17 @@ type identityRewriter struct {
 }
 
 func newIdentityRewriter(source, target projectIdentity) *identityRewriter {
-	pairs := []struct{ old, new string }{
-		{source.module, target.module},
-		{regexp.QuoteMeta(source.module), regexp.QuoteMeta(target.module)},
-		{source.envPrefix + "_", target.envPrefix + "_"},
-		{"@" + source.name + "/", "@" + target.name + "/"},
-		{source.name + "-", target.name + "-"},
-		{source.name + "_", target.name + "_"},
-		{source.name + "/", target.name + "/"},
+	pairs := []struct {
+		old, new     string
+		leftBoundary bool
+	}{
+		{source.module, target.module, false},
+		{regexp.QuoteMeta(source.module), regexp.QuoteMeta(target.module), false},
+		{source.envPrefix + "_", target.envPrefix + "_", false},
+		{"@" + source.name + "/", "@" + target.name + "/", true},
+		{source.name + "-", target.name + "-", true},
+		{source.name + "_", target.name + "_", true},
+		{source.name + "/", target.name + "/", true},
 	}
 	seen := make(map[string]bool, len(pairs))
 	var replacements []textReplacement
@@ -111,7 +131,11 @@ func newIdentityRewriter(source, target projectIdentity) *identityRewriter {
 			continue
 		}
 		seen[pair.old] = true
-		replacements = append(replacements, textReplacement{old: []byte(pair.old), new: []byte(pair.new)})
+		replacements = append(replacements, textReplacement{
+			old:          []byte(pair.old),
+			new:          []byte(pair.new),
+			leftBoundary: pair.leftBoundary,
+		})
 	}
 	// Longest token first, so overlapping derived forms match their most
 	// specific spelling (for example "@name/" before "name/").
@@ -153,13 +177,17 @@ func (r *identityRewriter) rewrite(data []byte) ([]byte, bool) {
 		}
 		matched := false
 		for _, replacement := range r.replacements {
-			if len(data)-i >= len(replacement.old) && bytes.HasPrefix(data[i:], replacement.old) {
-				out = append(out, replacement.new...)
-				i += len(replacement.old)
-				lineStart = false
-				matched = true
-				break
+			if len(data)-i < len(replacement.old) || !bytes.HasPrefix(data[i:], replacement.old) {
+				continue
 			}
+			if replacement.leftBoundary && i > 0 && isIdentifierByte(data[i-1]) {
+				continue
+			}
+			out = append(out, replacement.new...)
+			i += len(replacement.old)
+			lineStart = false
+			matched = true
+			break
 		}
 		if matched {
 			continue
