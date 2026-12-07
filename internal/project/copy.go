@@ -1,4 +1,4 @@
-package newcmd
+package project
 
 import (
 	"fmt"

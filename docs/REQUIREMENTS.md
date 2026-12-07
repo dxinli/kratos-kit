@@ -2,11 +2,11 @@
 
 ## 1. 目标
 
-在 `kit/code-gen` 实现 `kratos-kit`，模块 `github.com/dxinli/kratos-kit`，使用 `cobra` + `pflag`。
+在本仓库实现 `kratos-kit`，模块 `github.com/dxinli/kratos-kit`，使用 `cobra` + `pflag`。
 
 提供两类能力：
 
-- 新项目 / 新应用骨架：`new`、`app`。
+- 新项目 / 新应用骨架：`new`、`app new`。
 - 数据层与 API 层代码生成：`gen data`、`gen api`。
 
 生成器只处理可推导的简单 CRUD；复杂业务（join、聚合、多下游组合）生成可编译骨架，业务逻辑手写。
@@ -14,7 +14,7 @@
 ## 2. 非目标
 
 - 不生成复杂业务逻辑。
-- 不更新 ADR；术语变更只改 `GLOSSARY.md`。
+- ADR 只记录布局/架构决策；术语变更只改 `GLOSSARY.md`。
 - 本阶段不接入 `make gen`、CI 门禁。
 - 不内嵌 layout 模板；模板来自外部 `--layout`。
 
@@ -24,22 +24,23 @@
 
 ```text
 kratos-kit new <dir> --layout <path|url> [--ref <ref>] --module <path> [--name <project>] [--env-prefix <PREFIX>]
-kratos-kit app <name> --service|--interface [--grpc-port 9000|--http-port 8080] [--image-prefix <prefix>]
+kratos-kit app new <name> --service|--interface [--grpc-port 9000|--http-port 8080] [--image-prefix <prefix>]
 
-kratos-kit gen data --app <name> [--layer service|interface] \
+kratos-kit gen data <app> [--layer service|interface] \
   (--all | --table <t>... | --downstream <app>.<RpcService>...) \
   [--dry-run|--check]
 
-kratos-kit gen api --app <name> [--layer service|interface] \
+kratos-kit gen api <app> [--layer service|interface] \
   (--all | --proto <path>...) \
   [--dry-run|--check]
 ```
 
 - `gen data` / `gen api` 是子命令；`gen --service/--server/--biz/--data` 层开关注销。
-- `--app` 必填；`--layer` 只用于同名 app 同时存在于 `service` 与 `interface` 的情况。
+- `<app>` 必填；`--layer` 只用于同名 app 同时存在于 `service` 与 `interface` 的情况。
 - `--table` / `--downstream` / `--proto` 用 `StringSlice`：可重复、可逗号分隔。
 - `--all` 与显式列表互斥；interface 的 data 没有 `--all`，必须给 `--downstream`。
 - `--dry-run` 只打印计划；`--check` 不写，漂移时非零退出。二者互斥。
+- `gen data` / `gen api` 的 `Long` 与 `Example` 必须说明生成的是数据层 / API 层，并给出 `--all`、`--table` / `--downstream`、`--proto` 示例。
 
 ### 3.1 `new`
 
@@ -51,11 +52,11 @@ kratos-kit gen api --app <name> [--layer service|interface] \
   - `deploy/compose/services/**`（生成空目录）
   - `*.pb.go`、`clients/packages/types/src/gen/**`、`docs/openapi/openapi.yaml`
 - 目标目录必须为空（或只含 `.git`）；不自动 `git init`；不自动执行 `make setup` / `make gen`。
-- 模板仓库内的 `tools/kratos-kit/templates/` 是 `app` / `gen` 使用的 app 与分层模板。
-- 最小 layout：`api/`、`app/`、`deploy/compose/services/` 为空；应用单元与 Compose 片段由 `app` 生成。
+- 模板仓库内的 `tools/kratos-kit/templates/` 是 `app new` / `gen` 使用的 app 与分层模板。
+- 项目骨架：`api/`、`app/`、`deploy/compose/services/` 为空；应用单元与 Compose 片段由 `app new` 生成。
 - v1 不提供默认模板地址。
 
-### 3.2 `app`
+### 3.2 `app new`
 
 - 输入：`<name>`、`--service` 或 `--interface`、端口参数（HTTP 默认 8080，gRPC 默认 9000）、`--image-prefix`（默认 module 最后一段）。
 - 输出：一个应用单元骨架：
@@ -69,8 +70,8 @@ kratos-kit gen api --app <name> [--layer service|interface] \
   - `internal/data/`
   - `api/<name>/v1/<name>.proto`
   - `deploy/compose/services/<name>.yml`
-- `app --service` 另生成 `migrations/`（空）与 `sqlc.yaml`。
-- `app --interface` 更新 `buf.gen.yaml` 的 TS/OpenAPI `types`，加入 `<name>.v1.**`。
+- `app new --service` 另生成 `migrations/`（空）与 `sqlc.yaml`。
+- `app new --interface` 更新 `buf.gen.yaml` 的 TS/OpenAPI `types`，加入 `<name>.v1.**`。
 - 占位契约：`Ping`，生成 `proto → server → service → biz` 的最小链路，保证 `make gen && make build` 可过。
 - 不自动执行 `make gen`。
 
@@ -82,7 +83,7 @@ Compose 片段：
 
 ### 3.3 `gen data`
 
-data 模块写数据侧文件与数据相关的 conf/config；server 配置由 `app` 骨架提供。
+data 模块写数据侧文件与数据相关的 conf/config；server 配置由 `app new` 骨架提供。
 
 **schema 读取（service 应用）**
 
@@ -113,7 +114,7 @@ data 模块写数据侧文件与数据相关的 conf/config；server 配置由 `
 
 **service 输入与输出**
 
-- 输入：`--app`；`--all` 或 `--table <t>...`。
+- 输入：`<app>`；`--all` 或 `--table <t>...`。
 - 输出，按表：
   - `biz/repo.go`：领域结构体 + Repo 接口
   - `data/<table>.go`：完整 CRUD 实现
@@ -123,7 +124,7 @@ data 模块写数据侧文件与数据相关的 conf/config；server 配置由 `
 
 **interface 输入与输出**
 
-- 输入：`--app`、`--downstream <app>.<RpcService>...`；不提供 `--all`。
+- 输入：`<app>`、`--downstream <app>.<RpcService>...`；不提供 `--all`。
 - 输出，按下游 RPC 服务：
   - `biz/repo.go`：视图结构体 + 下游 Repo 接口
   - `data/<downstream>.go`：gRPC client/conn、方法实现、`toBiz` 转换
@@ -134,7 +135,7 @@ data 模块写数据侧文件与数据相关的 conf/config；server 配置由 `
 
 ### 3.4 `gen api`
 
-- 输入：`--app`；`--all` 或 `--proto <path>...`。
+- 输入：`<app>`；`--all` 或 `--proto <path>...`。
 - `--all` 时：
   - 先为 `biz/repo.go` 中没有对应 proto 的 Repo 生成标准 CRUD proto（service app，带 `// repo:` 注解）；
   - 再处理 `api/<app>/v1/*.proto` 的全部 service。
@@ -161,12 +162,12 @@ data 模块写数据侧文件与数据相关的 conf/config；server 配置由 `
 
 | 模块 | 拥有的文件 | 批量命令 |
 | --- | --- | --- |
-| data | `biz/repo.go`、`data/<table>.go`、`data/<downstream>.go`、`data/queries/*.sql`、`data/data.go`、`internal/conf/conf.proto`、`configs/config.yaml`（数据相关字段） | `gen data --all` / `--downstream` |
-| api | `api/<app>/v1/*.proto`、`biz/<service>.go`、`service/<service>.go`、`server/*`、`biz/biz.go`、`service/service.go` | `gen api --all` |
+| data | `biz/repo.go`、`data/<table>.go`、`data/<downstream>.go`、`data/queries/*.sql`、`data/data.go`、`internal/conf/conf.proto`、`configs/config.yaml`（数据相关字段） | `gen data <app> --all` / `--downstream` |
+| api | `api/<app>/v1/*.proto`、`biz/<service>.go`、`service/<service>.go`、`server/*`、`biz/biz.go`、`service/service.go` | `gen api <app> --all` |
 
 - 文件级归属，不是目录级：`data/data.go` 归 data；`data/<resource>.go` 也归 data；api 不写 `data/`。
 - api 只读 `biz/repo.go` 的接口与结构体；不写 conf/config。data 不写 api 文件；写数据相关 conf/config，保留 server 配置。
-- `app` 拥有应用骨架与 `deploy/compose/services/<name>.yml`；`new` 不复制这些；data/api 批量不改应用骨架与 Compose 片段。
+- `app new` 拥有应用骨架与 `deploy/compose/services/<name>.yml`；`new` 不复制这些；data/api 批量不改应用骨架与 Compose 片段。
 - `biz/repo.go` 每服务一个：`app/<layer>/<svc>/internal/biz/repo.go`；放领域结构体 + Repo 接口。
 - `biz/repo.go` 不是 DTO；DTO 转换在 `service`。
 
@@ -194,18 +195,18 @@ data 模块写数据侧文件与数据相关的 conf/config；server 配置由 `
 
 ## 7. 测试
 
-- 单元：名称校验、app 推断、注解解析、文件归属、追加式 AST、主键/类型映射、Compose 片段、命令解析。
-- golden：`new` 最小 layout（排除与改写）、`app` service/interface（含 Compose）、`gen data`（fixture `models.go` + 约定）、`gen api`（有/无注解、keyset、update_mask、自动补 CRUD proto）。
+- 单元：名称校验、注解解析、文件归属、追加式 AST、主键/类型映射、Compose 片段、命令解析。
+- golden：`new` 项目骨架（排除与改写）、`app new` service/interface（含 Compose）、`gen data`（fixture `models.go` + 约定）、`gen api`（有/无注解、keyset、update_mask、自动补 CRUD proto）。
 - 集成：生成到临时目录，`go build ./...`（或 `go vet`），二次执行幂等，`--check` 通过/漂移失败，`--dry-run` 不写。
 - sqlc 依赖：单元测试用 fixture `models.go`；需要 sqlc 的集成测试在 sqlc 缺失时跳过。
-- `kit/Makefile` 管 build/test；不接 CI。
+- 本仓库用 `go build ./...` / `go test ./...`；不接 CI。
 
 ## 8. 验收场景
 
-1. `new --layout` 生成最小 layout：`api/`、`app/`、`deploy/compose/services/` 为空，`tools/kratos-kit/templates/` 存在。
-2. `app <name> --service` / `--interface` 生成单元骨架、conf/config 与 `deploy/compose/services/<name>.yml`；`make gen && make build` 通过。
-3. 新增表后 `gen data --all`：`biz/repo.go`、`data/*`、`data/data.go` 可编译。
-4. `gen api --all`：
+1. `new --layout` 生成项目骨架：`api/`、`app/`、`deploy/compose/services/` 为空，`tools/kratos-kit/templates/` 存在。
+2. `app new <name> --service` / `--interface` 生成单元骨架、conf/config 与 `deploy/compose/services/<name>.yml`；`make gen && make build` 通过。
+3. 新增表后 `gen data <app> --all`：`biz/repo.go`、`data/*`、`data/data.go` 可编译。
+4. `gen api <app> --all`：
    - 先为缺失的 Repo 生成 CRUD proto；
    - 有注解的 RPC 生成 service → usecase → Repo 调用链；
    - 无注解的 RPC 生成 TODO 骨架；

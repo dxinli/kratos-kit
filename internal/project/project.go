@@ -1,5 +1,5 @@
-// Package newcmd implements the kratos-kit new subcommand.
-package newcmd
+// Package project implements the kratos-kit new command.
+package project
 
 import (
 	"fmt"
@@ -26,8 +26,8 @@ type newOptions struct {
 	ref       string
 }
 
-// Command returns the kratos-kit new subcommand.
-func Command(stdout, stderr io.Writer) *cobra.Command {
+// NewCommand returns the kratos-kit new command.
+func NewCommand(stdout, stderr io.Writer) *cobra.Command {
 	var opts newOptions
 	cmd := &cobra.Command{
 		Use:   "new <dir>",
@@ -163,12 +163,11 @@ func looksLikeSCPLayout(layout string) bool {
 	}
 	userHost := layout
 	hasUser := false
-	if at := strings.LastIndex(layout, "@"); at >= 0 {
-		user := layout[:at]
+	if user, host, ok := strings.CutLast(layout, "@"); ok {
 		if user == "" || strings.ContainsAny(user, `/\`) {
 			return false
 		}
-		userHost = layout[at+1:]
+		userHost = host
 		hasUser = true
 	}
 	colon := strings.Index(userHost, ":")

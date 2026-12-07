@@ -1,4 +1,4 @@
-package newcmd_test
+package project_test
 
 import (
 	"os"
@@ -106,7 +106,7 @@ func TestNewRejectsMissingGitRef(t *testing.T) {
 	target := newTestTarget(t, "missing-ref")
 
 	_, stderr, code := run(t,
-		"new", target,
+		target,
 		"--layout", layout.url,
 		"--ref", "does-not-exist",
 		"--module", "github.com/example/remote",
@@ -140,7 +140,7 @@ func TestNewCleansUpTemporaryGitClone(t *testing.T) {
 		t.Setenv("TMPDIR", tmpRoot)
 
 		_, stderr, code := run(t,
-			"new", target,
+			target,
 			"--layout", layout.url,
 			"--ref", "does-not-exist",
 			"--module", "github.com/example/remote",
@@ -168,7 +168,7 @@ func TestNewRoutesSCPStyleGitURLToClone(t *testing.T) {
 			t.Setenv("GIT_TERMINAL_PROMPT", "0")
 
 			_, stderr, code := run(t,
-				"new", target,
+				target,
 				"--layout", layoutURL,
 				"--module", "github.com/example/project",
 			)
@@ -194,7 +194,7 @@ func TestNewFailsClearlyWhenGitIsNotExecutable(t *testing.T) {
 		t.Setenv("PATH", t.TempDir())
 
 		_, stderr, code := run(t,
-			"new", target,
+			target,
 			"--layout", layout.url,
 			"--module", "github.com/example/remote",
 		)
@@ -213,7 +213,7 @@ func TestNewFailsClearlyWhenGitIsNotExecutable(t *testing.T) {
 		t.Setenv("PATH", t.TempDir())
 
 		_, stderr, code := run(t,
-			"new", target,
+			target,
 			"--layout", layout,
 			"--module", "github.com/example/remote",
 		)
