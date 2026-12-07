@@ -98,7 +98,7 @@ func runNew(dir string, opts newOptions, stdout, stderr io.Writer) error {
 	}
 	envPrefix := opts.envPrefix
 	if envPrefix == "" {
-		envPrefix = strings.ToUpper(strings.ReplaceAll(name, "-", "_"))
+		envPrefix = envPrefixFromName(name)
 	}
 	if !envPrefixRE.MatchString(envPrefix) || strings.HasSuffix(envPrefix, "_") {
 		return fmt.Errorf("invalid --env-prefix %q: must match %s and not end with '_'", envPrefix, envPrefixRE)

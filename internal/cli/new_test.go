@@ -113,6 +113,26 @@ func TestNewNameAndEnvPrefixDefaults(t *testing.T) {
 	assertContains(t, stdout, "Env prefix: MY_PROJECT")
 }
 
+// TestNewDerivesValidEnvPrefixFromTrailingHyphen covers a valid project name
+// whose default env prefix would otherwise end in "_", which the validator
+// rejects. An explicit --env-prefix with a trailing "_" still fails; see
+// TestNewRejectsInvalidFlagValuesBeforeWriting.
+func TestNewDerivesValidEnvPrefixFromTrailingHyphen(t *testing.T) {
+	layout := newTestLayout(t)
+	target := newTestTarget(t, "trailing-")
+
+	stdout, stderr, code := run(t,
+		"new", target,
+		"--layout", layout,
+		"--module", "github.com/example/project",
+	)
+	if code != 0 {
+		t.Fatalf("exit code = %d, want 0; stderr:\n%s", code, stderr)
+	}
+	assertContains(t, stdout, "Name: trailing-")
+	assertContains(t, stdout, "Env prefix: TRAILING")
+}
+
 func TestNewUsesDirectoryBasenameAsDefaultName(t *testing.T) {
 	layout := newTestLayout(t)
 	target := newTestTarget(t, "my-dir")

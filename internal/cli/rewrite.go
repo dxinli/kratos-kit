@@ -65,7 +65,9 @@ func sourceProjectName(modulePath string) string {
 }
 
 // envPrefixFromName uppercases a name and replaces every non-alphanumeric
-// character with an underscore, e.g. "my-layout" -> "MY_LAYOUT".
+// character with an underscore, e.g. "my-layout" -> "MY_LAYOUT". Trailing
+// underscores are trimmed so a name such as "trailing-" still derives a prefix
+// accepted by the validator, which rejects a trailing "_".
 func envPrefixFromName(name string) string {
 	var b strings.Builder
 	for _, r := range strings.ToUpper(name) {
@@ -76,7 +78,7 @@ func envPrefixFromName(name string) string {
 			b.WriteByte('_')
 		}
 	}
-	return b.String()
+	return strings.TrimRight(b.String(), "_")
 }
 
 type textReplacement struct {
