@@ -40,6 +40,7 @@ kratos-kit gen api <app> [--layer service|interface] \
 - `--table` / `--downstream` / `--proto` 用 `StringSlice`：可重复、可逗号分隔。
 - `--all` 与显式列表互斥；interface 的 data 没有 `--all`，必须给 `--downstream`。
 - `--dry-run` 只打印计划；`--check` 不写，漂移时非零退出。二者互斥。
+- `gen data` / `gen api` 的 `Long` 与 `Example` 必须说明生成的是数据层 / API 层，并给出 `--all`、`--table` / `--downstream`、`--proto` 示例。
 
 ### 3.1 `new`
 
