@@ -30,7 +30,7 @@ func newTestLayout(t *testing.T) string {
 		t.Fatalf("chmod build.sh: %v", err)
 	}
 	writeFile(t, filepath.Join(root, "assets", "logo.bin"), string([]byte{0x89, 'P', 'N', 'G', 0x00, 0x01, 0x02}))
-	writeFile(t, filepath.Join(root, "crlf.txt"), "line one\r\nline two\r\n")
+	writeFile(t, filepath.Join(root, "crlf.txt"), "# layout\r\nThis project is a Kratos layout.\r\n")
 	if err := os.Symlink("README.md", filepath.Join(root, "README.link")); err != nil {
 		t.Fatalf("create symlink: %v", err)
 	}

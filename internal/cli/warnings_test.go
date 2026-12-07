@@ -19,7 +19,7 @@ func TestNewAdoptsUncommittedTrackedChanges(t *testing.T) {
 	if code != 0 {
 		t.Fatalf("exit code = %d, want 0; stderr:\n%s", code, stderr)
 	}
-	assertFile(t, target, "README.md", "# layout\n\nwork in progress\n")
+	assertFile(t, target, "README.md", "# uncommitted\n\nwork in progress\n")
 }
 
 func TestNewWarnsAboutDeletedTrackedFile(t *testing.T) {

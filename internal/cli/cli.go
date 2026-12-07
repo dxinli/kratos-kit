@@ -111,9 +111,15 @@ func runNew(dir string, opts newOptions, stdout, stderr io.Writer) error {
 	if err != nil {
 		return err
 	}
+	sourceIdentity, err := readSourceIdentity(layout.root)
+	if err != nil {
+		return err
+	}
 	if err := validateTarget(target, layout.root); err != nil {
 		return err
 	}
+	targetIdentity := projectIdentity{module: opts.module, name: name, envPrefix: envPrefix}
+	rewriter := newIdentityRewriter(sourceIdentity, targetIdentity)
 
 	entries, warnings, err := layout.files()
 	if err != nil {
@@ -126,7 +132,8 @@ func runNew(dir string, opts newOptions, stdout, stderr io.Writer) error {
 	if err := os.MkdirAll(target, 0o755); err != nil {
 		return fmt.Errorf("create target directory %s: %v", target, err)
 	}
-	if err := copyEntries(layout.root, target, entries); err != nil {
+	rewritten, err := copyEntries(layout.root, target, entries, rewriter)
+	if err != nil {
 		return err
 	}
 	emptyDirs := []string{"api", "app", "deploy/compose/services"}
@@ -136,7 +143,7 @@ func runNew(dir string, opts newOptions, stdout, stderr io.Writer) error {
 		}
 	}
 
-	printSummary(stdout, layout.root, target, name, envPrefix, len(entries), emptyDirs)
+	printSummary(stdout, layout.root, target, targetIdentity, len(entries), rewritten, emptyDirs)
 	return nil
 }
 
@@ -144,13 +151,13 @@ func looksLikeGitURL(layout string) bool {
 	return strings.Contains(layout, "://") || strings.HasPrefix(layout, "git@")
 }
 
-func printSummary(w io.Writer, layoutRoot, target, name, envPrefix string, copied int, emptyDirs []string) {
+func printSummary(w io.Writer, layoutRoot, target string, identity projectIdentity, copied, rewritten int, emptyDirs []string) {
 	fmt.Fprintf(w, "Layout: local (%s)\n", layoutRoot)
 	fmt.Fprintf(w, "Target: %s\n", target)
-	fmt.Fprintf(w, "Name: %s\n", name)
-	fmt.Fprintf(w, "Env prefix: %s\n", envPrefix)
+	fmt.Fprintf(w, "Name: %s\n", identity.name)
+	fmt.Fprintf(w, "Env prefix: %s\n", identity.envPrefix)
 	fmt.Fprintf(w, "Copied: %d files\n", copied)
-	fmt.Fprintf(w, "Rewritten: 0 files\n")
+	fmt.Fprintf(w, "Rewritten: %d files\n", rewritten)
 	fmt.Fprintf(w, "Empty directories: %s\n", strings.Join(emptyDirs, ", "))
 	fmt.Fprintf(w, "Next steps:\n")
 	fmt.Fprintf(w, "  cd %s\n", target)
