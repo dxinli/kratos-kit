@@ -1,4 +1,4 @@
-package cli
+package newcmd_test
 
 import (
 	"os"

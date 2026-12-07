@@ -1,4 +1,4 @@
-package cli
+package newcmd_test
 
 import (
 	"bytes"
@@ -7,13 +7,15 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/dxinli/kratos-kit/internal/cli"
 )
 
 // run executes the CLI through its public seam and captures streams and exit code.
 func run(t *testing.T, args ...string) (stdout, stderr string, code int) {
 	t.Helper()
 	var out, errOut bytes.Buffer
-	code = Execute(args, &out, &errOut)
+	code = cli.Execute(args, &out, &errOut)
 	return out.String(), errOut.String(), code
 }
 
