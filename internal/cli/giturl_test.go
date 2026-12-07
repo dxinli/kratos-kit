@@ -3,6 +3,7 @@ package cli
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -56,14 +57,7 @@ func TestNewClonesGitURLLayoutAtDefaultHead(t *testing.T) {
 	layout := newGitURLLayout(t)
 	target := newTestTarget(t, "remote-default")
 
-	stdout, stderr, code := run(t,
-		"new", target,
-		"--layout", layout.url,
-		"--module", "github.com/example/remote",
-	)
-	if code != 0 {
-		t.Fatalf("exit code = %d, want 0; stderr:\n%s", code, stderr)
-	}
+	stdout, _ := mustRunNew(t, layout.url, target, "github.com/example/remote")
 
 	assertFile(t, target, "copy-me.txt", "default head\n")
 	assertFile(t, target, "pkg/keep.txt", "keep me\n")
@@ -79,15 +73,7 @@ func TestNewClonesGitURLLayoutAtBranch(t *testing.T) {
 	layout := newGitURLLayout(t)
 	target := newTestTarget(t, "remote-branch")
 
-	stdout, stderr, code := run(t,
-		"new", target,
-		"--layout", layout.url,
-		"--ref", layout.branch,
-		"--module", "github.com/example/remote",
-	)
-	if code != 0 {
-		t.Fatalf("exit code = %d, want 0; stderr:\n%s", code, stderr)
-	}
+	stdout, _ := mustRunNew(t, layout.url, target, "github.com/example/remote", "--ref", layout.branch)
 
 	assertFile(t, target, "copy-me.txt", "feature tip\n")
 	assertContains(t, stdout, "Layout: git")
@@ -99,15 +85,7 @@ func TestNewClonesGitURLLayoutAtTag(t *testing.T) {
 	layout := newGitURLLayout(t)
 	target := newTestTarget(t, "remote-tag")
 
-	stdout, stderr, code := run(t,
-		"new", target,
-		"--layout", layout.url,
-		"--ref", layout.tag,
-		"--module", "github.com/example/remote",
-	)
-	if code != 0 {
-		t.Fatalf("exit code = %d, want 0; stderr:\n%s", code, stderr)
-	}
+	stdout, _ := mustRunNew(t, layout.url, target, "github.com/example/remote", "--ref", layout.tag)
 
 	assertFile(t, target, "copy-me.txt", "copy me\n")
 	assertContains(t, stdout, "ref: "+layout.tag)
@@ -117,15 +95,7 @@ func TestNewClonesGitURLLayoutAtCommit(t *testing.T) {
 	layout := newGitURLLayout(t)
 	target := newTestTarget(t, "remote-commit")
 
-	stdout, stderr, code := run(t,
-		"new", target,
-		"--layout", layout.url,
-		"--ref", layout.commit,
-		"--module", "github.com/example/remote",
-	)
-	if code != 0 {
-		t.Fatalf("exit code = %d, want 0; stderr:\n%s", code, stderr)
-	}
+	stdout, _ := mustRunNew(t, layout.url, target, "github.com/example/remote", "--ref", layout.commit)
 
 	assertFile(t, target, "copy-me.txt", "feature branch\n")
 	assertContains(t, stdout, "ref: "+layout.commit)
@@ -159,15 +129,7 @@ func TestNewCleansUpTemporaryGitClone(t *testing.T) {
 		tmpRoot := t.TempDir()
 		t.Setenv("TMPDIR", tmpRoot)
 
-		_, stderr, code := run(t,
-			"new", target,
-			"--layout", layout.url,
-			"--ref", layout.branch,
-			"--module", "github.com/example/remote",
-		)
-		if code != 0 {
-			t.Fatalf("exit code = %d, want 0; stderr:\n%s", code, stderr)
-		}
+		mustRunNew(t, layout.url, target, "github.com/example/remote", "--ref", layout.branch)
 		assertEmptyDir(t, tmpRoot, ".")
 	})
 
@@ -189,6 +151,40 @@ func TestNewCleansUpTemporaryGitClone(t *testing.T) {
 		assertContains(t, stderr, "does-not-exist")
 		assertEmptyDir(t, tmpRoot, ".")
 	})
+}
+
+// TestNewRoutesSCPStyleGitURLToClone proves an SCP-style layout is cloned rather
+// than mistaken for a local work tree. The clone is made to fail deterministically
+// without touching the network by replacing ssh with /bin/false.
+func TestNewRoutesSCPStyleGitURLToClone(t *testing.T) {
+	cases := []string{
+		"user@127.0.0.1:org/repo",
+		"127.0.0.1:org/repo",
+	}
+	for _, layoutURL := range cases {
+		t.Run(layoutURL, func(t *testing.T) {
+			target := newTestTarget(t, "scp-url")
+			t.Setenv("GIT_SSH_COMMAND", "/bin/false")
+			t.Setenv("GIT_TERMINAL_PROMPT", "0")
+
+			_, stderr, code := run(t,
+				"new", target,
+				"--layout", layoutURL,
+				"--module", "github.com/example/project",
+			)
+			if code == 0 {
+				t.Fatal("exit code = 0, want failure")
+			}
+			if strings.Contains(stderr, "not a git work tree") {
+				t.Fatalf("SCP-style layout %q was treated as a local work tree:\n%s", layoutURL, stderr)
+			}
+			assertContains(t, stderr, "clone")
+			assertContains(t, stderr, layoutURL)
+			if _, err := os.Stat(target); !os.IsNotExist(err) {
+				t.Errorf("target was created before clone failure: %v", err)
+			}
+		})
+	}
 }
 
 func TestNewFailsClearlyWhenGitIsNotExecutable(t *testing.T) {

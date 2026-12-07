@@ -12,14 +12,7 @@ func TestNewRewritesAllIdentityPositions(t *testing.T) {
 	layout := newTestLayout(t)
 	target := newTestTarget(t, "newproj")
 
-	stdout, stderr, code := run(t,
-		"new", target,
-		"--layout", layout,
-		"--module", "github.com/example/newproj",
-	)
-	if code != 0 {
-		t.Fatalf("exit code = %d, want 0; stderr:\n%s", code, stderr)
-	}
+	stdout, _ := mustRunNew(t, layout, target, "github.com/example/newproj")
 
 	assertFile(t, target, "go.mod", "module github.com/example/newproj\n\ngo 1.22\n")
 	assertFile(t, target, "Makefile", "MODULE := github.com/example/newproj\n")
@@ -40,14 +33,7 @@ func TestNewLeavesGenericWordsAndFilenamesAlone(t *testing.T) {
 	layout := newTestLayout(t)
 	target := newTestTarget(t, "newproj")
 
-	_, stderr, code := run(t,
-		"new", target,
-		"--layout", layout,
-		"--module", "github.com/example/newproj",
-	)
-	if code != 0 {
-		t.Fatalf("exit code = %d, want 0; stderr:\n%s", code, stderr)
-	}
+	mustRunNew(t, layout, target, "github.com/example/newproj")
 
 	assertFile(t, target, "docs/overview.md", "# Overview\n\nThis Kratos layout is built with kratos-layout and go-project-layout.\n")
 	assertFile(t, target, "pkg/hello/hello.go", "package hello\n\n// Greeting returns a static greeting.\nfunc Greeting() string {\n\treturn \"hello\"\n}\n")
@@ -68,15 +54,7 @@ func TestNewRewriteIsNonCascading(t *testing.T) {
 	layout := newTestLayout(t)
 	target := newTestTarget(t, "cascade")
 
-	_, stderr, code := run(t,
-		"new", target,
-		"--layout", layout,
-		"--module", "github.com/example/layout-pro",
-		"--name", "layout-pro",
-	)
-	if code != 0 {
-		t.Fatalf("exit code = %d, want 0; stderr:\n%s", code, stderr)
-	}
+	mustRunNew(t, layout, target, "github.com/example/layout-pro", "--name", "layout-pro")
 
 	assertFile(t, target, "go.mod", "module github.com/example/layout-pro\n\ngo 1.22\n")
 	assertFile(t, target, "README.md", "# layout-pro\n\nThis project is a Kratos layout.\n")
@@ -111,14 +89,7 @@ func TestNewWithSameIdentityLeavesContentUnchanged(t *testing.T) {
 	layout := newTestLayout(t)
 	target := newTestTarget(t, "layout")
 
-	stdout, stderr, code := run(t,
-		"new", target,
-		"--layout", layout,
-		"--module", "github.com/example/layout",
-	)
-	if code != 0 {
-		t.Fatalf("exit code = %d, want 0; stderr:\n%s", code, stderr)
-	}
+	stdout, _ := mustRunNew(t, layout, target, "github.com/example/layout")
 
 	assertFile(t, target, "go.mod", "module github.com/example/layout\n\ngo 1.22\n")
 	assertFile(t, target, "README.md", "# layout\n\nThis project is a Kratos layout.\n")
@@ -129,19 +100,39 @@ func TestNewWithSameIdentityLeavesContentUnchanged(t *testing.T) {
 	assertContains(t, stdout, "Rewritten: 0 files")
 }
 
+// TestNewDerivedNamesRespectLeftBoundary guards the derived-name rules: a
+// source name that is part of a larger identifier (kratos-layout/tools) must
+// not be rewritten, while a name at the start of a token still must be.
+func TestNewDerivedNamesRespectLeftBoundary(t *testing.T) {
+	layout := newTestLayout(t)
+	writeFile(t, filepath.Join(layout, "derived.txt"), strings.Join([]string{
+		"kratos-layout/tools",
+		"go-project-layout/x",
+		"xlayout/y",
+		"layout-api layout_test @layout/types layout/child",
+	}, "\n")+"\n")
+	runGit(t, layout, "add", "-A")
+	runGit(t, layout, "commit", "-q", "-m", "derived fixtures")
+
+	target := newTestTarget(t, "newproj")
+	mustRunNew(t, layout, target, "github.com/example/newproj")
+
+	assertFile(t, target, "derived.txt", strings.Join([]string{
+		"kratos-layout/tools",
+		"go-project-layout/x",
+		"xlayout/y",
+		"newproj-api newproj_test @newproj/types newproj/child",
+	}, "\n")+"\n")
+	// The framework names in the prose fixture stay untouched too.
+	assertFile(t, target, "docs/overview.md", "# Overview\n\nThis Kratos layout is built with kratos-layout and go-project-layout.\n")
+}
+
 func TestNewSkipsMajorVersionSuffixInSourceName(t *testing.T) {
 	layout := newTestLayout(t)
 	writeFile(t, filepath.Join(layout, "go.mod"), "module github.com/example/layout/v3\n\ngo 1.22\n")
 	target := newTestTarget(t, "newproj")
 
-	stdout, stderr, code := run(t,
-		"new", target,
-		"--layout", layout,
-		"--module", "github.com/example/newproj",
-	)
-	if code != 0 {
-		t.Fatalf("exit code = %d, want 0; stderr:\n%s", code, stderr)
-	}
+	stdout, _ := mustRunNew(t, layout, target, "github.com/example/newproj")
 
 	// The source name is "layout", so derived identifiers and the env prefix
 	// still match even though the module path ends in /v3.
@@ -207,14 +198,7 @@ func TestNewAcceptsGoModWithOnlyModuleDirective(t *testing.T) {
 	writeFile(t, filepath.Join(layout, "go.mod"), "module github.com/example/layout\n")
 	target := newTestTarget(t, "newproj")
 
-	_, stderr, code := run(t,
-		"new", target,
-		"--layout", layout,
-		"--module", "github.com/example/newproj",
-	)
-	if code != 0 {
-		t.Fatalf("exit code = %d, want 0; stderr:\n%s", code, stderr)
-	}
+	mustRunNew(t, layout, target, "github.com/example/newproj")
 	assertFile(t, target, "go.mod", "module github.com/example/newproj\n")
 }
 
@@ -231,14 +215,7 @@ func TestNewTextDetection(t *testing.T) {
 	runGit(t, layout, "commit", "-q", "-m", "detection fixtures")
 
 	target := newTestTarget(t, "newproj")
-	_, stderr, code := run(t,
-		"new", target,
-		"--layout", layout,
-		"--module", "github.com/example/newproj",
-	)
-	if code != 0 {
-		t.Fatalf("exit code = %d, want 0; stderr:\n%s", code, stderr)
-	}
+	mustRunNew(t, layout, target, "github.com/example/newproj")
 
 	assertFile(t, target, "late-nul.txt", strings.Repeat("a", 8*1024)+"\x00\n# newproj\n")
 	assertFile(t, target, "invalid-utf8.bin", binary)
@@ -252,14 +229,7 @@ func TestNewGeneratedProjectBuilds(t *testing.T) {
 	layout := newTestLayout(t)
 	target := newTestTarget(t, "buildable")
 
-	_, stderr, code := run(t,
-		"new", target,
-		"--layout", layout,
-		"--module", "github.com/example/buildable",
-	)
-	if code != 0 {
-		t.Fatalf("exit code = %d, want 0; stderr:\n%s", code, stderr)
-	}
+	mustRunNew(t, layout, target, "github.com/example/buildable")
 
 	cmd := exec.Command(goBin, "build", "./...")
 	cmd.Dir = target

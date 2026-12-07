@@ -11,14 +11,7 @@ func TestNewAdoptsUncommittedTrackedChanges(t *testing.T) {
 	writeFile(t, filepath.Join(layout, "README.md"), "# layout\n\nwork in progress\n")
 	target := newTestTarget(t, "uncommitted")
 
-	_, stderr, code := run(t,
-		"new", target,
-		"--layout", layout,
-		"--module", "github.com/example/project",
-	)
-	if code != 0 {
-		t.Fatalf("exit code = %d, want 0; stderr:\n%s", code, stderr)
-	}
+	mustRunNew(t, layout, target, "github.com/example/project")
 	assertFile(t, target, "README.md", "# uncommitted\n\nwork in progress\n")
 }
 
@@ -29,14 +22,7 @@ func TestNewWarnsAboutDeletedTrackedFile(t *testing.T) {
 	}
 	target := newTestTarget(t, "deleted")
 
-	_, stderr, code := run(t,
-		"new", target,
-		"--layout", layout,
-		"--module", "github.com/example/project",
-	)
-	if code != 0 {
-		t.Fatalf("exit code = %d, want 0; stderr:\n%s", code, stderr)
-	}
+	_, stderr := mustRunNew(t, layout, target, "github.com/example/project")
 	assertContains(t, stderr, "pkg/keep.txt")
 	assertContains(t, stderr, "tracked file missing")
 	assertMissing(t, target, "pkg/keep.txt")
@@ -47,14 +33,7 @@ func TestNewWarnsAboutUntrackedFile(t *testing.T) {
 	writeFile(t, filepath.Join(layout, "untracked.txt"), "not committed\n")
 	target := newTestTarget(t, "untracked")
 
-	_, stderr, code := run(t,
-		"new", target,
-		"--layout", layout,
-		"--module", "github.com/example/project",
-	)
-	if code != 0 {
-		t.Fatalf("exit code = %d, want 0; stderr:\n%s", code, stderr)
-	}
+	_, stderr := mustRunNew(t, layout, target, "github.com/example/project")
 	assertContains(t, stderr, "untracked.txt")
 	assertContains(t, stderr, "not copied")
 	assertMissing(t, target, "untracked.txt")
@@ -66,14 +45,7 @@ func TestNewWarnsAboutSubmoduleEntry(t *testing.T) {
 	runGit(t, layout, "update-index", "--add", "--cacheinfo", "160000,"+sha+",vendor/thing")
 	target := newTestTarget(t, "submodule")
 
-	_, stderr, code := run(t,
-		"new", target,
-		"--layout", layout,
-		"--module", "github.com/example/project",
-	)
-	if code != 0 {
-		t.Fatalf("exit code = %d, want 0; stderr:\n%s", code, stderr)
-	}
+	_, stderr := mustRunNew(t, layout, target, "github.com/example/project")
 	assertContains(t, stderr, "submodule")
 	assertContains(t, stderr, "vendor/thing")
 	assertMissing(t, target, "vendor/thing")
@@ -86,14 +58,7 @@ func TestNewDoesNotWarnAboutDeletedExcludedFile(t *testing.T) {
 	}
 	target := newTestTarget(t, "deleted-excluded")
 
-	_, stderr, code := run(t,
-		"new", target,
-		"--layout", layout,
-		"--module", "github.com/example/project",
-	)
-	if code != 0 {
-		t.Fatalf("exit code = %d, want 0; stderr:\n%s", code, stderr)
-	}
+	_, stderr := mustRunNew(t, layout, target, "github.com/example/project")
 	if stderr != "" {
 		t.Errorf("deleted excluded file produced warnings:\n%s", stderr)
 	}

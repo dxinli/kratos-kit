@@ -98,7 +98,7 @@ func runNew(dir string, opts newOptions, stdout, stderr io.Writer) error {
 	}
 	envPrefix := opts.envPrefix
 	if envPrefix == "" {
-		envPrefix = strings.ToUpper(strings.ReplaceAll(name, "-", "_"))
+		envPrefix = envPrefixFromName(name)
 	}
 	if !envPrefixRE.MatchString(envPrefix) || strings.HasSuffix(envPrefix, "_") {
 		return fmt.Errorf("invalid --env-prefix %q: must match %s and not end with '_'", envPrefix, envPrefixRE)
@@ -121,7 +121,7 @@ func runNew(dir string, opts newOptions, stdout, stderr io.Writer) error {
 	targetIdentity := projectIdentity{module: opts.module, name: name, envPrefix: envPrefix}
 	rewriter := newIdentityRewriter(sourceIdentity, targetIdentity)
 
-	entries, warnings, err := layout.files()
+	entries, warnings, err := layout.trackedEntries()
 	if err != nil {
 		return err
 	}
@@ -143,24 +143,102 @@ func runNew(dir string, opts newOptions, stdout, stderr io.Writer) error {
 		}
 	}
 
-	printSummary(stdout, layout, target, targetIdentity, len(entries), rewritten, emptyDirs)
+	printSummary(stdout, newSummary{
+		layout:    layout,
+		target:    target,
+		identity:  targetIdentity,
+		copied:    len(entries),
+		rewritten: rewritten,
+		emptyDirs: emptyDirs,
+	})
 	return nil
 }
 
-func looksLikeGitURL(layout string) bool {
-	return strings.Contains(layout, "://") || strings.HasPrefix(layout, "git@")
+// newSummary is the successful outcome of a `new` run, rendered to stdout.
+type newSummary struct {
+	layout    *layout
+	target    string
+	identity  projectIdentity
+	copied    int
+	rewritten int
+	emptyDirs []string
 }
 
-func printSummary(w io.Writer, layout *layout, target string, identity projectIdentity, copied, rewritten int, emptyDirs []string) {
-	fmt.Fprintf(w, "Layout: %s\n", layout.describe())
-	fmt.Fprintf(w, "Target: %s\n", target)
-	fmt.Fprintf(w, "Name: %s\n", identity.name)
-	fmt.Fprintf(w, "Env prefix: %s\n", identity.envPrefix)
-	fmt.Fprintf(w, "Copied: %d files\n", copied)
-	fmt.Fprintf(w, "Rewritten: %d files\n", rewritten)
-	fmt.Fprintf(w, "Empty directories: %s\n", strings.Join(emptyDirs, ", "))
+// looksLikeGitURL reports whether a --layout value denotes a remote repository
+// rather than a local path. It recognises URL schemes, the conventional git@
+// scp form, and scp-style [user@]host:path references.
+func looksLikeGitURL(layout string) bool {
+	if strings.Contains(layout, "://") || strings.HasPrefix(layout, "git@") {
+		return true
+	}
+	return looksLikeSCPLayout(layout)
+}
+
+// looksLikeSCPLayout recognises scp-style git references such as
+// user@host:org/repo or host:org/repo. Absolute and ./-relative paths are
+// rejected outright, Windows drive paths are rejected as single-letter hosts,
+// and a bare colon-containing path is only treated as remote when it is
+// unambiguous: a dotted or localhost host, an explicit user, or a path with a
+// separator.
+func looksLikeSCPLayout(layout string) bool {
+	if filepath.IsAbs(layout) || strings.HasPrefix(layout, "./") || strings.HasPrefix(layout, "../") {
+		return false
+	}
+	userHost := layout
+	hasUser := false
+	if at := strings.LastIndex(layout, "@"); at >= 0 {
+		user := layout[:at]
+		if user == "" || strings.ContainsAny(user, `/\`) {
+			return false
+		}
+		userHost = layout[at+1:]
+		hasUser = true
+	}
+	colon := strings.Index(userHost, ":")
+	if colon <= 0 || colon == len(userHost)-1 {
+		return false
+	}
+	host, path := userHost[:colon], userHost[colon+1:]
+	if !validSCPHost(host) || path == "" || strings.ContainsAny(host, `/\`) {
+		return false
+	}
+	// A single-letter host is a Windows drive specifier, not a remote host.
+	if len(host) == 1 && isASCIIAlpha(host[0]) {
+		return false
+	}
+	return strings.Contains(host, ".") || host == "localhost" || hasUser || strings.Contains(path, "/")
+}
+
+func validSCPHost(host string) bool {
+	if host == "" {
+		return false
+	}
+	for i := 0; i < len(host); i++ {
+		c := host[i]
+		switch {
+		case c >= 'a' && c <= 'z', c >= 'A' && c <= 'Z', c >= '0' && c <= '9':
+		case c == '.', c == '-', c == '_':
+		default:
+			return false
+		}
+	}
+	return true
+}
+
+func isASCIIAlpha(c byte) bool {
+	return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z')
+}
+
+func printSummary(w io.Writer, summary newSummary) {
+	fmt.Fprintf(w, "Layout: %s\n", summary.layout.describe())
+	fmt.Fprintf(w, "Target: %s\n", summary.target)
+	fmt.Fprintf(w, "Name: %s\n", summary.identity.name)
+	fmt.Fprintf(w, "Env prefix: %s\n", summary.identity.envPrefix)
+	fmt.Fprintf(w, "Copied: %d files\n", summary.copied)
+	fmt.Fprintf(w, "Rewritten: %d files\n", summary.rewritten)
+	fmt.Fprintf(w, "Empty directories: %s\n", strings.Join(summary.emptyDirs, ", "))
 	fmt.Fprintf(w, "Next steps:\n")
-	fmt.Fprintf(w, "  cd %s\n", target)
+	fmt.Fprintf(w, "  cd %s\n", summary.target)
 	fmt.Fprintf(w, "  make setup\n")
 	fmt.Fprintf(w, "  make gen\n")
 }

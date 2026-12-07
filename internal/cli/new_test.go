@@ -11,14 +11,7 @@ func TestNewCopiesTrackedLocalLayout(t *testing.T) {
 	layout := newTestLayout(t)
 	target := newTestTarget(t, "newproj")
 
-	stdout, stderr, code := run(t,
-		"new", target,
-		"--layout", layout,
-		"--module", "github.com/example/newproj",
-	)
-	if code != 0 {
-		t.Fatalf("exit code = %d, want 0; stderr:\n%s", code, stderr)
-	}
+	stdout, stderr := mustRunNew(t, layout, target, "github.com/example/newproj")
 
 	assertFile(t, target, "go.mod", "module github.com/example/newproj\n\ngo 1.22\n")
 	assertFile(t, target, "README.md", "# newproj\n\nThis project is a Kratos layout.\n")
@@ -63,14 +56,7 @@ func TestNewCopiesTrackedLocalLayout(t *testing.T) {
 func TestNewPreservesFileFidelity(t *testing.T) {
 	layout := newTestLayout(t)
 	target := newTestTarget(t, "fidelity")
-	_, stderr, code := run(t,
-		"new", target,
-		"--layout", layout,
-		"--module", "github.com/example/fidelity",
-	)
-	if code != 0 {
-		t.Fatalf("exit code = %d, want 0; stderr:\n%s", code, stderr)
-	}
+	mustRunNew(t, layout, target, "github.com/example/fidelity")
 
 	info, err := os.Stat(filepath.Join(target, "scripts", "build.sh"))
 	if err != nil {
@@ -100,31 +86,29 @@ func TestNewNameAndEnvPrefixDefaults(t *testing.T) {
 	layout := newTestLayout(t)
 	target := newTestTarget(t, "dir-name")
 
-	stdout, stderr, code := run(t,
-		"new", target,
-		"--layout", layout,
-		"--module", "github.com/example/project",
-		"--name", "my-project",
-	)
-	if code != 0 {
-		t.Fatalf("exit code = %d, want 0; stderr:\n%s", code, stderr)
-	}
+	stdout, _ := mustRunNew(t, layout, target, "github.com/example/project", "--name", "my-project")
 	assertContains(t, stdout, "Name: my-project")
 	assertContains(t, stdout, "Env prefix: MY_PROJECT")
+}
+
+// TestNewDerivesValidEnvPrefixFromTrailingHyphen covers a valid project name
+// whose default env prefix would otherwise end in "_", which the validator
+// rejects. An explicit --env-prefix with a trailing "_" still fails; see
+// TestNewRejectsInvalidFlagValuesBeforeWriting.
+func TestNewDerivesValidEnvPrefixFromTrailingHyphen(t *testing.T) {
+	layout := newTestLayout(t)
+	target := newTestTarget(t, "trailing-")
+
+	stdout, _ := mustRunNew(t, layout, target, "github.com/example/project")
+	assertContains(t, stdout, "Name: trailing-")
+	assertContains(t, stdout, "Env prefix: TRAILING")
 }
 
 func TestNewUsesDirectoryBasenameAsDefaultName(t *testing.T) {
 	layout := newTestLayout(t)
 	target := newTestTarget(t, "my-dir")
 
-	stdout, stderr, code := run(t,
-		"new", target,
-		"--layout", layout,
-		"--module", "github.com/example/project",
-	)
-	if code != 0 {
-		t.Fatalf("exit code = %d, want 0; stderr:\n%s", code, stderr)
-	}
+	stdout, _ := mustRunNew(t, layout, target, "github.com/example/project")
 	assertContains(t, stdout, "Name: my-dir")
 	assertContains(t, stdout, "Env prefix: MY_DIR")
 }
