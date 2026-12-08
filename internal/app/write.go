@@ -90,6 +90,22 @@ func (w *workspaceWriter) writeFile(file outputFile) error {
 	return nil
 }
 
+// rollbackRun removes a whole failed run: the app directory and API directory
+// are removed recursively because the run's preflight guaranteed neither
+// existed, so everything below them (including compile artifacts the runner
+// wrote) belongs to this run. The writer then removes the remaining tracked
+// files and prunes empty parent directories.
+func (w *workspaceWriter) rollbackRun(req RunRequest) {
+	w.removeTree(req.AppDir)
+	w.removeTree(path.Join("api", req.Name))
+	w.rollback()
+}
+
+// removeTree removes rel and everything below it under the project root.
+func (w *workspaceWriter) removeTree(rel string) {
+	_ = os.RemoveAll(filepath.Join(w.root, filepath.FromSlash(rel)))
+}
+
 // rollback removes every file and directory this writer created. Files are
 // removed first so the recorded directories are empty when removed; a directory
 // that somehow still has content is left alone.

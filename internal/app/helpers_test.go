@@ -1,22 +1,78 @@
-package app_test
+package app
 
 import (
 	"bytes"
 	"fmt"
 	"os"
+	"path"
 	"path/filepath"
 	"strings"
 	"testing"
-
-	"github.com/dxinli/kratos-kit/internal/app"
 )
 
-// run executes the app command group directly, mirroring the root's error
-// handling: errors become exit code 1 and a single "Error:" line on stderr.
+// fakeRunner records the compile-artifact steps and can fail at a named step.
+// It writes plausible artifacts on success so tests can assert both the
+// runner contract and the files a successful run leaves behind.
+type fakeRunner struct {
+	t              *testing.T
+	failAt         string
+	writeArtifacts bool
+	steps          []string
+	requests       []RunRequest
+}
+
+func (f *fakeRunner) record(step string, req RunRequest) error {
+	f.steps = append(f.steps, step)
+	f.requests = append(f.requests, req)
+	if f.failAt == step {
+		return fmt.Errorf("fake runner failed at %s", step)
+	}
+	if f.writeArtifacts {
+		f.writeArtifact(step, req)
+	}
+	return nil
+}
+
+func (f *fakeRunner) Preflight(req RunRequest) error { return f.record("preflight", req) }
+
+func (f *fakeRunner) GenerateConf(req RunRequest) error { return f.record("conf", req) }
+
+func (f *fakeRunner) GenerateAPI(req RunRequest) error { return f.record("api", req) }
+
+func (f *fakeRunner) GenerateWire(req RunRequest) error { return f.record("wire", req) }
+
+func (f *fakeRunner) writeArtifact(step string, req RunRequest) {
+	f.t.Helper()
+	var files [][2]string
+	switch step {
+	case "conf":
+		files = [][2]string{{path.Join(req.AppDir, "internal", "conf", "conf.pb.go"), "// conf\n"}}
+	case "api":
+		files = [][2]string{
+			{path.Join(req.APIPath, req.Name+".pb.go"), "// api\n"},
+			{path.Join(req.APIPath, req.Name+"_grpc.pb.go"), "// grpc\n"},
+		}
+	case "wire":
+		files = [][2]string{{path.Join(req.AppDir, "cmd", "wire_gen.go"), "// wire\n"}}
+	}
+	for _, file := range files {
+		writeFile(f.t, req.ProjectRoot, file[0], file[1])
+	}
+}
+
+// run executes the app command group with a no-op runner, mirroring the root's
+// error handling: errors become exit code 1 and a single "Error:" line.
 func run(t *testing.T, args ...string) (stdout, stderr string, code int) {
 	t.Helper()
+	return runWith(t, &fakeRunner{t: t}, args...)
+}
+
+// runWith executes the app command group with the given compile-artifact
+// runner, so same-package tests can observe the runner contract.
+func runWith(t *testing.T, runner Runner, args ...string) (stdout, stderr string, code int) {
+	t.Helper()
 	var out, errOut bytes.Buffer
-	cmd := app.NewCommand()
+	cmd := newAppCommand(runner)
 	cmd.SetArgs(args)
 	cmd.SetOut(&out)
 	cmd.SetErr(&errOut)
