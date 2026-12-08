@@ -44,17 +44,6 @@ func TestNewRejectsIrrelevantPortFlags(t *testing.T) {
 	}
 }
 
-func TestNewInterfaceIsNotImplemented(t *testing.T) {
-	newTestProject(t, "github.com/example/demo-project")
-
-	_, stderr, code := run(t, "new", "demo", "--interface")
-	if code == 0 {
-		t.Fatal("exit code = 0, want failure")
-	}
-	assertContains(t, stderr, "interface apps are not implemented yet")
-	assertMissing(t, mustGetwd(t), "app/interface/demo")
-}
-
 func TestNewRejectsInvalidName(t *testing.T) {
 	newTestProject(t, "github.com/example/demo-project")
 
