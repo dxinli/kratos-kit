@@ -1,0 +1,6 @@
+package biz
+
+import "github.com/google/wire"
+
+// ProviderSet is the business providers.
+var ProviderSet = wire.NewSet(NewPingUsecase)
