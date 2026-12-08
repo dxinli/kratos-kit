@@ -1,0 +1,62 @@
+package main
+
+import (
+	"flag"
+	"os"
+
+	"{{.Module}}/app/{{.Layer}}/{{.Name}}/internal/conf"
+
+	"github.com/go-kratos/kratos/v2/config"
+	"github.com/go-kratos/kratos/v2/config/env"
+	"github.com/go-kratos/kratos/v2/config/file"
+	"github.com/go-kratos/kratos/v2/log"
+)
+
+var (
+	name     = "{{.Name}}"
+	version  = "dev"
+	flagconf string
+)
+
+func init() {
+	flag.StringVar(&flagconf, "conf", "configs", "config path")
+}
+
+func main() {
+	flag.Parse()
+
+	logger := log.With(log.NewStdLogger(os.Stdout),
+		"ts", log.DefaultTimestamp,
+		"caller", log.DefaultCaller,
+		"service.name", name,
+		"service.version", version,
+	)
+	helper := log.NewHelper(logger)
+
+	c := config.New(
+		config.WithSource(
+			file.NewSource(flagconf),
+			env.NewSource("{{.EnvPrefix}}_"),
+		),
+	)
+	if err := c.Load(); err != nil {
+		panic(err)
+	}
+	defer c.Close()
+
+	var bootstrap conf.Bootstrap
+	if err := c.Scan(&bootstrap); err != nil {
+		panic(err)
+	}
+
+	app, cleanup, err := wireApp(bootstrap.Server, bootstrap.Data, logger)
+	if err != nil {
+		panic(err)
+	}
+	defer cleanup()
+
+	helper.Infof("starting %s", name)
+	if err := app.Run(); err != nil {
+		panic(err)
+	}
+}

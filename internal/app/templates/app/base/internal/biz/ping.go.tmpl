@@ -1,0 +1,16 @@
+package biz
+
+import "context"
+
+// PingUsecase implements the Ping use case.
+type PingUsecase struct{}
+
+// NewPingUsecase constructs a PingUsecase.
+func NewPingUsecase() *PingUsecase {
+	return &PingUsecase{}
+}
+
+// Ping returns a health message.
+func (uc *PingUsecase) Ping(ctx context.Context) (string, error) {
+	return "pong", nil
+}

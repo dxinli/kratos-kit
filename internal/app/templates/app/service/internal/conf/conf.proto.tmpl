@@ -1,0 +1,29 @@
+syntax = "proto3";
+
+package {{.ProtoPkg}}.conf;
+
+import "buf/validate/validate.proto";
+
+option go_package = "{{.Module}}/app/{{.Layer}}/{{.Name}}/internal/conf;conf";
+
+message Bootstrap {
+  Server server = 1;
+  Data data = 2;
+}
+
+message Server {
+  message GRPC {
+    string network = 1;
+    string address = 2 [(buf.validate.field).string.min_len = 1];
+    string timeout = 3;
+  }
+  GRPC grpc = 1;
+}
+
+message Data {
+  message Database {
+    string driver = 1 [(buf.validate.field).string.min_len = 1];
+    string source = 2 [(buf.validate.field).string.min_len = 1];
+  }
+  Database database = 1;
+}

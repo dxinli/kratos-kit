@@ -1,0 +1,105 @@
+package app
+
+import (
+	"fmt"
+	"os"
+	"path"
+	"path/filepath"
+)
+
+// workspaceWriter writes a plan under a project root, tracking exactly which
+// files and directories it created so rollback can remove them without touching
+// pre-existing content. It is reused when a compile-artifact runner fails.
+type workspaceWriter struct {
+	root         string
+	createdFiles []string
+	createdDirs  []string
+}
+
+func newWorkspaceWriter(root string) *workspaceWriter {
+	return &workspaceWriter{root: root}
+}
+
+// writePlan creates the plan's empty directories and files in sorted order.
+func (w *workspaceWriter) writePlan(plan *outputPlan) error {
+	for _, dir := range plan.emptyDirs {
+		if err := w.ensureDir(dir); err != nil {
+			return err
+		}
+	}
+	for _, file := range plan.files {
+		if err := w.writeFile(file); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// ensureDir creates rel and any missing ancestors, recording only the
+// directories that did not exist before this run.
+func (w *workspaceWriter) ensureDir(rel string) error {
+	target := filepath.Join(w.root, filepath.FromSlash(rel))
+
+	var missing []string
+	for dir := target; ; dir = filepath.Dir(dir) {
+		if _, err := os.Stat(dir); err == nil {
+			break
+		} else if !os.IsNotExist(err) {
+			return fmt.Errorf("stat %s: %v", dir, err)
+		}
+		missing = append(missing, dir)
+		if dir == w.root || filepath.Dir(dir) == dir {
+			break
+		}
+	}
+	// Record before creating so a partially-created directory chain is also
+	// eligible for rollback. missing is deepest-first; record outermost-first so
+	// rollback can reverse it.
+	for i := len(missing) - 1; i >= 0; i-- {
+		w.createdDirs = append(w.createdDirs, missing[i])
+	}
+	if err := os.MkdirAll(target, 0o755); err != nil {
+		return fmt.Errorf("create directory %s: %v", rel, err)
+	}
+	return nil
+}
+
+// writeFile creates rel exclusively, so it can never overwrite pre-existing
+// content, and records the file before writing so a partial write is removed.
+func (w *workspaceWriter) writeFile(file outputFile) error {
+	if err := w.ensureDir(path.Dir(file.path)); err != nil {
+		return err
+	}
+	target := filepath.Join(w.root, filepath.FromSlash(file.path))
+	mode := file.mode
+	if mode == 0 {
+		mode = 0o644
+	}
+	f, err := os.OpenFile(target, os.O_WRONLY|os.O_CREATE|os.O_EXCL, mode)
+	if err != nil {
+		return fmt.Errorf("create %s: %v", file.path, err)
+	}
+	w.createdFiles = append(w.createdFiles, target)
+	if _, err := f.Write(file.data); err != nil {
+		_ = f.Close()
+		return fmt.Errorf("write %s: %v", file.path, err)
+	}
+	if err := f.Close(); err != nil {
+		return fmt.Errorf("close %s: %v", file.path, err)
+	}
+	return nil
+}
+
+// rollback removes every file and directory this writer created. Files are
+// removed first so the recorded directories are empty when removed; a directory
+// that somehow still has content is left alone.
+func (w *workspaceWriter) rollback() {
+	for i := len(w.createdFiles) - 1; i >= 0; i-- {
+		_ = os.Remove(w.createdFiles[i])
+	}
+	for i := len(w.createdDirs) - 1; i >= 0; i-- {
+		_ = os.Remove(w.createdDirs[i])
+	}
+	w.createdFiles = nil
+	w.createdDirs = nil
+}
