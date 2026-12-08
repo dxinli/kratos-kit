@@ -28,8 +28,9 @@ func TestNewGoldenServiceSource(t *testing.T) {
 }
 
 // TestNewGoldenInterfaceSource compares the whole generated interface source
-// tree with a checked-in manifest. Compile artifacts are not part of this
-// ticket and are asserted absent elsewhere.
+// tree with a checked-in manifest. The no-op fake runner keeps compile artifacts
+// out of the tree: goldens cover source only, never tool output. Run with -update
+// to rewrite the golden.
 func TestNewGoldenInterfaceSource(t *testing.T) {
 	golden, err := filepath.Abs(filepath.Join("testdata", "golden", "interface-source.txt"))
 	if err != nil {

@@ -48,9 +48,13 @@ func (f *fakeRunner) writeArtifact(step string, req RunRequest) {
 	case "conf":
 		files = [][2]string{{path.Join(req.AppDir, "internal", "conf", "conf.pb.go"), "// conf\n"}}
 	case "api":
+		transport := "_grpc"
+		if req.Layer == layerInterface {
+			transport = "_http"
+		}
 		files = [][2]string{
 			{path.Join(req.APIPath, req.Name+".pb.go"), "// api\n"},
-			{path.Join(req.APIPath, req.Name+"_grpc.pb.go"), "// grpc\n"},
+			{path.Join(req.APIPath, req.Name+transport+".pb.go"), "// " + strings.TrimPrefix(transport, "_") + "\n"},
 		}
 	case "wire":
 		files = [][2]string{{path.Join(req.AppDir, "cmd", "wire_gen.go"), "// wire\n"}}

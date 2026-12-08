@@ -2,15 +2,23 @@ package biz
 
 import "context"
 
+// PingRepo provides the message returned by Ping. The placeholder repo keeps
+// data.ProviderSet reachable from the wire graph until gen data adds real repos.
+type PingRepo interface {
+	Ping(ctx context.Context) (string, error)
+}
+
 // PingUsecase implements the Ping use case.
-type PingUsecase struct{}
+type PingUsecase struct {
+	repo PingRepo
+}
 
 // NewPingUsecase constructs a PingUsecase.
-func NewPingUsecase() *PingUsecase {
-	return &PingUsecase{}
+func NewPingUsecase(repo PingRepo) *PingUsecase {
+	return &PingUsecase{repo: repo}
 }
 
 // Ping returns a health message.
 func (uc *PingUsecase) Ping(ctx context.Context) (string, error) {
-	return "pong", nil
+	return uc.repo.Ping(ctx)
 }
