@@ -1,0 +1,19 @@
+package data
+
+import (
+	"{{.Module}}/app/{{.Layer}}/{{.Name}}/internal/conf"
+
+	"github.com/google/wire"
+)
+
+// Data holds the application data dependencies.
+type Data struct{}
+
+// NewData constructs Data.
+func NewData(_ *conf.Data) (*Data, func(), error) {
+	cleanup := func() {}
+	return &Data{}, cleanup, nil
+}
+
+// ProviderSet is the data providers.
+var ProviderSet = wire.NewSet(NewData)

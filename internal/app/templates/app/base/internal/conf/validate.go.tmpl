@@ -1,0 +1,14 @@
+package conf
+
+import "fmt"
+
+// Validate checks the bootstrap configuration.
+func Validate(bootstrap *Bootstrap) error {
+	if bootstrap == nil {
+		return fmt.Errorf("conf: bootstrap is required")
+	}
+	if bootstrap.Server == nil {
+		return fmt.Errorf("conf: server is required")
+	}
+	return nil
+}

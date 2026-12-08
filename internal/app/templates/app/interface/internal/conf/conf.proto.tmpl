@@ -1,0 +1,20 @@
+syntax = "proto3";
+
+package {{.ProtoPkg}}.conf;
+
+import "buf/validate/validate.proto";
+
+option go_package = "{{.Module}}/app/{{.Layer}}/{{.Name}}/internal/conf;conf";
+
+message Bootstrap {
+  Server server = 1 [(buf.validate.field).required = true];
+}
+
+message Server {
+  message HTTP {
+    string network = 1;
+    string address = 2 [(buf.validate.field).string.min_len = 1];
+    string timeout = 3;
+  }
+  HTTP http = 1 [(buf.validate.field).required = true];
+}

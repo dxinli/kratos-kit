@@ -1,0 +1,10 @@
+services:
+  {{.Name}}:
+    image: {{.ImagePrefix}}/{{.Name}}:dev
+    ports:
+      - "{{.GRPCPort}}:{{.GRPCPort}}"
+    healthcheck:
+      test: ["CMD-SHELL", "grpc_health_probe -addr=127.0.0.1:{{.GRPCPort}}"]
+      interval: 10s
+      timeout: 5s
+      retries: 3

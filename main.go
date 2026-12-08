@@ -5,6 +5,7 @@ import (
 	"io"
 	"os"
 
+	"github.com/dxinli/kratos-kit/internal/app"
 	"github.com/dxinli/kratos-kit/internal/project"
 	"github.com/spf13/cobra"
 )
@@ -37,5 +38,6 @@ func newRootCmd() *cobra.Command {
 		SilenceErrors: true,
 	}
 	root.AddCommand(project.NewCommand())
+	root.AddCommand(app.NewCommand())
 	return root
 }

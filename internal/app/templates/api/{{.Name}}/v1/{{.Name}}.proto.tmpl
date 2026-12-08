@@ -1,0 +1,23 @@
+syntax = "proto3";
+
+package {{.ProtoPkg}}.v1;
+
+{{if .IsInterface}}import "google/api/annotations.proto";
+
+{{end}}option go_package = "{{.Module}}/api/{{.Name}}/v1;v1";
+
+service {{.PascalName}}Service {
+{{- if .IsInterface}}
+  rpc Ping(PingRequest) returns (PingResponse) {
+    option (google.api.http) = { get: "/v1/{{.Name}}/ping" };
+  }
+{{- else}}
+  rpc Ping(PingRequest) returns (PingResponse);
+{{- end}}
+}
+
+message PingRequest {}
+
+message PingResponse {
+  string message = 1;
+}

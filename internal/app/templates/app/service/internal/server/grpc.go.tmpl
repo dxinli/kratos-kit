@@ -1,0 +1,31 @@
+package server
+
+import (
+	v1 "{{.Module}}/api/{{.Name}}/v1"
+	"{{.Module}}/app/{{.Layer}}/{{.Name}}/internal/conf"
+	"{{.Module}}/app/{{.Layer}}/{{.Name}}/internal/service"
+
+	"github.com/go-kratos/kratos/v2/middleware/recovery"
+	"github.com/go-kratos/kratos/v2/transport/grpc"
+)
+
+// NewGRPCServer creates the gRPC server.
+func NewGRPCServer(bootstrap *conf.Server, ping *service.PingService) *grpc.Server {
+	opts := []grpc.ServerOption{
+		grpc.Middleware(recovery.Recovery()),
+	}
+	if bootstrap != nil && bootstrap.Grpc != nil {
+		if bootstrap.Grpc.Network != "" {
+			opts = append(opts, grpc.Network(bootstrap.Grpc.Network))
+		}
+		if bootstrap.Grpc.Address != "" {
+			opts = append(opts, grpc.Address(bootstrap.Grpc.Address))
+		}
+		if timeout := conf.Duration(bootstrap.Grpc.Timeout); timeout > 0 {
+			opts = append(opts, grpc.Timeout(timeout))
+		}
+	}
+	srv := grpc.NewServer(opts...)
+	v1.Register{{.PascalName}}ServiceServer(srv, ping)
+	return srv
+}
