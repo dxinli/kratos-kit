@@ -82,7 +82,12 @@ func TestNewInterfaceUsesCustomHTTPPort(t *testing.T) {
 	assertContains(t, config, "0.0.0.0:8081")
 }
 
-func TestNewInterfaceDoesNotGenerateCompileArtifactsOrSQLC(t *testing.T) {
+// TestNewInterfaceSourceWriterDoesNotGenerateCompileArtifactsOrSQLC pins the
+// split of responsibilities for the interface layer: the no-op runner leaves
+// the source writer alone, so it never writes compiled outputs itself, and
+// app new never runs sqlc or rewrites the project's buf configuration.
+// Production compile artifacts are covered by the fake-runner runner tests.
+func TestNewInterfaceSourceWriterDoesNotGenerateCompileArtifactsOrSQLC(t *testing.T) {
 	root := newTestProject(t, "github.com/example/demo-project")
 	const bufgen = "version: v2\nplugins: []\n"
 	const bufconfig = "version: v2\nplugins:\n  - local: protoc-gen-go\n    out: gen\n"

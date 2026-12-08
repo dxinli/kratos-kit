@@ -1,6 +1,9 @@
 package data
 
 import (
+	"context"
+
+	"{{.Module}}/app/{{.Layer}}/{{.Name}}/internal/biz"
 	"{{.Module}}/app/{{.Layer}}/{{.Name}}/internal/conf"
 
 	"github.com/google/wire"
@@ -15,5 +18,21 @@ func NewData(_ *conf.Data) (*Data, func(), error) {
 	return &Data{}, cleanup, nil
 }
 
+// pingRepo is the placeholder implementation of biz.PingRepo. It consumes Data
+// so the provider set participates in the wire graph.
+type pingRepo struct {
+	data *Data
+}
+
+// NewPingRepo constructs the Ping repository.
+func NewPingRepo(data *Data) biz.PingRepo {
+	return &pingRepo{data: data}
+}
+
+// Ping returns a health message.
+func (r *pingRepo) Ping(ctx context.Context) (string, error) {
+	return "pong", nil
+}
+
 // ProviderSet is the data providers.
-var ProviderSet = wire.NewSet(NewData)
+var ProviderSet = wire.NewSet(NewData, NewPingRepo)
