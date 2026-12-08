@@ -11,6 +11,7 @@ type summary struct {
 	data        templateData
 	projectRoot string
 	plan        *outputPlan
+	artifacts   []string
 }
 
 // printSummary reports what was generated, without asking the reader to
@@ -28,6 +29,10 @@ func printSummary(w io.Writer, s summary) {
 	}
 	for _, dir := range s.plan.emptyDirs {
 		fmt.Fprintf(w, "Empty directory: %s\n", dir)
+	}
+	fmt.Fprintf(w, "Artifacts:\n")
+	for _, artifact := range s.artifacts {
+		fmt.Fprintf(w, "  %s\n", artifact)
 	}
 	fmt.Fprintf(w, "Next steps:\n")
 	fmt.Fprintf(w, "  make build\n")

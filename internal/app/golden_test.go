@@ -1,4 +1,4 @@
-package app_test
+package app
 
 import (
 	"path/filepath"
@@ -8,8 +8,9 @@ import (
 )
 
 // TestNewGoldenServiceSource compares the whole generated service source tree
-// with a checked-in manifest. Compile artifacts are not part of this ticket and
-// are asserted absent elsewhere. Run with -update to rewrite the golden.
+// with a checked-in manifest. The no-op fake runner keeps compile artifacts out
+// of the tree: goldens cover source only, never tool output. Run with -update to
+// rewrite the golden.
 func TestNewGoldenServiceSource(t *testing.T) {
 	// Resolve the golden before changing the working directory to the project.
 	golden, err := filepath.Abs(filepath.Join("testdata", "golden", "service-source.txt"))

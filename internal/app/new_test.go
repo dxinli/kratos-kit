@@ -1,4 +1,4 @@
-package app_test
+package app
 
 import (
 	"os"
@@ -174,7 +174,10 @@ func TestNewFailsOnSecondRun(t *testing.T) {
 	}
 }
 
-func TestNewDoesNotGenerateCompileArtifactsOrSQLC(t *testing.T) {
+// TestNewSourceWriterDoesNotGenerateCompileArtifactsOrSQLC pins the split of
+// responsibilities: the source writer never writes compiled outputs itself,
+// and app new never runs sqlc or rewrites the project's buf configuration.
+func TestNewSourceWriterDoesNotGenerateCompileArtifactsOrSQLC(t *testing.T) {
 	root := newTestProject(t, "github.com/example/demo-project")
 	const bufgen = "version: v2\nplugins: []\n"
 	const bufconfig = "version: v2\nplugins:\n  - local: protoc-gen-go\n    out: gen\n"

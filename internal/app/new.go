@@ -23,7 +23,7 @@ type newOptions struct {
 	imagePrefix string
 }
 
-func newNewCommand() *cobra.Command {
+func newNewCommand(runner Runner) *cobra.Command {
 	var opts newOptions
 	cmd := &cobra.Command{
 		Use:   "new <name>",
@@ -33,7 +33,7 @@ func newNewCommand() *cobra.Command {
 			// Runtime errors are single-line; only usage errors print usage.
 			cmd.SilenceUsage = true
 			cmd.Root().SilenceUsage = true
-			return runNew(cmd, args[0], opts)
+			return runNew(cmd, args[0], opts, runner)
 		},
 	}
 	cmd.Flags().BoolVar(&opts.service, "service", false, "generate a gRPC service application")
@@ -44,7 +44,7 @@ func newNewCommand() *cobra.Command {
 	return cmd
 }
 
-func runNew(cmd *cobra.Command, name string, opts newOptions) error {
+func runNew(cmd *cobra.Command, name string, opts newOptions, runner Runner) error {
 	layer, err := selectedLayer(opts)
 	if err != nil {
 		return err
@@ -77,16 +77,44 @@ func runNew(cmd *cobra.Command, name string, opts newOptions) error {
 		imagePrefix = moduleImagePrefix(module)
 	}
 	data := newTemplateData(name, module, layer, imagePrefix, opts.grpcPort, opts.httpPort)
+	req := newRunRequest(root, data)
 
-	// generate returns the writer owning the rollback state; ticket #13 keeps it
-	// to roll back if the compile-artifact runner fails.
-	plan, _, err := generate(templatesFS(), root, data)
+	// Preflight before writing so a missing tool leaves the project untouched.
+	if err := runner.Preflight(req); err != nil {
+		return err
+	}
+
+	// generate returns the writer owning the rollback state; a later
+	// compile-artifact failure rolls back the source tree through it.
+	plan, writer, err := generate(templatesFS(), root, data)
 	if err != nil {
 		return err
 	}
 
-	printSummary(cmd.OutOrStdout(), summary{data: data, projectRoot: root, plan: plan})
+	if err := generateArtifacts(runner, req); err != nil {
+		writer.rollbackRun(req)
+		return err
+	}
+
+	printSummary(cmd.OutOrStdout(), summary{
+		data:        data,
+		projectRoot: root,
+		plan:        plan,
+		artifacts:   compileArtifacts(root, req),
+	})
 	return nil
+}
+
+// generateArtifacts runs the runner's generation steps in dependency order:
+// conf first, then the API package, then wire over both.
+func generateArtifacts(runner Runner, req RunRequest) error {
+	if err := runner.GenerateConf(req); err != nil {
+		return err
+	}
+	if err := runner.GenerateAPI(req); err != nil {
+		return err
+	}
+	return runner.GenerateWire(req)
 }
 
 func selectedLayer(opts newOptions) (string, error) {
