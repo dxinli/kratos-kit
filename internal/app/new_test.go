@@ -175,43 +175,49 @@ func TestNewFailsOnSecondRun(t *testing.T) {
 }
 
 // TestNewSourceWriterDoesNotGenerateCompileArtifactsOrSQLC pins the split of
-// responsibilities: the source writer never writes compiled outputs itself,
-// and app new never runs sqlc or rewrites the project's buf configuration.
+// responsibilities for both layers: the source writer never writes compiled
+// outputs itself, and app new never runs sqlc or rewrites the project's buf
+// configuration.
 func TestNewSourceWriterDoesNotGenerateCompileArtifactsOrSQLC(t *testing.T) {
-	root := newTestProject(t, "github.com/example/demo-project")
-	const bufgen = "version: v2\nplugins: []\n"
-	const bufconfig = "version: v2\nplugins:\n  - local: protoc-gen-go\n    out: gen\n"
-	writeFile(t, root, "buf.gen.yaml", bufgen)
-	writeFile(t, root, "buf.gen.config.yaml", bufconfig)
+	for _, layer := range []string{layerService, layerInterface} {
+		t.Run(layer, func(t *testing.T) {
+			root := newTestProject(t, "github.com/example/demo-project")
+			const bufgen = "version: v2\nplugins: []\n"
+			const bufconfig = "version: v2\nplugins:\n  - local: protoc-gen-go\n    out: gen\n"
+			writeFile(t, root, "buf.gen.yaml", bufgen)
+			writeFile(t, root, "buf.gen.config.yaml", bufconfig)
 
-	if _, stderr, code := run(t, "new", "demo", "--service"); code != 0 {
-		t.Fatalf("app new exit code = %d, want 0; stderr:\n%s", code, stderr)
-	}
-
-	assertFile(t, root, "buf.gen.yaml", bufgen)
-	assertFile(t, root, "buf.gen.config.yaml", bufconfig)
-	assertMissing(t, root, "app/service/demo/internal/conf/conf.pb.go")
-	assertMissing(t, root, "app/service/demo/cmd/wire_gen.go")
-	assertMissing(t, root, "sqlc.yaml")
-	assertMissing(t, root, "app/service/demo/sqlc.yaml")
-	assertMissing(t, root, "app/service/demo/internal/data/queries")
-
-	err := filepath.WalkDir(root, func(p string, d os.DirEntry, err error) error {
-		if err != nil {
-			return err
-		}
-		if d.IsDir() {
-			if d.Name() == "queries" {
-				t.Errorf("unexpected queries directory: %s", p)
+			if _, stderr, code := run(t, "new", "demo", "--"+layer); code != 0 {
+				t.Fatalf("app new exit code = %d, want 0; stderr:\n%s", code, stderr)
 			}
-			return nil
-		}
-		if strings.HasSuffix(d.Name(), ".pb.go") {
-			t.Errorf("unexpected compile artifact: %s", p)
-		}
-		return nil
-	})
-	if err != nil {
-		t.Fatalf("walk generated project: %v", err)
+
+			appDir := "app/" + layer + "/demo"
+			assertFile(t, root, "buf.gen.yaml", bufgen)
+			assertFile(t, root, "buf.gen.config.yaml", bufconfig)
+			assertMissing(t, root, appDir+"/internal/conf/conf.pb.go")
+			assertMissing(t, root, appDir+"/cmd/wire_gen.go")
+			assertMissing(t, root, "sqlc.yaml")
+			assertMissing(t, root, appDir+"/sqlc.yaml")
+			assertMissing(t, root, appDir+"/internal/data/queries")
+
+			err := filepath.WalkDir(root, func(p string, d os.DirEntry, err error) error {
+				if err != nil {
+					return err
+				}
+				if d.IsDir() {
+					if d.Name() == "queries" {
+						t.Errorf("unexpected queries directory: %s", p)
+					}
+					return nil
+				}
+				if strings.HasSuffix(d.Name(), ".pb.go") {
+					t.Errorf("unexpected compile artifact: %s", p)
+				}
+				return nil
+			})
+			if err != nil {
+				t.Fatalf("walk generated project: %v", err)
+			}
+		})
 	}
 }

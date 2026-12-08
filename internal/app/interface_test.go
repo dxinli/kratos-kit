@@ -1,9 +1,7 @@
 package app
 
 import (
-	"os"
 	"path/filepath"
-	"strings"
 	"testing"
 )
 
@@ -47,7 +45,7 @@ func TestNewInterfaceGeneratesSkeleton(t *testing.T) {
 	assertNotContains(t, config, "clients:")
 
 	confProto := mustRead(t, filepath.Join(root, "app", "interface", "demo", "internal", "conf", "conf.proto"))
-	assertContains(t, confProto, "HTTP http = 1;")
+	assertContains(t, confProto, "HTTP http = 1 [(buf.validate.field).required = true];")
 	assertNotContains(t, confProto, "Data")
 	assertNotContains(t, confProto, "Clients")
 	assertNotContains(t, confProto, "GRPC")
@@ -80,48 +78,4 @@ func TestNewInterfaceUsesCustomHTTPPort(t *testing.T) {
 	assertContains(t, compose, "http://127.0.0.1:8081/healthz")
 	config := mustRead(t, filepath.Join(root, "app", "interface", "demo", "configs", "config.yaml"))
 	assertContains(t, config, "0.0.0.0:8081")
-}
-
-// TestNewInterfaceSourceWriterDoesNotGenerateCompileArtifactsOrSQLC pins the
-// split of responsibilities for the interface layer: the no-op runner leaves
-// the source writer alone, so it never writes compiled outputs itself, and
-// app new never runs sqlc or rewrites the project's buf configuration.
-// Production compile artifacts are covered by the fake-runner runner tests.
-func TestNewInterfaceSourceWriterDoesNotGenerateCompileArtifactsOrSQLC(t *testing.T) {
-	root := newTestProject(t, "github.com/example/demo-project")
-	const bufgen = "version: v2\nplugins: []\n"
-	const bufconfig = "version: v2\nplugins:\n  - local: protoc-gen-go\n    out: gen\n"
-	writeFile(t, root, "buf.gen.yaml", bufgen)
-	writeFile(t, root, "buf.gen.config.yaml", bufconfig)
-
-	if _, stderr, code := run(t, "new", "demo", "--interface"); code != 0 {
-		t.Fatalf("app new exit code = %d, want 0; stderr:\n%s", code, stderr)
-	}
-
-	assertFile(t, root, "buf.gen.yaml", bufgen)
-	assertFile(t, root, "buf.gen.config.yaml", bufconfig)
-	assertMissing(t, root, "app/interface/demo/internal/conf/conf.pb.go")
-	assertMissing(t, root, "app/interface/demo/cmd/wire_gen.go")
-	assertMissing(t, root, "sqlc.yaml")
-	assertMissing(t, root, "app/interface/demo/sqlc.yaml")
-	assertMissing(t, root, "app/interface/demo/internal/data/queries")
-
-	err := filepath.WalkDir(root, func(p string, d os.DirEntry, err error) error {
-		if err != nil {
-			return err
-		}
-		if d.IsDir() {
-			if d.Name() == "queries" {
-				t.Errorf("unexpected queries directory: %s", p)
-			}
-			return nil
-		}
-		if strings.HasSuffix(d.Name(), ".pb.go") {
-			t.Errorf("unexpected compile artifact: %s", p)
-		}
-		return nil
-	})
-	if err != nil {
-		t.Fatalf("walk generated project: %v", err)
-	}
 }

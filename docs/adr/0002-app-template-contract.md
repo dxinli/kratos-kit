@@ -31,6 +31,14 @@ internal/app/templates/
 | `deploy/compose/services/{{.Name}}.yml` | | ✓ | ✓ |
 | 空 `migrations/` | | ✓ | |
 
+`internal/service/ping.go` 在 base 定义，service 层用 overlay 覆盖同一输出路径，为 `PingService` 嵌入生成的 `v1.Unimplemented<PascalName>ServiceServer`。protoc-gen-go-grpc 默认要求注册的 service 实现 `mustEmbedUnimplemented...`；interface 层注册 HTTP server，不需要嵌入。这里用 overlay 表达层间差异，而不是把该文件拆成两份互不相关的模板。
+
+与数据/API 归属（ticket #14）的对齐：
+
+- interface 层的 `internal/data/data.go` 是 `app new` 用的最小组装文件：只定义 `Data`、`NewData` 与 `ProviderSet`；真实的下游/客户端组装由 `gen data` 写入。
+- interface 的 `internal/conf/conf.proto` 与 `configs/config.yaml` 仍不含 `Data` / `Clients` 字段，它们归 `gen data`。
+- `app new` 不创建 `biz/repo.go`：Repo 接口归 data，由 `gen data` 在首次建表/下游时创建。骨架的 `PingUsecase` 自包含，组合根（`cmd/main.go` 的 `newApp`）消费 `*data.Data`，让 `data.ProviderSet` 进入 wire 图而无需占位 Repo。
+
 `app new` 用项目级 `buf.gen.config.yaml` / `buf.gen.yaml` 加 `--path` 生成本单元的 `conf.pb.go`、`*.pb.go`、`wire_gen.go`，不引入 app 专用 buf 模板；`buf` / `wire` 预检，生成失败回滚。`sqlc.yaml` 与 `queries/` 延迟到 `gen data` 首次建表。
 
 ## Considered Options

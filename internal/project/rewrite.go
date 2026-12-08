@@ -10,8 +10,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
-	"golang.org/x/mod/modfile"
-
+	"github.com/dxinli/kratos-kit/internal/gomod"
 	"github.com/dxinli/kratos-kit/internal/naming"
 )
 
@@ -37,19 +36,20 @@ func readSourceIdentity(layoutRoot string) (projectIdentity, error) {
 		}
 		return projectIdentity{}, fmt.Errorf("read %s: %v", path, err)
 	}
-	file, err := modfile.Parse("go.mod", data, nil)
+	file, err := gomod.Parse("go.mod", data)
 	if err != nil {
 		return projectIdentity{}, fmt.Errorf("parse %s: %v", path, err)
 	}
-	if file.Module == nil || file.Module.Mod.Path == "" {
+	modulePath := gomod.ModulePath(file)
+	if modulePath == "" {
 		return projectIdentity{}, fmt.Errorf("%s has no module directive", path)
 	}
-	name := sourceProjectName(file.Module.Mod.Path)
+	name := sourceProjectName(modulePath)
 	if name == "" {
 		return projectIdentity{}, fmt.Errorf("%s has an empty module path", path)
 	}
 	return projectIdentity{
-		module:    file.Module.Mod.Path,
+		module:    modulePath,
 		name:      name,
 		envPrefix: naming.EnvPrefixFromName(name),
 	}, nil
