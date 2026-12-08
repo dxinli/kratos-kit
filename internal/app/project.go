@@ -6,7 +6,7 @@ import (
 	"path"
 	"path/filepath"
 
-	"golang.org/x/mod/modfile"
+	"github.com/dxinli/kratos-kit/internal/gomod"
 )
 
 // findProjectRoot walks up from start until it finds the nearest directory
@@ -34,19 +34,20 @@ func findProjectRoot(start string) (string, error) {
 
 // readModule reads the module path from the go.mod at root.
 func readModule(root string) (string, error) {
-	gomod := filepath.Join(root, "go.mod")
-	data, err := os.ReadFile(gomod)
+	gomodPath := filepath.Join(root, "go.mod")
+	data, err := os.ReadFile(gomodPath)
 	if err != nil {
-		return "", fmt.Errorf("read %s: %v", gomod, err)
+		return "", fmt.Errorf("read %s: %v", gomodPath, err)
 	}
-	file, err := modfile.Parse(gomod, data, nil)
+	file, err := gomod.Parse(gomodPath, data)
 	if err != nil {
-		return "", fmt.Errorf("parse %s: %v", gomod, err)
+		return "", fmt.Errorf("parse %s: %v", gomodPath, err)
 	}
-	if file.Module == nil || file.Module.Mod.Path == "" {
-		return "", fmt.Errorf("%s has no module directive", gomod)
+	modulePath := gomod.ModulePath(file)
+	if modulePath == "" {
+		return "", fmt.Errorf("%s has no module directive", gomodPath)
 	}
-	return file.Module.Mod.Path, nil
+	return modulePath, nil
 }
 
 // moduleImagePrefix returns the last path segment of a module path, used as the

@@ -3,14 +3,13 @@ package app
 import (
 	"bytes"
 	"fmt"
-	"os"
 	"os/exec"
 	"path"
 	"path/filepath"
 	"sort"
 	"strings"
 
-	"golang.org/x/mod/modfile"
+	"github.com/dxinli/kratos-kit/internal/gomod"
 )
 
 // RunRequest carries everything the compile-artifact runner needs. All paths
@@ -145,21 +144,12 @@ func resolveWire(projectRoot string) ([]string, error) {
 
 // hasWireTool reports whether the project go.mod declares wire as a tool.
 func hasWireTool(projectRoot string) (bool, error) {
-	gomod := filepath.Join(projectRoot, "go.mod")
-	data, err := os.ReadFile(gomod)
+	gomodPath := filepath.Join(projectRoot, "go.mod")
+	file, err := gomod.Read(gomodPath)
 	if err != nil {
-		return false, fmt.Errorf("read %s: %v", gomod, err)
+		return false, fmt.Errorf("read %s: %v", gomodPath, err)
 	}
-	file, err := modfile.Parse(gomod, data, nil)
-	if err != nil {
-		return false, fmt.Errorf("parse %s: %v", gomod, err)
-	}
-	for _, tool := range file.Tool {
-		if tool.Path == "github.com/google/wire/cmd/wire" {
-			return true, nil
-		}
-	}
-	return false, nil
+	return gomod.HasTool(file, "github.com/google/wire/cmd/wire"), nil
 }
 
 // compileArtifacts lists the compile artifacts for the summary. The conf and

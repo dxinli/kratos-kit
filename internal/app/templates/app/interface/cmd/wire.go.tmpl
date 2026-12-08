@@ -21,5 +21,6 @@ func wireApp(confServer *conf.Server, logger log.Logger) (*kratos.App, func(), e
 		data.ProviderSet,
 		biz.ProviderSet,
 		service.ProviderSet,
+		newApp,
 	))
 }
