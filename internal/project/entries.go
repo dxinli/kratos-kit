@@ -108,8 +108,8 @@ func parseNul(raw []byte) []string {
 
 // isExcluded reports whether a layout-relative path is dropped from the
 // generated skeleton: generated output, application and API examples, Compose
-// service fragments, protobuf/TypeScript/OpenAPI artefacts, and local build
-// directories.
+// service fragments, embedded app templates, protobuf/TypeScript/OpenAPI
+// artefacts, and local build directories.
 func isExcluded(path string) bool {
 	for _, prefix := range []string{
 		".git/",
@@ -118,6 +118,7 @@ func isExcluded(path string) bool {
 		"app/",
 		"api/",
 		"deploy/compose/services/",
+		"tools/kratos-kit/templates/",
 		"clients/packages/types/src/gen/",
 	} {
 		if strings.HasPrefix(path, prefix) {

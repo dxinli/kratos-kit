@@ -18,12 +18,14 @@ func TestNewCopiesTrackedLocalLayout(t *testing.T) {
 	assertFile(t, target, "AGENTS.md", "Use `newproj` as the template.\n")
 	assertFile(t, target, "Makefile", "MODULE := github.com/example/newproj\n")
 	assertFile(t, target, "copy-me.txt", "copy me\n")
-	assertFile(t, target, "tools/kratos-kit/templates/app.tmpl", "app template\n")
+	assertFile(t, target, "tools/keep.txt", "keep tool\n")
+	assertFile(t, target, "tools/kratos-kit/notes.txt", "kit notes\n")
 
 	for _, rel := range []string{
 		"app/example/main.go",
 		"api/example/v1/example.proto",
 		"deploy/compose/services/example.yml",
+		"tools/kratos-kit/templates/app.tmpl",
 		"pkg/thing.pb.go",
 		"clients/packages/types/src/gen/index.ts",
 		"docs/openapi/openapi.yaml",
@@ -43,7 +45,7 @@ func TestNewCopiesTrackedLocalLayout(t *testing.T) {
 	assertContains(t, stdout, "Target: "+target)
 	assertContains(t, stdout, "Name: newproj")
 	assertContains(t, stdout, "Env prefix: NEWPROJ")
-	assertContains(t, stdout, "Copied: 19 files")
+	assertContains(t, stdout, "Copied: 20 files")
 	assertContains(t, stdout, "Empty directories: api, app, deploy/compose/services")
 	assertContains(t, stdout, "cd "+target)
 	assertContains(t, stdout, "make setup")

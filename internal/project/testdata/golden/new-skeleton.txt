@@ -34,6 +34,6 @@ dir scripts
 exec 0755 scripts/build.sh "#!/bin/sh\necho build\n"
 file 0644 scripts/check-boundary.sh "#!/bin/sh\ngrep -E 'github\\.com/example/golden-project' go.mod\n"
 dir tools
+file 0644 tools/keep.txt "keep tool\n"
 dir tools/kratos-kit
-dir tools/kratos-kit/templates
-file 0644 tools/kratos-kit/templates/app.tmpl "app template\n"
+file 0644 tools/kratos-kit/notes.txt "kit notes\n"
