@@ -25,3 +25,21 @@ func TestNewGoldenServiceSource(t *testing.T) {
 	got := testtree.Render(t, root, "go test ./internal/app -run TestNewGoldenServiceSource -update")
 	testtree.Compare(t, golden, got)
 }
+
+// TestNewGoldenInterfaceSource compares the whole generated interface source
+// tree with a checked-in manifest. Compile artifacts are not part of this
+// ticket and are asserted absent elsewhere.
+func TestNewGoldenInterfaceSource(t *testing.T) {
+	golden, err := filepath.Abs(filepath.Join("testdata", "golden", "interface-source.txt"))
+	if err != nil {
+		t.Fatalf("resolve golden path: %v", err)
+	}
+	root := newTestProject(t, "github.com/example/demo-project")
+
+	if _, stderr, code := run(t, "new", "demo", "--interface"); code != 0 {
+		t.Fatalf("app new exit code = %d, want 0; stderr:\n%s", code, stderr)
+	}
+
+	got := testtree.Render(t, root, "go test ./internal/app -run TestNewGoldenInterfaceSource -update")
+	testtree.Compare(t, golden, got)
+}
