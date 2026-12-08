@@ -11,6 +11,8 @@ import (
 	"unicode/utf8"
 
 	"golang.org/x/mod/modfile"
+
+	"github.com/dxinli/kratos-kit/internal/naming"
 )
 
 // projectIdentity is the set of values that identify a project: its Go module
@@ -49,7 +51,7 @@ func readSourceIdentity(layoutRoot string) (projectIdentity, error) {
 	return projectIdentity{
 		module:    file.Module.Mod.Path,
 		name:      name,
-		envPrefix: envPrefixFromName(name),
+		envPrefix: naming.EnvPrefixFromName(name),
 	}, nil
 }
 
@@ -62,23 +64,6 @@ func sourceProjectName(modulePath string) string {
 		last = parts[len(parts)-2]
 	}
 	return last
-}
-
-// envPrefixFromName uppercases a name and replaces every non-alphanumeric
-// character with an underscore, e.g. "my-layout" -> "MY_LAYOUT". Trailing
-// underscores are trimmed so a name such as "trailing-" still derives a prefix
-// accepted by the validator, which rejects a trailing "_".
-func envPrefixFromName(name string) string {
-	var b strings.Builder
-	for _, r := range strings.ToUpper(name) {
-		switch {
-		case r >= 'A' && r <= 'Z', r >= '0' && r <= '9':
-			b.WriteRune(r)
-		default:
-			b.WriteByte('_')
-		}
-	}
-	return strings.TrimRight(b.String(), "_")
 }
 
 type textReplacement struct {

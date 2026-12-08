@@ -1,0 +1,71 @@
+// Package naming holds the name and identifier rules shared by the project and
+// application generators: name validation, environment prefixes, and the
+// PascalCase and proto package forms derived from a name.
+package naming
+
+import (
+	"regexp"
+	"strings"
+)
+
+const (
+	// NamePattern matches the project and application name form: a lowercase
+	// letter followed by lowercase letters, digits, or hyphens.
+	NamePattern = `^[a-z][a-z0-9-]*$`
+	// EnvPrefixPattern matches an environment variable prefix: an uppercase
+	// letter followed by uppercase letters, digits, or underscores.
+	EnvPrefixPattern = `^[A-Z][A-Z0-9_]*$`
+)
+
+var (
+	nameRE      = regexp.MustCompile(NamePattern)
+	envPrefixRE = regexp.MustCompile(EnvPrefixPattern)
+)
+
+// ValidName reports whether name is a well-formed project or application name.
+func ValidName(name string) bool {
+	return nameRE.MatchString(name)
+}
+
+// ValidEnvPrefix reports whether prefix is a well-formed environment variable
+// prefix: it must match EnvPrefixPattern and must not end with '_'.
+func ValidEnvPrefix(prefix string) bool {
+	return envPrefixRE.MatchString(prefix) && !strings.HasSuffix(prefix, "_")
+}
+
+// EnvPrefixFromName uppercases a name and replaces every non-alphanumeric
+// character with an underscore, e.g. "my-layout" -> "MY_LAYOUT". Trailing
+// underscores are trimmed so a name such as "trailing-" still derives a prefix
+// accepted by ValidEnvPrefix.
+func EnvPrefixFromName(name string) string {
+	var b strings.Builder
+	for _, r := range strings.ToUpper(name) {
+		switch {
+		case r >= 'A' && r <= 'Z', r >= '0' && r <= '9':
+			b.WriteRune(r)
+		default:
+			b.WriteByte('_')
+		}
+	}
+	return strings.TrimRight(b.String(), "_")
+}
+
+// PascalName converts a hyphen-separated name to PascalCase, e.g.
+// "order-api" -> "OrderApi".
+func PascalName(name string) string {
+	var b strings.Builder
+	for _, part := range strings.Split(name, "-") {
+		if part == "" {
+			continue
+		}
+		b.WriteString(strings.ToUpper(part[:1]))
+		b.WriteString(part[1:])
+	}
+	return b.String()
+}
+
+// ProtoPkg converts a hyphen-separated name to a proto package identifier,
+// e.g. "order-api" -> "order_api".
+func ProtoPkg(name string) string {
+	return strings.ReplaceAll(name, "-", "_")
+}
