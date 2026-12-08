@@ -1,0 +1,10 @@
+services:
+  {{.Name}}:
+    image: {{.ImagePrefix}}/{{.Name}}:dev
+    ports:
+      - "{{.HTTPPort}}:{{.HTTPPort}}"
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://127.0.0.1:{{.HTTPPort}}/healthz"]
+      interval: 10s
+      timeout: 5s
+      retries: 3

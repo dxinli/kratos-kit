@@ -1,0 +1,12 @@
+package conf
+
+import "time"
+
+// Duration parses a timeout string, returning zero when it is empty or invalid.
+func Duration(value string) time.Duration {
+	duration, err := time.ParseDuration(value)
+	if err != nil {
+		return 0
+	}
+	return duration
+}

@@ -37,7 +37,7 @@ func newNewCommand() *cobra.Command {
 		},
 	}
 	cmd.Flags().BoolVar(&opts.service, "service", false, "generate a gRPC service application")
-	cmd.Flags().BoolVar(&opts.iface, "interface", false, "generate an HTTP interface application (not implemented yet)")
+	cmd.Flags().BoolVar(&opts.iface, "interface", false, "generate an HTTP interface application")
 	cmd.Flags().IntVar(&opts.grpcPort, "grpc-port", 9000, "gRPC port for a service application")
 	cmd.Flags().IntVar(&opts.httpPort, "http-port", 8080, "HTTP port for an interface application")
 	cmd.Flags().StringVar(&opts.imagePrefix, "image-prefix", "", "container image prefix (default: last segment of the module path)")
@@ -51,9 +51,6 @@ func runNew(cmd *cobra.Command, name string, opts newOptions) error {
 	}
 	if err := validatePortFlags(cmd, layer); err != nil {
 		return err
-	}
-	if layer == layerInterface {
-		return fmt.Errorf("interface apps are not implemented yet")
 	}
 	if !naming.ValidName(name) {
 		return fmt.Errorf("invalid app name %q: must match %s", name, naming.NamePattern)
