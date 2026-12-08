@@ -7,7 +7,7 @@ import (
 )
 
 func TestRootRegistersNewCommand(t *testing.T) {
-	root := newRootCmd(&bytes.Buffer{}, &bytes.Buffer{})
+	root := newRootCmd()
 	for _, cmd := range root.Commands() {
 		if cmd.Name() == "new" {
 			return

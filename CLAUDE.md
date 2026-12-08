@@ -11,7 +11,7 @@
 ## 硬约束
 
 - 模块 `github.com/dxinli/kratos-kit`；CLI 用 `cobra` + `pflag`。
-- 布局：根 `main.go` 拥有命令树与 `execute` 接缝；命令实现放 `internal/<domain>`（`project`、`app`、`gen`），命令包导出 `NewCommand(stdout, stderr)`。共享代码按概念命名（`internal/layout`、`internal/rewrite`、`internal/proto`、`internal/repo`），出现第二个调用方再抽；不建 `internal/cli`、`internal/pkg`。
+- 布局：根 `main.go` 拥有命令树与 `execute` 接缝；命令实现放 `internal/<domain>`（`project`、`app`、`gen`），命令包导出 `NewCommand()`，`RunE` 通过 `cmd.OutOrStdout()` / `cmd.ErrOrStderr()` 取输出流。共享代码按概念命名（`internal/layout`、`internal/rewrite`、`internal/proto`、`internal/repo`），出现第二个调用方再抽；不建 `internal/cli`、`internal/pkg`。
 - 命令：`new`、`app new`、`gen data <app>`、`gen api <app>`；`gen` 的旧层开关（`--service/--server/--biz/--data`）不使用。
 - `new --layout` 必填，v1 无默认模板地址；`app new` 的 `--image-prefix` 默认 module 最后一段。
 - `--table` / `--downstream` / `--proto` 用 `StringSlice`；`--all` 与显式列表互斥；`--dry-run` / `--check` 互斥。

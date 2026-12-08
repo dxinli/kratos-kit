@@ -27,7 +27,7 @@ type newOptions struct {
 }
 
 // NewCommand returns the kratos-kit new command.
-func NewCommand(stdout, stderr io.Writer) *cobra.Command {
+func NewCommand() *cobra.Command {
 	var opts newOptions
 	cmd := &cobra.Command{
 		Use:   "new <dir>",
@@ -37,7 +37,7 @@ func NewCommand(stdout, stderr io.Writer) *cobra.Command {
 			// Runtime errors are single-line; only usage errors print usage.
 			cmd.SilenceUsage = true
 			cmd.Root().SilenceUsage = true
-			return runNew(args[0], opts, stdout, stderr)
+			return runNew(args[0], opts, cmd.OutOrStdout(), cmd.ErrOrStderr())
 		},
 	}
 	cmd.Flags().StringVar(&opts.layout, "layout", "", "local path to the layout git work tree (required)")

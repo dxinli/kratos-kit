@@ -17,7 +17,7 @@ func main() {
 // exit code 1. It is the seam used by tests to exercise the root command
 // without spawning a subprocess.
 func execute(args []string, stdout, stderr io.Writer) int {
-	root := newRootCmd(stdout, stderr)
+	root := newRootCmd()
 	root.SetArgs(args)
 	root.SetOut(stdout)
 	root.SetErr(stderr)
@@ -30,12 +30,12 @@ func execute(args []string, stdout, stderr io.Writer) int {
 
 // newRootCmd builds the command tree. Subcommands are added here as they are
 // implemented: app new, gen data and gen api.
-func newRootCmd(stdout, stderr io.Writer) *cobra.Command {
+func newRootCmd() *cobra.Command {
 	root := &cobra.Command{
 		Use:           "kratos-kit",
 		Short:         "Generate Kratos project and application skeletons",
 		SilenceErrors: true,
 	}
-	root.AddCommand(project.NewCommand(stdout, stderr))
+	root.AddCommand(project.NewCommand())
 	return root
 }

@@ -1,6 +1,6 @@
 # CLI 布局与命令树
 
-kratos-kit 采用根 `main.go` 拥有命令树、`internal/<domain>` 领域包的组织方式（kratos 形），而不是 cobra 生成器的单包 `cmd/`。`new` 实现在 `internal/project`，用户命令仍是 `kratos-kit new`；应用骨架命令是 `kratos-kit app new <name>`；代码生成是 `kratos-kit gen data <app>` / `kratos-kit gen api <app>`，应用名用位置参数，`--layer` 只在同名应用并存时消歧。根命令与测试接缝放在 `main.go` / `main_test.go`，各命令包导出 `NewCommand(stdout, stderr)`，不保留 `internal/cli` 或 `execute.go`。
+kratos-kit 采用根 `main.go` 拥有命令树、`internal/<domain>` 领域包的组织方式（kratos 形），而不是 cobra 生成器的单包 `cmd/`。`new` 实现在 `internal/project`，用户命令仍是 `kratos-kit new`；应用骨架命令是 `kratos-kit app new <name>`；代码生成是 `kratos-kit gen data <app>` / `kratos-kit gen api <app>`，应用名用位置参数，`--layer` 只在同名应用并存时消歧。根命令与测试接缝放在 `main.go` / `main_test.go`，各命令包导出 `NewCommand()`，从 Cobra 的 `OutOrStdout` / `ErrOrStderr` 取输出流，不保留 `internal/cli` 或 `execute.go`。
 
 ## Considered Options
 
