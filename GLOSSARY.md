@@ -16,15 +16,19 @@ kratos-kit 的代码生成术语。
 
 ## 应用骨架
 
-`app new` 生成的一个应用单元：`cmd/`、`configs/`、`internal/`、`api/<name>/v1`、`deploy/compose/services/<name>.yml`。**避免**：应用单元（与数据/API 单元混淆）。
+`app new` 生成的一个应用单元：`cmd/`、`configs/`、`internal/`、`api/<name>/v1`、`deploy/compose/services/<name>.yml`，以及本单元的编译产物（`conf.pb.go`、`*.pb.go`、`wire_gen.go`）。**避免**：应用单元（与数据/API 单元混淆）。
+
+## 模板契约
+
+kratos-kit 内嵌的、`app new` 渲染应用骨架所用的模板集合与规则：按输出根组织，base 与 layer 叠加。**避免**：模板规范、模板协议。
 
 ## 项目骨架
 
-`new` 生成的工程：layout 仓库的 tracked 文件经模块路径、项目名、环境变量前缀改写后的产物；`api/`、`app/`、`deploy/compose/services/` 为空目录，含 `tools/kratos-kit/templates/`。**避免**：模板项目、初始项目、最小 layout。
+`new` 生成的工程：layout 仓库的 tracked 文件经模块路径、项目名、环境变量前缀改写后的产物；`api/`、`app/`、`deploy/compose/services/` 为空目录。**避免**：模板项目、初始项目、最小 layout。
 
 ## layout
 
-`--layout` 指向的输入模板仓库；`new` 只复制其 tracked 文件。**避免**：模板项目、骨架。
+`--layout` 指向的输入模板仓库；`new` 只复制其 tracked 文件；不携带应用模板。**避免**：模板项目、骨架。
 
 ## Compose 片段
 

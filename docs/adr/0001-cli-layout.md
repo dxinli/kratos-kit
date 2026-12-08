@@ -16,3 +16,7 @@ kratos-kit 采用根 `main.go` 拥有命令树、`internal/<domain>` 领域包�
 - 增加 `app new` / `gen data` / `gen api` 时，只需建 `internal/app`、`internal/gen/{data,api}` 并在根 `main.go` 各加一行 `AddCommand`。
 - `internal/gen`（组包）import `data` / `api`，共享代码必须放在不反向 import 组包的概念包中，避免 import cycle。
 - 命令名是用户可见接口；发布后改名需要兼容别名。
+
+## Update 2026-12-08
+
+`--layer` 已删除；应用名全局唯一，`gen` 通过 `app/service/<app>` / `app/interface/<app>` 定位。应用模板契约见 `0002-app-template-contract.md`。

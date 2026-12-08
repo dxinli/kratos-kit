@@ -1,0 +1,51 @@
+# 应用模板契约
+
+`app new` 的模板内嵌在 kratos-kit 的 `internal/app/templates`，不随 layout 分发；layout 保持纯净，`new` 排除 `tools/kratos-kit/templates/**`。模板按三个输出根组织：
+
+```text
+internal/app/templates/
+  app/{base,service,interface}/**
+  api/{{.Name}}/v1/{{.Name}}.proto.tmpl
+  compose/{service,interface}.yml.tmpl
+```
+
+`app/` → `app/<layer>/<name>/`，`api/` → `api/<name>/v1/`，`compose/` → `deploy/compose/services/<name>.yml`。`app/` 子树用 base + layer 叠加，同一相对输出路径由 layer 覆盖 base；`api/` 的层差异用模板条件表达；`compose/` 按层选文件。路径与内容都用 Go `text/template` 渲染，`.tmpl` 去掉，`.go` 输出过 gofmt；全部渲染成功后才写盘，目标输出根已存在即失败。
+
+模板变量：`Name`、`PascalName`、`ProtoPkg`、`EnvPrefix`、`Module`、`Layer`、`IsService`、`IsInterface`、`HTTPPort`、`GRPCPort`、`ImagePrefix`。`Module` 从最近的 `go.mod` 读；`EnvPrefix` 由应用名派生（大写，`-` → `_`）。应用名匹配 `^[a-z][a-z0-9-]*$`，全局唯一；`gen` 删除 `--layer`。
+
+文件集：
+
+| 文件 | base | service | interface |
+| --- | --- | --- | --- |
+| `Makefile` | ✓ | | |
+| `internal/conf/doc.go`、`internal/conf/validate.go` | ✓ | | |
+| `internal/biz/biz.go`、`internal/biz/ping.go` | ✓ | | |
+| `internal/service/service.go`、`internal/service/ping.go` | ✓ | | |
+| `cmd/main.go`、`cmd/wire.go` | | ✓ | ✓ |
+| `configs/config.yaml` | | ✓ | ✓ |
+| `internal/conf/conf.proto`、`internal/conf/helpers.go` | | ✓ | ✓ |
+| `internal/data/data.go` | | ✓ | ✓ |
+| `internal/server/server.go` | | ✓ | ✓ |
+| `internal/server/grpc.go` / `http.go` | | ✓ | ✓ |
+| `api/{{.Name}}/v1/{{.Name}}.proto` | | ✓ | ✓ |
+| `deploy/compose/services/{{.Name}}.yml` | | ✓ | ✓ |
+| 空 `migrations/` | | ✓ | |
+
+`app new` 用项目级 `buf.gen.config.yaml` / `buf.gen.yaml` 加 `--path` 生成本单元的 `conf.pb.go`、`*.pb.go`、`wire_gen.go`，不引入 app 专用 buf 模板；`buf` / `wire` 预检，生成失败回滚。`sqlc.yaml` 与 `queries/` 延迟到 `gen data` 首次建表。
+
+## Considered Options
+
+- **layout 携带模板**：`new` 复制、`app new` 读取 layout 的 `tools/kratos-kit/templates/`；可逐项目定制，但 layout 不再纯净，模板版本与 CLI 脱节。
+- **manifest 驱动模板**：`templates/app.yaml` 声明 `src → dst`；灵活，但多一套格式、排序与校验，v1 不需要。
+- **两套完整 service/interface 目录**：无叠加规则，但公共文件复制两份。
+- **单目录 + 模板内条件**：无法优雅表达“某文件只在该层生成”，只能渲染空文件再删除。
+- **app 专用 buf 模板**：可只跑 Go 插件；但模板与项目级出现差异，改为共享模板 + `--path`。
+- **保留 `--layer` 与同名应用**：`api/<name>/v1` 与 Compose 片段无法按层消歧，proto 包也会冲突。
+
+## Consequences
+
+- layout 不再含应用模板；模板定制需要升级 kratos-kit，而不是改项目。
+- `app new` 依赖 `buf` 与 `wire`；编译产物写入项目并提交。
+- 应用名全局唯一；`gen data <app>` / `gen api <app>` 直接按名字定位。
+- layout 侧需要把 TS/OpenAPI 拆到 `buf.gen.client.yaml`，`make gen` 按 `app/interface/*` 生成 `--path` 列表；否则新 interface app 不会进入客户端产物。
+- `new` 的 golden 必须覆盖 `tools/kratos-kit/templates/**` 不复制。
