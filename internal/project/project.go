@@ -6,16 +6,12 @@ import (
 	"io"
 	"os"
 	"path/filepath"
-	"regexp"
 	"strings"
 
 	"github.com/spf13/cobra"
 	"golang.org/x/mod/module"
-)
 
-var (
-	projectNameRE = regexp.MustCompile(`^[a-z][a-z0-9-]*$`)
-	envPrefixRE   = regexp.MustCompile(`^[A-Z][A-Z0-9_]*$`)
+	"github.com/dxinli/kratos-kit/internal/naming"
 )
 
 type newOptions struct {
@@ -70,15 +66,15 @@ func runNew(dir string, opts newOptions, stdout, stderr io.Writer) error {
 	if name == "" {
 		name = filepath.Base(target)
 	}
-	if !projectNameRE.MatchString(name) {
-		return fmt.Errorf("invalid --name %q: must match %s; pass --name explicitly if the target directory name is not a valid project name", name, projectNameRE)
+	if !naming.ValidName(name) {
+		return fmt.Errorf("invalid --name %q: must match %s; pass --name explicitly if the target directory name is not a valid project name", name, naming.NamePattern)
 	}
 	envPrefix := opts.envPrefix
 	if envPrefix == "" {
-		envPrefix = envPrefixFromName(name)
+		envPrefix = naming.EnvPrefixFromName(name)
 	}
-	if !envPrefixRE.MatchString(envPrefix) || strings.HasSuffix(envPrefix, "_") {
-		return fmt.Errorf("invalid --env-prefix %q: must match %s and not end with '_'", envPrefix, envPrefixRE)
+	if !naming.ValidEnvPrefix(envPrefix) {
+		return fmt.Errorf("invalid --env-prefix %q: must match %s and not end with '_'", envPrefix, naming.EnvPrefixPattern)
 	}
 
 	layout, err := resolveLayout(opts.layout, opts.ref)
