@@ -8,20 +8,8 @@ import (
 	"testing/fstest"
 )
 
-func testTemplateData(layer string) templateData {
-	return templateData{
-		Name:        "demo",
-		PascalName:  "Demo",
-		ProtoPkg:    "demo",
-		EnvPrefix:   "DEMO",
-		Module:      "github.com/example/demo-project",
-		Layer:       layer,
-		IsService:   layer == layerService,
-		IsInterface: layer == layerInterface,
-		HTTPPort:    8080,
-		GRPCPort:    9000,
-		ImagePrefix: "example",
-	}
+func testTemplateData(l layer) templateData {
+	return newTemplateData("demo", "github.com/example/demo-project", l, "example", 9000, 8080)
 }
 
 func testTemplateFS() fstest.MapFS {
@@ -114,7 +102,7 @@ func TestRenderFailureLeavesNoFiles(t *testing.T) {
 	fsys["app/base/bad.txt.tmpl"] = &fstest.MapFile{Data: []byte("{{.Missing}}")}
 	root := t.TempDir()
 
-	if _, _, err := generate(fsys, root, testTemplateData(layerService)); err == nil {
+	if _, err := generate(fsys, root, testTemplateData(layerService)); err == nil {
 		t.Fatal("generate succeeded, want render error")
 	}
 	assertRootEmpty(t, root)
@@ -129,7 +117,7 @@ func TestWriteErrorRollsBackPartialTree(t *testing.T) {
 		t.Fatalf("create blocker: %v", err)
 	}
 
-	if _, _, err := generate(testTemplateFS(), root, testTemplateData(layerService)); err == nil {
+	if _, err := generate(testTemplateFS(), root, testTemplateData(layerService)); err == nil {
 		t.Fatal("generate succeeded, want write error")
 	}
 

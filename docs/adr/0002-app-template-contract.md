@@ -18,12 +18,12 @@ internal/app/templates/
 | 文件 | base | service | interface |
 | --- | --- | --- | --- |
 | `Makefile` | ✓ | | |
-| `internal/conf/doc.go`、`internal/conf/validate.go` | ✓ | | |
+| `internal/conf/doc.go`、`internal/conf/validate.go`、`internal/conf/helpers.go` | ✓ | | |
 | `internal/biz/biz.go`、`internal/biz/ping.go` | ✓ | | |
 | `internal/service/service.go`、`internal/service/ping.go` | ✓ | | |
 | `cmd/main.go`、`cmd/wire.go` | | ✓ | ✓ |
 | `configs/config.yaml` | | ✓ | ✓ |
-| `internal/conf/conf.proto`、`internal/conf/helpers.go` | | ✓ | ✓ |
+| `internal/conf/conf.proto` | | ✓ | ✓ |
 | `internal/data/data.go` | | ✓ | ✓ |
 | `internal/server/server.go` | | ✓ | ✓ |
 | `internal/server/grpc.go` / `http.go` | | ✓ | ✓ |
@@ -31,11 +31,13 @@ internal/app/templates/
 | `deploy/compose/services/{{.Name}}.yml` | | ✓ | ✓ |
 | 空 `migrations/` | | ✓ | |
 
+`internal/conf/helpers.go` 在两层内容一致，放在 base，layer 不再重复提供。`cmd/main.go` 与 `cmd/wire.go` 保持按层模板：两层的传输依赖、`wireApp` 签名与组合根不同，按层表达比在共享模板里堆条件更直接。
+
 `internal/service/ping.go` 在 base 定义，service 层用 overlay 覆盖同一输出路径，为 `PingService` 嵌入生成的 `v1.Unimplemented<PascalName>ServiceServer`。protoc-gen-go-grpc 默认要求注册的 service 实现 `mustEmbedUnimplemented...`；interface 层注册 HTTP server，不需要嵌入。这里用 overlay 表达层间差异，而不是把该文件拆成两份互不相关的模板。
 
 与数据/API 归属（ticket #14）的对齐：
 
-- interface 层的 `internal/data/data.go` 是 `app new` 用的最小组装文件：只定义 `Data`、`NewData` 与 `ProviderSet`；真实的下游/客户端组装由 `gen data` 写入。
+- interface 层的 `internal/data/data.go` 是 `app new` 用的最小组装文件：只定义 `Data`、`NewData` 与 `ProviderSet`；真实的下游/客户端组装由 `gen data` 写入。子 ticket #14 的“不生成 `Data`”指 conf/config 的 `Data` 字段，不是这个最小数据组装。
 - interface 的 `internal/conf/conf.proto` 与 `configs/config.yaml` 仍不含 `Data` / `Clients` 字段，它们归 `gen data`。
 - `app new` 不创建 `biz/repo.go`：Repo 接口归 data，由 `gen data` 在首次建表/下游时创建。骨架的 `PingUsecase` 自包含，组合根（`cmd/main.go` 的 `newApp`）消费 `*data.Data`，让 `data.ProviderSet` 进入 wire 图而无需占位 Repo。
 

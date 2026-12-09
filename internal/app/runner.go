@@ -15,15 +15,12 @@ import (
 // RunRequest carries everything the compile-artifact runner needs. All paths
 // are project-relative slash paths except ProjectRoot, so the request is
 // independent of where the project happens to live. It is layer-generic: the
-// same contract serves service and interface applications.
+// same contract serves service and interface applications. The embedded
+// identity is part of the seam (tests and fake runners assert the module and
+// application identity); execRunner itself only reads the paths below.
 type RunRequest struct {
 	ProjectRoot string
-	Module      string
-	Name        string
-	PascalName  string
-	ProtoPkg    string
-	EnvPrefix   string
-	Layer       string
+	appIdentity
 	// AppDir is the application directory, e.g. app/service/demo.
 	AppDir string
 	// ConfPath is the buf --path target for the app configuration package.
@@ -34,18 +31,12 @@ type RunRequest struct {
 
 // newRunRequest derives the runner request for one rendered application.
 func newRunRequest(projectRoot string, data templateData) RunRequest {
-	appDir := path.Join("app", data.Layer, data.Name)
 	return RunRequest{
 		ProjectRoot: projectRoot,
-		Module:      data.Module,
-		Name:        data.Name,
-		PascalName:  data.PascalName,
-		ProtoPkg:    data.ProtoPkg,
-		EnvPrefix:   data.EnvPrefix,
-		Layer:       data.Layer,
-		AppDir:      appDir,
-		ConfPath:    path.Join(appDir, "internal", "conf"),
-		APIPath:     path.Join("api", data.Name, "v1"),
+		appIdentity: data.appIdentity,
+		AppDir:      data.paths.appDir(),
+		ConfPath:    data.paths.confPath(),
+		APIPath:     data.paths.apiPath(),
 	}
 }
 
@@ -73,8 +64,39 @@ func (r *execRunner) Preflight(req RunRequest) error {
 	if _, err := exec.LookPath("buf"); err != nil {
 		return fmt.Errorf("buf is required to generate compile artifacts: %v; run `make setup`", err)
 	}
-	if _, err := resolveWire(req.ProjectRoot); err != nil {
+	wire, err := resolveWire(req.ProjectRoot)
+	if err != nil {
 		return fmt.Errorf("wire is required to generate cmd/wire_gen.go: %v; run `make setup`", err)
+	}
+	if isGoTool(wire) {
+		// A tool directive only proves wire is declared. Resolve it now, before
+		// any source file is written, so an uncached or broken tool fails here
+		// rather than midway through generation.
+		if err := probeGoTool(req.ProjectRoot, "wire"); err != nil {
+			return fmt.Errorf("wire is required to generate cmd/wire_gen.go: %v; run `make setup`", err)
+		}
+	}
+	return nil
+}
+
+// isGoTool reports whether argv invokes a go.mod tool directive.
+func isGoTool(argv []string) bool {
+	return len(argv) >= 2 && argv[0] == "go" && argv[1] == "tool"
+}
+
+// probeGoTool resolves a declared tool with `go tool -n`, which prints the
+// command without running it but still builds the tool into the build cache.
+// That makes an unavailable or uncached tool fail during preflight.
+func probeGoTool(dir, tool string) error {
+	cmd := exec.Command("go", "tool", "-n", tool)
+	cmd.Dir = dir
+	var stderr bytes.Buffer
+	cmd.Stderr = &stderr
+	if err := cmd.Run(); err != nil {
+		if detail := strings.TrimSpace(stderr.String()); detail != "" {
+			return fmt.Errorf("go tool -n %s: %v: %s", tool, err, detail)
+		}
+		return fmt.Errorf("go tool -n %s: %v", tool, err)
 	}
 	return nil
 }
@@ -157,7 +179,7 @@ func hasWireTool(projectRoot string) (bool, error) {
 // directory when the generator actually wrote them; otherwise the expected
 // path is reported.
 func compileArtifacts(projectRoot string, req RunRequest) []string {
-	artifacts := []string{path.Join(req.AppDir, "internal", "conf", "conf.pb.go")}
+	artifacts := []string{path.Join(req.ConfPath, "conf.pb.go")}
 
 	apiDir := filepath.Join(projectRoot, filepath.FromSlash(req.APIPath))
 	matches, err := filepath.Glob(filepath.Join(apiDir, "*.pb.go"))
