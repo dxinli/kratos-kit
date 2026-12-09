@@ -47,7 +47,7 @@ func testAppNewBuilds(t *testing.T, layer string) {
 	// dependencies cannot be resolved, this is an environment limitation, not a
 	// generator failure.
 	t.Setenv("GOFLAGS", "-mod=mod")
-	if out, err := runCommand(t, root, "go", "mod", "download"); err != nil {
+	if out, err := runCommand(t, root, "go", "mod", "download", "all"); err != nil {
 		t.Skipf("required module dependencies unavailable (offline module cache?): %v\n%s", err, out)
 	}
 	if out, err := runCommand(t, root, "buf", "dep", "update"); err != nil {
@@ -123,11 +123,21 @@ go 1.27.4
 
 require (
 	buf.build/gen/go/bufbuild/protovalidate/protocolbuffers/go v1.36.12-20260825204119-511051f7f437.2
-	github.com/go-kratos/kratos/v2 v2.8.0
+	github.com/go-kratos/kratos/v3 v3.0.0
 	github.com/google/wire v0.7.0
 	google.golang.org/genproto/googleapis/api v0.0.0-20260819154853-08b0e4226688
 	google.golang.org/grpc v1.85.0
 	google.golang.org/protobuf v1.36.12
+)
+
+require (
+	// Dependencies of the go.mod tool directive; the main module records them
+	// so go tool -n wire does not ask for a go.mod update.
+	github.com/google/subcommands v1.2.0 // indirect
+	github.com/pmezard/go-difflib v1.0.0 // indirect
+	golang.org/x/mod v0.20.0 // indirect
+	golang.org/x/sync v0.8.0 // indirect
+	golang.org/x/tools v0.24.1 // indirect
 )
 
 tool github.com/google/wire/cmd/wire
@@ -143,6 +153,15 @@ modules:
   - path: .
 deps:
 `+deps)
+	// buf dep update rejects a module with no proto files. The placeholder is
+	// outside the --path targets used by app new, so it never reaches the
+	// generated source tree.
+	writeFile(t, root, "placeholder.proto", `syntax = "proto3";
+
+package fixture.v1;
+
+option go_package = "example.com/fixture/placeholder/v1;placeholder";
+`)
 	writeFile(t, root, "buf.gen.config.yaml", `version: v2
 plugins:
   - local: protoc-gen-go

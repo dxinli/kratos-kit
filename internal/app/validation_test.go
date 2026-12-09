@@ -113,12 +113,12 @@ func TestAppNewWireComposition(t *testing.T) {
 	}{
 		{
 			layer:          layerService,
-			newApp:         "func newApp(grpcServer *grpc.Server, _ *data.Data, logger log.Logger) *kratos.App {",
+			newApp:         "func newApp(grpcServer *grpc.Server, _ *data.Data, logger *slog.Logger) *kratos.App {",
 			serverProvider: "var ProviderSet = wire.NewSet(NewGRPCServer)",
 		},
 		{
 			layer:          layerInterface,
-			newApp:         "func newApp(httpServer *khttp.Server, _ *data.Data, logger log.Logger) *kratos.App {",
+			newApp:         "func newApp(httpServer *khttp.Server, _ *data.Data, logger *slog.Logger) *kratos.App {",
 			serverProvider: "var ProviderSet = wire.NewSet(NewHTTPServer)",
 		},
 	}

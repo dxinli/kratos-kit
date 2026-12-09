@@ -13,6 +13,7 @@
 - 模块 `github.com/dxinli/kratos-kit`；CLI 用 `cobra` + `pflag`。
 - 布局：根 `main.go` 拥有命令树与 `execute` 接缝；命令实现放 `internal/<domain>`（`project`、`app`、`gen`），命令包导出 `NewCommand()`，`RunE` 通过 `cmd.OutOrStdout()` / `cmd.ErrOrStderr()` 取输出流。共享代码按概念命名（`internal/layout`、`internal/rewrite`、`internal/proto`、`internal/repo`），出现第二个调用方再抽；不建 `internal/cli`、`internal/pkg`。
 - 应用模板契约：模板内嵌在 `internal/app/templates`，按 `app/`、`api/`、`compose/` 三个输出根组织；`app/` 用 base + layer 叠加，路径与内容都用 `text/template` 渲染；layout 不携带模板。
+- 应用模板面向 Kratos v3：生成代码 import `github.com/go-kratos/kratos/v3`，日志用 `log/slog`；模板与生成项目的 v3 依赖保持一致。
 - 命令：`new`、`app new`、`gen data <app>`、`gen api <app>`；应用名全局唯一，`gen` 不接受 `--layer`；`gen` 的旧层开关（`--service/--server/--biz/--data`）不使用。
 - `new --layout` 必填，v1 无默认模板地址；`app new` 的 `--image-prefix` 默认 module 最后一段；`EnvPrefix` 由 `<name>` 派生（大写，`-` → `_`）。
 - `--table` / `--downstream` / `--proto` 用 `StringSlice`；`--all` 与显式列表互斥；`--dry-run` / `--check` 互斥。
