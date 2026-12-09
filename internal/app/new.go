@@ -9,11 +9,6 @@ import (
 	"github.com/dxinli/kratos-kit/internal/naming"
 )
 
-const (
-	layerService   = "service"
-	layerInterface = "interface"
-)
-
 // newOptions holds the flags of `app new`.
 type newOptions struct {
 	service     bool
@@ -45,11 +40,11 @@ func newNewCommand(runner Runner) *cobra.Command {
 }
 
 func runNew(cmd *cobra.Command, name string, opts newOptions, runner Runner) error {
-	layer, err := selectedLayer(opts)
+	l, err := selectedLayer(opts)
 	if err != nil {
 		return err
 	}
-	if err := validatePortFlags(cmd, layer); err != nil {
+	if err := validatePortFlags(cmd, l); err != nil {
 		return err
 	}
 	if !naming.ValidName(name) {
@@ -76,7 +71,7 @@ func runNew(cmd *cobra.Command, name string, opts newOptions, runner Runner) err
 	if imagePrefix == "" {
 		imagePrefix = moduleImagePrefix(module)
 	}
-	data := newTemplateData(name, module, layer, imagePrefix, opts.grpcPort, opts.httpPort)
+	data := newTemplateData(name, module, l, imagePrefix, opts.grpcPort, opts.httpPort)
 	req := newRunRequest(root, data)
 
 	// Preflight before writing so a missing tool leaves the project untouched.
@@ -86,7 +81,7 @@ func runNew(cmd *cobra.Command, name string, opts newOptions, runner Runner) err
 
 	// generate returns the writer owning the rollback state; a later
 	// compile-artifact failure rolls back the source tree through it.
-	plan, writer, err := generate(templatesFS(), root, data)
+	writer, err := generate(templatesFS(), root, data)
 	if err != nil {
 		return err
 	}
@@ -99,7 +94,6 @@ func runNew(cmd *cobra.Command, name string, opts newOptions, runner Runner) err
 	printSummary(cmd.OutOrStdout(), summary{
 		data:        data,
 		projectRoot: root,
-		plan:        plan,
 		artifacts:   compileArtifacts(root, req),
 	})
 	return nil
@@ -117,7 +111,7 @@ func generateArtifacts(runner Runner, req RunRequest) error {
 	return runner.GenerateWire(req)
 }
 
-func selectedLayer(opts newOptions) (string, error) {
+func selectedLayer(opts newOptions) (layer, error) {
 	switch {
 	case opts.service && opts.iface:
 		return "", fmt.Errorf("--service and --interface are mutually exclusive")
@@ -130,16 +124,23 @@ func selectedLayer(opts newOptions) (string, error) {
 	}
 }
 
-func validatePortFlags(cmd *cobra.Command, layer string) error {
-	switch layer {
-	case layerService:
-		if cmd.Flags().Changed("http-port") {
-			return fmt.Errorf("--http-port is only valid with --interface")
-		}
-	case layerInterface:
-		if cmd.Flags().Changed("grpc-port") {
-			return fmt.Errorf("--grpc-port is only valid with --service")
-		}
+// portFlagOtherLayer records, per layer, the port flag that belongs to the
+// other layer, so an explicitly passed irrelevant flag can be rejected.
+var portFlagOtherLayer = map[layer]struct {
+	flag  string
+	owner layer
+}{
+	layerService:   {flag: "http-port", owner: layerInterface},
+	layerInterface: {flag: "grpc-port", owner: layerService},
+}
+
+func validatePortFlags(cmd *cobra.Command, l layer) error {
+	spec, ok := portFlagOtherLayer[l]
+	if !ok {
+		return nil
+	}
+	if cmd.Flags().Changed(spec.flag) {
+		return fmt.Errorf("--%s is only valid with --%s", spec.flag, string(spec.owner))
 	}
 	return nil
 }

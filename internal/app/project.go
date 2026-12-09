@@ -75,10 +75,12 @@ func checkAvailable(root, name string) error {
 
 // appOutputRoots lists every path that must be absent before generating name.
 func appOutputRoots(name string) []string {
+	service := newAppPaths(layerService, name)
+	other := newAppPaths(layerInterface, name)
 	return []string{
-		path.Join("app", layerService, name),
-		path.Join("app", layerInterface, name),
-		path.Join("api", name),
-		path.Join("deploy", "compose", "services", name+".yml"),
+		service.appDir(),
+		other.appDir(),
+		service.apiDir(),
+		service.composeFile(),
 	}
 }

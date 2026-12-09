@@ -23,7 +23,7 @@ func TestNewServiceGeneratesSkeleton(t *testing.T) {
 	assertContains(t, stdout, "Path: "+filepath.Join(root, "app", "service", "demo"))
 	assertContains(t, stdout, "Image: demo-project/demo:dev")
 	assertContains(t, stdout, "Port: 9000")
-	assertContains(t, stdout, "Generated:")
+	assertContains(t, stdout, "Artifacts:")
 	assertContains(t, stdout, "Next steps:")
 	assertContains(t, stdout, "make build")
 	assertContains(t, stdout, "make run")

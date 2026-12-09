@@ -47,15 +47,17 @@ func TestNewRunnerRequestAndSteps(t *testing.T) {
 			}
 			want := RunRequest{
 				ProjectRoot: root,
-				Module:      "github.com/example/demo-project",
-				Name:        "order-api",
-				PascalName:  "OrderApi",
-				ProtoPkg:    "order_api",
-				EnvPrefix:   "ORDER_API",
-				Layer:       tc.layer,
-				AppDir:      tc.appDir,
-				ConfPath:    tc.confPath,
-				APIPath:     "api/order-api/v1",
+				appIdentity: appIdentity{
+					Module:     "github.com/example/demo-project",
+					Name:       "order-api",
+					PascalName: "OrderApi",
+					ProtoPkg:   "order_api",
+					EnvPrefix:  "ORDER_API",
+					Layer:      tc.layer,
+				},
+				AppDir:   tc.appDir,
+				ConfPath: tc.confPath,
+				APIPath:  "api/order-api/v1",
 			}
 			for i, req := range fake.requests {
 				if req != want {
@@ -77,15 +79,17 @@ func TestRunRequestIsLayerGeneric(t *testing.T) {
 	}
 	want := RunRequest{
 		ProjectRoot: "/project",
-		Module:      "github.com/example/demo-project",
-		Name:        "order-api",
-		PascalName:  "OrderApi",
-		ProtoPkg:    "order_api",
-		EnvPrefix:   "ORDER_API",
-		Layer:       layerInterface,
-		AppDir:      "app/interface/order-api",
-		ConfPath:    "app/interface/order-api/internal/conf",
-		APIPath:     "api/order-api/v1",
+		appIdentity: appIdentity{
+			Module:     "github.com/example/demo-project",
+			Name:       "order-api",
+			PascalName: "OrderApi",
+			ProtoPkg:   "order_api",
+			EnvPrefix:  "ORDER_API",
+			Layer:      layerInterface,
+		},
+		AppDir:   "app/interface/order-api",
+		ConfPath: "app/interface/order-api/internal/conf",
+		APIPath:  "api/order-api/v1",
 	}
 	if req != want {
 		t.Errorf("request = %#v, want %#v", req, want)
@@ -244,8 +248,7 @@ func TestExecRunnerInvokesProjectTools(t *testing.T) {
 
 			req := RunRequest{
 				ProjectRoot: root,
-				Name:        "demo",
-				Layer:       tc.layer,
+				appIdentity: appIdentity{Name: "demo", Layer: tc.layer},
 				AppDir:      tc.appDir,
 				ConfPath:    tc.conf,
 				APIPath:     tc.apiPath,
@@ -305,9 +308,44 @@ tool github.com/google/wire/cmd/wire
 	}
 
 	appDir := filepath.Join(root, "app", "service", "demo")
-	want := []string{"go|" + appDir + "|tool wire ./cmd"}
+	want := []string{
+		"go|" + root + "|tool -n wire",
+		"go|" + appDir + "|tool wire ./cmd",
+	}
 	if got := toolCalls(t, log); !reflect.DeepEqual(got, want) {
 		t.Errorf("tool calls = %v, want %v", got, want)
+	}
+}
+
+// TestExecRunnerPreflightFailsWhenGoToolWireUnresolvable pins the preflight
+// guarantee: an uncached or broken go.mod tool directive fails before any
+// source file is written, not in GenerateWire.
+func TestExecRunnerPreflightFailsWhenGoToolWireUnresolvable(t *testing.T) {
+	root := t.TempDir()
+	writeFile(t, root, "go.mod", `module example.com/fixture
+
+go 1.27.4
+
+tool github.com/google/wire/cmd/wire
+`)
+	bin := t.TempDir()
+	const okBody = "#!/bin/sh\nexit 0\n"
+	const failBody = "#!/bin/sh\necho 'go: no such tool \"wire\"' >&2\nexit 2\n"
+	if err := os.WriteFile(filepath.Join(bin, "buf"), []byte(okBody), 0o755); err != nil {
+		t.Fatalf("write fake buf: %v", err)
+	}
+	if err := os.WriteFile(filepath.Join(bin, "go"), []byte(failBody), 0o755); err != nil {
+		t.Fatalf("write fake go: %v", err)
+	}
+	t.Setenv("PATH", bin)
+
+	runner := newExecRunner()
+	err := runner.Preflight(RunRequest{ProjectRoot: root})
+	if err == nil {
+		t.Fatal("preflight succeeded, want an unresolvable wire error")
+	}
+	if !strings.Contains(err.Error(), "go tool -n wire") {
+		t.Errorf("error = %v, want it to name the failed probe", err)
 	}
 }
 

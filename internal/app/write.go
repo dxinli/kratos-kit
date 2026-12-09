@@ -71,11 +71,7 @@ func (w *workspaceWriter) writeFile(file outputFile) error {
 		return err
 	}
 	target := filepath.Join(w.root, filepath.FromSlash(file.path))
-	mode := file.mode
-	if mode == 0 {
-		mode = 0o644
-	}
-	f, err := os.OpenFile(target, os.O_WRONLY|os.O_CREATE|os.O_EXCL, mode)
+	f, err := os.OpenFile(target, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o644)
 	if err != nil {
 		return fmt.Errorf("create %s: %v", file.path, err)
 	}
@@ -97,7 +93,7 @@ func (w *workspaceWriter) writeFile(file outputFile) error {
 // files and prunes empty parent directories.
 func (w *workspaceWriter) rollbackRun(req RunRequest) {
 	w.removeTree(req.AppDir)
-	w.removeTree(path.Join("api", req.Name))
+	w.removeTree(path.Dir(req.APIPath))
 	w.rollback()
 }
 
