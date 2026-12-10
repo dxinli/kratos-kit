@@ -446,6 +446,7 @@ option go_package = "` + fixtureModule + `/app/interface/staff/internal/conf;con
 message Bootstrap {
   Server server = 1 [(buf.validate.field).required = true];
   Data data = 2 [(buf.validate.field).required = true];
+  // kratos-kit:bootstrap-fields
 }
 
 message Server {

@@ -138,7 +138,8 @@ func TestNewGeneratesArtifactsAndSummary(t *testing.T) {
 				// The interface unit has no Clients config, sqlc schema or
 				// migrations; those belong to gen data and never appear in app new.
 				confProto := mustRead(t, filepath.Join(root, "app", "interface", "demo", "internal", "conf", "conf.proto"))
-				assertNotContains(t, confProto, "Clients")
+				assertNotContains(t, confProto, "message Clients")
+				assertNotContains(t, confProto, "Clients clients = ")
 				config := mustRead(t, filepath.Join(root, "app", "interface", "demo", "configs", "config.yaml"))
 				assertNotContains(t, config, "clients:")
 				assertMissing(t, root, "app/interface/demo/sqlc.yaml")

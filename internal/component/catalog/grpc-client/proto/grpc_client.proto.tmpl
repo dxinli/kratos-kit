@@ -1,1 +1,7 @@
-{{/* placeholder template — real content is filled by the install ticket (#24+) */}}
+// Clients 是接入层的下游 RPC 依赖的强类型配置：grpc-client 组件提供本消息的
+// 字段名与字段号（Clients = Bootstrap 字段 3），gen data --downstream 在
+// clients-fields 标记处为每个下游追加强类型 message；config.yaml 仍是根级
+// clients:。
+message Clients {
+  // kratos-kit:clients-fields
+}

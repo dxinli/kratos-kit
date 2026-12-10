@@ -51,7 +51,8 @@ func TestNewInterfaceGeneratesSkeleton(t *testing.T) {
 	assertContains(t, confProto, "package demo.conf.v1;")
 	assertContains(t, confProto, "Data data = 2 [(buf.validate.field).required = true];")
 	assertContains(t, confProto, "// kratos-kit:conf-fields")
-	assertNotContains(t, confProto, "Clients")
+	assertNotContains(t, confProto, "message Clients")
+	assertNotContains(t, confProto, "Clients clients = ")
 	assertNotContains(t, confProto, "GRPC")
 
 	httpServer := mustRead(t, filepath.Join(root, "app", "interface", "demo", "internal", "server", "http.go"))

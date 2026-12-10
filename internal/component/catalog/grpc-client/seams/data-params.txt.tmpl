@@ -1,1 +1,10 @@
-{{/* placeholder seam fragment — real content is filled by the install ticket (#24+) */}}
+// kratos-kit:import errors
+// kratos-kit:import {{.Module}}/app/{{.Layer}}/{{.Name}}/internal/conf
+func NewData(cfg *conf.Clients) (*Data, func(), error) {
+	if cfg == nil {
+		return nil, nil, errors.New("data: clients 未配置")
+	}
+	d := &Data{}
+	// kratos-kit:data-init
+	return d, d.Close, nil
+}
