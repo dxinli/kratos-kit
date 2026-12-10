@@ -83,3 +83,30 @@ func HasTool(file *modfile.File, path string) bool {
 	}
 	return false
 }
+
+// HasRequire reports whether the go.mod requires path.
+func HasRequire(file *modfile.File, path string) bool {
+	if file == nil {
+		return false
+	}
+	for _, require := range file.Require {
+		if require.Mod.Path == path {
+			return true
+		}
+	}
+	return false
+}
+
+// RequireVersion returns the version go.mod records for path, or "" when the
+// module is not required.
+func RequireVersion(file *modfile.File, path string) string {
+	if file == nil {
+		return ""
+	}
+	for _, require := range file.Require {
+		if require.Mod.Path == path {
+			return require.Mod.Version
+		}
+	}
+	return ""
+}

@@ -1,0 +1,364 @@
+package install
+
+import (
+	"bytes"
+	"fmt"
+	"io/fs"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/dxinli/kratos-kit/internal/component"
+	"github.com/dxinli/kratos-kit/internal/meta"
+	"github.com/dxinli/kratos-kit/internal/tool"
+)
+
+// recordingRunner records every tool step an install performs and can fail at
+// a named step, so tests can assert the step order and the rollback path.
+type recordingRunner struct {
+	t       *testing.T
+	failAt  string
+	steps   []string
+	written bool
+}
+
+func (f *recordingRunner) run(step string, req tool.Request) error {
+	f.steps = append(f.steps, step)
+	if f.failAt == step {
+		return fmt.Errorf("fake runner failed at %s", step)
+	}
+	f.written = true
+	return nil
+}
+
+func (f *recordingRunner) Preflight(req tool.Request) error { return f.run("preflight", req) }
+func (f *recordingRunner) GenerateConf(req tool.Request) error {
+	return f.run("conf", req)
+}
+func (f *recordingRunner) GenerateAPI(req tool.Request) error { return f.run("api", req) }
+func (f *recordingRunner) GenerateWire(req tool.Request) error {
+	return f.run("wire", req)
+}
+func (f *recordingRunner) GenerateSchema(req tool.Request) error {
+	return f.run("schema", req)
+}
+func (f *recordingRunner) Tidy(req tool.Request) error { return f.run("tidy", req) }
+func (f *recordingRunner) Build(req tool.Request) error {
+	return f.run("build", req)
+}
+
+// fixtureModule is the module path fixture apps are generated under.
+const fixtureModule = "github.com/example/fixture"
+
+// newFixtureApp writes a service application skeleton exactly like app new
+// leaves it (core skeleton with seam markers, server-only config, metadata
+// entry) and returns its project root.
+func newFixtureApp(t *testing.T, appName string) string {
+	t.Helper()
+	root := t.TempDir()
+	writeFixtureFile(t, root, "go.mod", "module "+fixtureModule+"\n\ngo 1.27.4\n")
+	writeFixtureFile(t, root, "app/service/"+appName+"/cmd/wire.go", wireGo)
+	writeFixtureFile(t, root, "app/service/"+appName+"/cmd/main.go", mainGo)
+	writeFixtureFile(t, root, "app/service/"+appName+"/internal/data/data.go", dataGo)
+	writeFixtureFile(t, root, "app/service/"+appName+"/internal/conf/conf.proto", confProto)
+	writeFixtureFile(t, root, "app/service/"+appName+"/internal/server/grpc.go", grpcServer)
+	writeFixtureFile(t, root, "app/service/"+appName+"/configs/config.yaml", configYAML)
+	rec := meta.Record{
+		Schema:  1,
+		Project: meta.Project{Name: "fixture"},
+		Apps: []meta.App{{
+			Name:  appName,
+			Layer: "service",
+			Port:  9004,
+			Image: "fixture/" + appName,
+		}},
+	}
+	writeFixtureFile(t, root, meta.FileName, mustMarshal(t, rec))
+	return root
+}
+
+// installOptions derives an Options for one install of components into a
+// fixture app with the recording runner.
+func installOptions(root, appName string, runner tool.ToolRunner, names ...string) Options {
+	rec, err := meta.Load(meta.ProjectRoot(root))
+	if err != nil {
+		panic(err)
+	}
+	app := *rec.AppByName(appName)
+	return Options{
+		ProjectRoot: root,
+		App:         app,
+		Names:       names,
+		Catalog:     &component.EmbeddedCatalog{},
+		Runner:      runner,
+		Stdout:      &bytes.Buffer{},
+	}
+}
+
+// writeFixtureFile writes rel under root, failing the test on error.
+func writeFixtureFile(t *testing.T, root, rel, content string) {
+	t.Helper()
+	path := filepath.Join(root, filepath.FromSlash(rel))
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		t.Fatalf("mkdir %s: %v", rel, err)
+	}
+	if err := os.WriteFile(path, []byte(content), 0o644); err != nil {
+		t.Fatalf("write %s: %v", rel, err)
+	}
+}
+
+// mustRead returns the bytes of an app-relative file.
+func mustRead(t *testing.T, root, rel string) string {
+	t.Helper()
+	data, err := os.ReadFile(filepath.Join(root, filepath.FromSlash(rel)))
+	if err != nil {
+		t.Fatalf("read %s: %v", rel, err)
+	}
+	return string(data)
+}
+
+// assertFileExists fails when the app-relative file does not exist.
+func assertFileExists(t *testing.T, root, rel string) {
+	t.Helper()
+	if _, err := os.Stat(filepath.Join(root, filepath.FromSlash(rel))); err != nil {
+		t.Errorf("%s exists, want it present: %v", rel, err)
+	}
+}
+
+// assertMissing fails when the app-relative file exists.
+func assertMissing(t *testing.T, root, rel string) {
+	t.Helper()
+	if _, err := os.Stat(filepath.Join(root, filepath.FromSlash(rel))); err == nil {
+		t.Errorf("%s exists, want it absent", rel)
+	}
+}
+
+// mustMarshal renders a record the way meta.WriteFile would.
+func mustMarshal(t *testing.T, rec meta.Record) string {
+	t.Helper()
+	data, err := meta.Marshal(rec)
+	if err != nil {
+		t.Fatalf("marshal metadata: %v", err)
+	}
+	return string(data)
+}
+
+// fixture file contents: the app-new skeleton shapes the engine installs into.
+
+const wireGo = `//go:build wireinject
+// +build wireinject
+
+package main
+
+import (
+	"log/slog"
+
+	"` + fixtureModule + `/app/service/fulfillment/internal/biz"
+	"` + fixtureModule + `/app/service/fulfillment/internal/conf"
+	"` + fixtureModule + `/app/service/fulfillment/internal/data"
+	"` + fixtureModule + `/app/service/fulfillment/internal/server"
+	"` + fixtureModule + `/app/service/fulfillment/internal/service"
+
+	"github.com/go-kratos/kratos/v3"
+	"github.com/google/wire"
+)
+
+// wireApp init kratos application.
+// kratos-kit:wire-params
+func wireApp(*conf.Server, *slog.Logger) (*kratos.App, func(), error) {
+	panic(wire.Build(server.ProviderSet, data.ProviderSet, biz.ProviderSet, service.ProviderSet, newApp))
+}
+`
+
+const mainGo = `package main
+
+import (
+	"flag"
+	"log/slog"
+	"os"
+
+	"` + fixtureModule + `/app/service/fulfillment/internal/conf"
+	"` + fixtureModule + `/app/service/fulfillment/internal/data"
+
+	"github.com/go-kratos/kratos/v3"
+	"github.com/go-kratos/kratos/v3/config"
+	"github.com/go-kratos/kratos/v3/config/env"
+	"github.com/go-kratos/kratos/v3/config/file"
+	"github.com/go-kratos/kratos/v3/log"
+	kgrpc "github.com/go-kratos/kratos/v3/transport/grpc"
+)
+
+func newApp(logger *slog.Logger, gs *kgrpc.Server, _ *data.Data) *kratos.App {
+	return kratos.New(kratos.ID("fulfillment"), kratos.Name("fulfillment"), kratos.Logger(logger), kratos.Server(gs))
+}
+
+func main() {
+	flag.Parse()
+	logger := log.NewLogger(slog.NewJSONHandler(os.Stdout, nil))
+	log.SetDefault(logger)
+	c := config.New(config.WithSource(
+		file.NewSource("configs/config.yaml"),
+		env.NewSource("FULFILLMENT_"),
+	))
+	if err := c.Load(); err != nil {
+		panic(err)
+	}
+	var bc conf.Bootstrap
+	if err := c.Scan(&bc); err != nil {
+		panic(err)
+	}
+	app, cleanup, err := wireApp(bc.Server, logger)
+	if err != nil {
+		panic(err)
+	}
+	defer cleanup()
+	if err := app.Run(); err != nil {
+		panic(err)
+	}
+}
+`
+
+const dataGo = `package data
+
+import "github.com/google/wire"
+
+// kratos-kit:providers
+var ProviderSet = wire.NewSet(NewData)
+
+// kratos-kit:data-fields
+type Data struct{}
+
+// kratos-kit:data-params
+func NewData() (*Data, func(), error) {
+	d := &Data{}
+	// kratos-kit:data-init
+	return d, d.Close, nil
+}
+
+// kratos-kit:data-close
+func (d *Data) Close() {
+}
+`
+
+const confProto = `syntax = "proto3";
+
+package fulfillment.conf.v1;
+
+// kratos-kit:conf-imports
+import "buf/validate/validate.proto";
+
+option go_package = "` + fixtureModule + `/app/service/fulfillment/internal/conf;conf";
+
+message Bootstrap {
+  Server server = 1 [(buf.validate.field).required = true];
+  Data data = 2 [(buf.validate.field).required = true];
+}
+
+message Server {
+  ServerGRPC grpc = 1 [(buf.validate.field).required = true];
+}
+
+message ServerGRPC {
+  string network = 1;
+  string address = 2 [(buf.validate.field).string.min_len = 1];
+  string timeout = 3;
+}
+
+message Data {
+  // kratos-kit:conf-fields
+}
+`
+
+const configYAML = `server:
+  grpc:
+    network: tcp
+    address: 0.0.0.0:9004
+    timeout: 1s
+`
+
+const grpcServer = `package server
+
+import (
+	"` + fixtureModule + `/api/fulfillment/v1"
+	"` + fixtureModule + `/app/service/fulfillment/internal/conf"
+	"` + fixtureModule + `/app/service/fulfillment/internal/service"
+
+	"github.com/go-kratos/kratos/v3/middleware/recovery"
+	"github.com/go-kratos/kratos/v3/middleware/validate"
+	"github.com/go-kratos/kratos/v3/transport/grpc"
+)
+
+func NewGRPCServer(c *conf.Server, svc *service.FulfillmentService) *grpc.Server {
+	srv := grpc.NewServer(
+		grpc.Address(c.GetGrpc().Address),
+		grpc.Middleware(
+			recovery.Recovery(),
+			validate.Validator(),
+		),
+	)
+	return srv
+}
+`
+
+// treeSnapshot renders the project tree as path=hash lines, so idempotency
+// tests compare whole trees.
+func treeSnapshot(t *testing.T, root string) string {
+	t.Helper()
+	var b strings.Builder
+	var walk func(dir string)
+	walk = func(dir string) {
+		entries, err := os.ReadDir(dir)
+		if err != nil {
+			return
+		}
+		for _, entry := range entries {
+			path := filepath.Join(dir, entry.Name())
+			if entry.IsDir() {
+				b.WriteString(path + "/\n")
+				walk(path)
+				continue
+			}
+			data, err := os.ReadFile(path)
+			if err != nil {
+				continue
+			}
+			b.WriteString(path + "=" + fmt.Sprintf("%x", sha256Hex(data)) + "\n")
+		}
+	}
+	walk(root)
+	return b.String()
+}
+
+func sha256Hex(data []byte) []byte { return data }
+
+// removeFixtureFile removes an app-relative file, failing the test on error.
+func removeFixtureFile(t *testing.T, root, rel string) {
+	t.Helper()
+	if err := os.Remove(filepath.Join(root, filepath.FromSlash(rel))); err != nil {
+		t.Fatalf("remove %s: %v", rel, err)
+	}
+}
+
+// recordingCatalog wraps the embedded catalog and records every Open call so
+// tests can observe which components the engine consulted and in which order.
+type recordingCatalog struct {
+	*component.EmbeddedCatalog
+	onOpen func(name string)
+	opened []string
+}
+
+func (f *recordingCatalog) Components() []string { return f.EmbeddedCatalog.Components() }
+func (f *recordingCatalog) Known(name string) (bool, error) {
+	return f.EmbeddedCatalog.Known(name)
+}
+func (f *recordingCatalog) Open(name string) (fs.FS, error) {
+	f.opened = append(f.opened, name)
+	if f.onOpen != nil {
+		f.onOpen(name)
+	}
+	return f.EmbeddedCatalog.Open(name)
+}
+func (f *recordingCatalog) Manifest(name string) (component.Manifest, error) {
+	return f.EmbeddedCatalog.Manifest(name)
+}

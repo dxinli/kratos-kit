@@ -1,0 +1,23 @@
+// Package conf 的 postgres 组件（文件级归属：组件拥有 internal/conf/db_helper.go）：
+// Database 配置消息的派生方法，data 装配读取连接池参数时使用。
+package conf
+
+import (
+	"fmt"
+	"time"
+)
+
+// ConnLifetime 解析 data.database.conn_max_lifetime；空值表示用驱动默认。
+func (d *Database) ConnLifetime() (time.Duration, error) {
+	if d == nil || d.ConnMaxLifetime == "" {
+		return 0, nil
+	}
+	life, err := time.ParseDuration(d.ConnMaxLifetime)
+	if err != nil {
+		return 0, fmt.Errorf("conf: data.database.conn_max_lifetime = %q 不是合法时长: %w", d.ConnMaxLifetime, err)
+	}
+	if life < 0 {
+		return 0, fmt.Errorf("conf: data.database.conn_max_lifetime 不能为负")
+	}
+	return life, nil
+}

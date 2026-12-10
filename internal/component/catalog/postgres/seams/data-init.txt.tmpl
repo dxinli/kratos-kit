@@ -1,1 +1,7 @@
-{{/* placeholder seam fragment — real content is filled by the install ticket (#24+) */}}
+	if cfg.Database != nil && cfg.Database.Source != "" {
+		pool, err := newDatabasePool(cfg.Database)
+		if err != nil {
+			return nil, nil, err
+		}
+		d.db = pool
+	}

@@ -150,9 +150,9 @@ func TestComponentListAvailableJSON(t *testing.T) {
 		t.Errorf("first = %#v, want sorted grpc-client", comps[0])
 	}
 	byName := map[string]struct {
-		category string
-		layers   []string
-		requires []string
+		category  string
+		layers    []string
+		requires  []string
 		generator string
 	}{}
 	for _, c := range comps {
@@ -290,5 +290,128 @@ func TestComponentListRequiresMetadata(t *testing.T) {
 	}
 	if _, err := os.Stat(filepath.Join(mustGetwd(t), "kratos-kit.toml")); err == nil {
 		t.Fatal("app component list created metadata itself")
+	}
+}
+
+// TestComponentAddInstallsPostgres installs postgres into a service app
+// through the command, with the fake runner, and asserts the whole write set
+// lands: component files, shared conf.proto seams, config.yaml data, wire
+// params and the metadata entry.
+func TestComponentAddInstallsPostgres(t *testing.T) {
+	root := newTestProject(t, "github.com/example/demo-project")
+	if _, stderr, code := run(t, "new", "demo", "--service"); code != 0 {
+		t.Fatalf("app new exit code = %d, want 0; stderr:\n%s", code, stderr)
+	}
+	stdout, stderr, code := runWithCatalog(t, &fakeToolRunner{t: t, writeArtifacts: true}, &component.EmbeddedCatalog{},
+		"component", "add", "demo", "postgres")
+	if code != 0 {
+		t.Fatalf("component add exit code = %d, want 0; stdout:\n%s\nstderr:\n%s", code, stdout, stderr)
+	}
+	dir := filepath.Join(root, "app", "service", "demo")
+	for _, rel := range []string{
+		"internal/data/postgres.go",
+		"internal/conf/conf_postgres.proto",
+		"internal/conf/db_helper.go",
+	} {
+		if _, err := os.Stat(filepath.Join(dir, filepath.FromSlash(rel))); err != nil {
+			t.Errorf("component file %s missing after install: %v", rel, err)
+		}
+	}
+	shared, err := os.ReadFile(filepath.Join(dir, "internal", "conf", "conf.proto"))
+	if err != nil {
+		t.Fatalf("read conf.proto: %v", err)
+	}
+	for _, want := range []string{
+		"import \"app/service/demo/internal/conf/conf_postgres.proto\";",
+		"Database database = 1 [(buf.validate.field).required = true];",
+	} {
+		if !strings.Contains(string(shared), want) {
+			t.Errorf("conf.proto lacks %q after install:\n%s", want, shared)
+		}
+	}
+	config, err := os.ReadFile(filepath.Join(dir, "configs", "config.yaml"))
+	if err != nil {
+		t.Fatalf("read config.yaml: %v", err)
+	}
+	if !strings.Contains(string(config), "DEMO_DATA_DATABASE_SOURCE") {
+		t.Errorf("config.yaml lacks the data section after install:\n%s", config)
+	}
+	wire, err := os.ReadFile(filepath.Join(dir, "cmd", "wire.go"))
+	if err != nil {
+		t.Fatalf("read wire.go: %v", err)
+	}
+	if !strings.Contains(string(wire), "func wireApp(*conf.Server, *conf.Data, *slog.Logger)") {
+		t.Errorf("wire.go signature not extended after install:\n%s", wire)
+	}
+	metadata, err := os.ReadFile(filepath.Join(root, "kratos-kit.toml"))
+	if err != nil {
+		t.Fatalf("read metadata: %v", err)
+	}
+	if !strings.Contains(string(metadata), "name = \"postgres\"") {
+		t.Errorf("metadata lacks the postgres entry after install:\n%s", metadata)
+	}
+}
+
+// TestComponentAddRejectsWrongLayer proves the command refuses a component
+// whose layers exclude the app's layer, without writing.
+func TestComponentAddRejectsWrongLayer(t *testing.T) {
+	root := newTestProject(t, "github.com/example/demo-project")
+	if _, stderr, code := run(t, "new", "demo", "--interface"); code != 0 {
+		t.Fatalf("app new exit code = %d, want 0; stderr:\n%s", code, stderr)
+	}
+	stdout, stderr, code := runWithCatalog(t, &fakeToolRunner{t: t}, &component.EmbeddedCatalog{},
+		"component", "add", "demo", "postgres")
+	if code == 0 {
+		t.Fatalf("component add into interface app exit code = 0, want failure; stdout:\n%s", stdout)
+	}
+	if !strings.Contains(stderr, "does not allow the interface layer") {
+		t.Errorf("stderr lacks the layer refusal:\n%s", stderr)
+	}
+	if _, err := os.Stat(filepath.Join(root, "app", "interface", "demo", "data", "postgres.go")); err == nil {
+		t.Errorf("layer-refused install wrote component files")
+	}
+}
+
+// TestComponentAddDryRun proves --dry-run prints the plan and writes nothing.
+func TestComponentAddDryRun(t *testing.T) {
+	root := newTestProject(t, "github.com/example/demo-project")
+	if _, stderr, code := run(t, "new", "demo", "--service"); code != 0 {
+		t.Fatalf("app new exit code = %d, want 0; stderr:\n%s", code, stderr)
+	}
+	stdout, _, code := runWithCatalog(t, &fakeToolRunner{t: t}, &component.EmbeddedCatalog{},
+		"component", "add", "demo", "postgres", "--dry-run")
+	if code != 0 {
+		t.Fatalf("dry run exit code = %d, want 0; stdout:\n%s", code, stdout)
+	}
+	for _, want := range []string{"dry run for app demo (service)", "component postgres", "write internal/data/postgres.go"} {
+		if !strings.Contains(stdout, want) {
+			t.Errorf("dry run plan lacks %q:\n%s", want, stdout)
+		}
+	}
+	if _, err := os.Stat(filepath.Join(root, "app", "service", "demo", "data", "postgres.go")); err == nil {
+		t.Errorf("dry run wrote component files")
+	}
+}
+
+// TestComponentAddIdempotent proves repeated installs change nothing.
+func TestComponentAddIdempotent(t *testing.T) {
+	root := newTestProject(t, "github.com/example/demo-project")
+	if _, stderr, code := run(t, "new", "demo", "--service"); code != 0 {
+		t.Fatalf("app new exit code = %d, want 0; stderr:\n%s", code, stderr)
+	}
+	if _, _, code := runWithCatalog(t, &fakeToolRunner{t: t}, &component.EmbeddedCatalog{},
+		"component", "add", "demo", "postgres"); code != 0 {
+		t.Fatalf("first install failed")
+	}
+	if _, _, code := runWithCatalog(t, &fakeToolRunner{t: t}, &component.EmbeddedCatalog{},
+		"component", "add", "demo", "postgres"); code != 0 {
+		t.Fatalf("second install failed")
+	}
+	metadata, err := os.ReadFile(filepath.Join(root, "kratos-kit.toml"))
+	if err != nil {
+		t.Fatalf("read metadata: %v", err)
+	}
+	if strings.Count(string(metadata), "name = \"postgres\"") != 1 {
+		t.Errorf("repeated install duplicated the metadata entry:\n%s", metadata)
 	}
 }

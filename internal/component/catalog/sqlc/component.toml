@@ -14,7 +14,7 @@ tools = [
 files = [
   { src = "files/sqlc.yaml.tmpl", dst = "sqlc.yaml" },
   { src = "files/migrations/.gitkeep.tmpl", dst = "migrations/.gitkeep" },
-  { src = "files/queries/dummy.sql.tmpl", dst = "internal/data/queries/dummy.sql" },
+  { src = "files/data/queries/dummy.sql.tmpl", dst = "data/queries/dummy.sql" },
 ]
 proto_files = []
 proto_fields = []

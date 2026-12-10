@@ -144,8 +144,8 @@ func TestEmbeddedCatalogServesComponentFiles(t *testing.T) {
 // embedded tree.
 func TestFakeCatalogObservesLookups(t *testing.T) {
 	fake := &fakeCatalog{fs: fstest.MapFS{
-		"postgres/component.toml":         &fstest.MapFile{Data: []byte("schema = 1\nname = \"postgres\"\ncategory = \"data\"\nlayers = [\"service\"]\ndescription = \"Postgres.\"\n")},
-		"postgres/templates/data.go.tmpl": &fstest.MapFile{Data: []byte("package data\n")},
+		"postgres/component.toml": &fstest.MapFile{Data: []byte("schema = 1\nname = \"postgres\"\ncategory = \"data\"\nlayers = [\"service\"]\ndescription = \"Postgres.\"\n")},
+		"postgres/data.go.tmpl":   &fstest.MapFile{Data: []byte("package data\n")},
 	}}
 	if got := fake.Components(); len(got) != 1 || got[0] != "postgres" {
 		t.Fatalf("components = %v, want [postgres]", got)

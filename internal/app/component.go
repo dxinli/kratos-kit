@@ -11,7 +11,9 @@ import (
 
 	"github.com/dxinli/kratos-kit/internal/component"
 	"github.com/dxinli/kratos-kit/internal/gomod"
+	"github.com/dxinli/kratos-kit/internal/install"
 	"github.com/dxinli/kratos-kit/internal/meta"
+	"github.com/dxinli/kratos-kit/internal/tool"
 )
 
 // componentListOptions carries the read flags of app component list.
@@ -20,7 +22,7 @@ type componentListOptions struct {
 }
 
 // newComponentCommand returns the kratos-kit app component command group.
-func newComponentCommand(catalog component.Catalog) *cobra.Command {
+func newComponentCommand(runner tool.ToolRunner, catalog component.Catalog) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "component",
 		Short: "Manage application components",
@@ -30,6 +32,7 @@ func newComponentCommand(catalog component.Catalog) *cobra.Command {
 		},
 	}
 	cmd.AddCommand(newComponentListCommand(catalog))
+	cmd.AddCommand(newComponentAddCommand(runner, catalog))
 	return cmd
 }
 
@@ -226,4 +229,73 @@ func joinOrEmpty(list []string, sep string) string {
 		return "-"
 	}
 	return strings.Join(list, sep)
+}
+
+// componentAddOptions carries the write flags of app component add.
+type componentAddOptions struct {
+	adopt  bool
+	dryRun bool
+	check  bool
+}
+
+// newComponentAddCommand returns the kratos-kit app component add command.
+func newComponentAddCommand(runner tool.ToolRunner, catalog component.Catalog) *cobra.Command {
+	var opts componentAddOptions
+	cmd := &cobra.Command{
+		Use:   "add <app> <component>...",
+		Short: "Install components into an application",
+		Long: `Install one or more components into the named application: the
+component's owned files, the shared conf.proto import and fields, config.yaml
+data, the data.go / wire.go assembly seams and the go.mod entries.
+
+Requires edges are resolved and installed automatically (sqlc brings
+postgres). A component already complete in the app is a no-op, so repeated
+installs are idempotent.
+
+--adopt registers component files that already exist without rewriting
+them; --dry-run prints the plan without writing; --check verifies the
+installed state without writing.`,
+		Args: cobra.MinimumNArgs(2),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			// Runtime errors are single-line; only usage errors print usage.
+			cmd.SilenceUsage = true
+			cmd.Root().SilenceUsage = true
+			return runComponentAdd(cmd, args[0], args[1:], opts, runner, catalog)
+		},
+	}
+	cmd.Flags().BoolVar(&opts.adopt, "adopt", false, "register existing component files and fill assembly seams without rewriting them")
+	cmd.Flags().BoolVar(&opts.dryRun, "dry-run", false, "print what would be written without writing")
+	cmd.Flags().BoolVar(&opts.check, "check", false, "verify the installed state without writing; exit non-zero on drift")
+	return cmd
+}
+
+// runComponentAdd installs the named components into the named app through the
+// install engine, which renders, snapshots, writes, regenerates compile
+// artifacts and writes metadata last, rolling the whole run back on failure.
+func runComponentAdd(cmd *cobra.Command, appName string, names []string, opts componentAddOptions, runner tool.ToolRunner, catalog component.Catalog) error {
+	root, err := gomod.FindProjectRoot(".")
+	if err != nil {
+		return err
+	}
+	rec, err := meta.Load(meta.ProjectRoot(root))
+	if err != nil {
+		// meta.Load already hints at project init for a missing registry.
+		return err
+	}
+	app := rec.AppByName(appName)
+	if app == nil {
+		return fmt.Errorf("app %q is not registered in %s; run `kratos-kit app list` to see registered apps", appName, meta.FileName)
+	}
+	return install.Run(install.Options{
+		ProjectRoot: root,
+		App:         *app,
+		Names:       names,
+		Catalog:     catalog,
+		Runner:      runner,
+		Stdout:      cmd.OutOrStdout(),
+		Err:         cmd.ErrOrStderr(),
+		Adopt:       opts.adopt,
+		DryRun:      opts.dryRun,
+		Check:       opts.check,
+	})
 }

@@ -13,7 +13,7 @@ import (
 	"sync"
 )
 
-//go:embed catalog/**
+//go:embed all:catalog/**
 var embeddedCatalog embed.FS
 
 // Catalog reads the kit's component definitions. Manifests are served

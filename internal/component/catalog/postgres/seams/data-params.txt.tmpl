@@ -1,1 +1,6 @@
-{{/* placeholder seam fragment — real content is filled by the install ticket (#24+) */}}
+// kratos-kit:import {{.Module}}/app/{{.Layer}}/{{.Name}}/internal/conf
+func NewData(cfg *conf.Data) (*Data, func(), error) {
+	d := &Data{}
+	// kratos-kit:data-init
+	return d, d.Close, nil
+}

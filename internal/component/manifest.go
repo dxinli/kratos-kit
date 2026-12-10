@@ -80,7 +80,7 @@ type Manifest struct {
 	Modules     []Module
 	Tools       []Tool
 	Files       []File
-	ProtoFiles  []ProtoFile `toml:"proto_files"`
+	ProtoFiles  []ProtoFile  `toml:"proto_files"`
 	ProtoFields []ProtoField `toml:"proto_fields"`
 	Seams       []Seam
 }
@@ -257,8 +257,8 @@ func contains(list []string, s string) bool {
 // themselves, so one service is the whole seam install and list commands
 // need.
 type Service struct {
-	vfs      fs.FS
-	manifes  map[string]Manifest
+	vfs     fs.FS
+	manifes map[string]Manifest
 }
 
 // LoadCatalog loads and validates every component.toml under fsys, which is

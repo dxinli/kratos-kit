@@ -1,7 +1,4 @@
 # postgres — 数据组件：PGX 数据组装与 `Data` 配置。
-# schema = 1；name 必须与目录一致；category / layers 按组件目录契约声明。
-# 占位说明：files / seams 声明的模板文件由 #24+（postgres 安装）填充实际内容；
-# 本清单声明契约，模板壳可先为占位。
 schema = 1
 name = "postgres"
 category = "data"
@@ -15,6 +12,7 @@ modules = [
 tools = []
 files = [
   { src = "files/internal/data/postgres.go.tmpl", dst = "internal/data/postgres.go" },
+  { src = "files/internal/conf/db_helper.go.tmpl", dst = "internal/conf/db_helper.go" },
 ]
 proto_files = [
   { src = "proto/postgres.proto.tmpl", dst = "internal/conf/conf_postgres.proto" },
@@ -23,17 +21,14 @@ proto_fields = [
   { message = "Data", name = "database", type = "Database", number = 1 },
 ]
 seams = [
-  { target = "internal/data/data.go", marker = "providers", template = "seams/providers.txt.tmpl" },
   { target = "internal/data/data.go", marker = "data-fields", template = "seams/data-fields.txt.tmpl" },
   { target = "internal/data/data.go", marker = "data-params", template = "seams/data-params.txt.tmpl" },
   { target = "internal/data/data.go", marker = "data-init", template = "seams/data-init.txt.tmpl" },
   { target = "internal/data/data.go", marker = "data-close", template = "seams/data-close.txt.tmpl" },
+  { target = "internal/data/data.go", marker = "providers", template = "seams/providers.txt.tmpl" },
   { target = "internal/conf/conf.proto", marker = "conf-imports", template = "seams/conf-imports.txt.tmpl" },
   { target = "internal/conf/conf.proto", marker = "conf-fields", template = "seams/conf-fields.txt.tmpl" },
   { target = "configs/config.yaml", marker = "config-data", template = "seams/config-data.yaml.tmpl" },
   { target = "cmd/wire.go", marker = "wire-params", template = "seams/wire-params.txt.tmpl" },
   { target = "cmd/main.go", marker = "composition-root", template = "seams/main.txt.tmpl" },
-  { target = "server/grpc.go", marker = "middleware", template = "seams/middleware.txt.tmpl" },
-  { target = "go.mod", marker = "go-mod", template = "seams/go.mod.txt.tmpl" },
-  { target = "mise.toml", marker = "mise", template = "seams/mise.txt.tmpl" },
 ]

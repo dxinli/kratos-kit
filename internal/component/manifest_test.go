@@ -255,8 +255,8 @@ func TestValidateRejectsBadProtoFields(t *testing.T) {
 // service exposes a sorted listing with the manifest metadata.
 func TestLoadCatalogValidatesAllComponents(t *testing.T) {
 	fsys := fstest.MapFS{
-		"postgres/component.toml": &fstest.MapFile{Data: []byte(validManifest("postgres"))},
-		"redis/component.toml":    &fstest.MapFile{Data: []byte(validManifest("redis"))},
+		"postgres/component.toml":      &fstest.MapFile{Data: []byte(validManifest("postgres"))},
+		"redis/component.toml":         &fstest.MapFile{Data: []byte(validManifest("redis"))},
 		"redis/proto/redis.proto.tmpl": &fstest.MapFile{Data: []byte("message Redis {}")},
 	}
 	svc, err := LoadCatalog(fsys)
@@ -351,7 +351,7 @@ func TestLoadCatalogAcceptsRequiresChain(t *testing.T) {
 	sqlc = strings.Replace(sqlc, "generator = \"\"", `generator = "data"`, 1)
 	fsys := fstest.MapFS{
 		"postgres/component.toml": &fstest.MapFile{Data: []byte(validManifest("postgres"))},
-		"sqlc/component.toml":    &fstest.MapFile{Data: []byte(sqlc)},
+		"sqlc/component.toml":     &fstest.MapFile{Data: []byte(sqlc)},
 	}
 	svc, err := LoadCatalog(fsys)
 	if err != nil {

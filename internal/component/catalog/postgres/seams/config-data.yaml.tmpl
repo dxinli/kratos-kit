@@ -1,1 +1,6 @@
-{{/* placeholder seam fragment — real content is filled by the install ticket (#24+) */}}
+database:
+  driver: pgx
+  source: "${{.EnvPrefix}}_DATA_DATABASE_SOURCE:}"  # 首个业务切片接库时由环境变量覆盖
+  max_open_conns: 20
+  max_idle_conns: 10
+  conn_max_lifetime: 30m

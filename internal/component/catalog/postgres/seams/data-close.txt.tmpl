@@ -1,1 +1,5 @@
-{{/* placeholder seam fragment — real content is filled by the install ticket (#24+) */}}
+func (d *Data) Close() {
+	if d.db != nil {
+		d.db.Close()
+	}
+}
