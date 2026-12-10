@@ -6,18 +6,27 @@ package {{.ProtoPkg}}.v1;
 
 {{end}}option go_package = "{{.Module}}/api/{{.Name}}/v1;v1";
 
-service {{.PascalName}}Service {
+// {{.PascalName}} 是 {{.Name}} 的契约占位：骨架期只提供一条 Ping。
+{{- if .IsInterface}}
+// 本服务是接入层，HTTP 注解只放在这里。
+{{- else}}
+// 本服务只开 gRPC，不写 google.api.http：对外 HTTP 注解只放在接入层。
+{{- end}}
+service {{.PascalName}} {
+  // perm: public
 {{- if .IsInterface}}
   rpc Ping(PingRequest) returns (PingResponse) {
-    option (google.api.http) = { get: "/v1/{{.Name}}/ping" };
+    option (google.api.http) = {get: "/v1/{{.Name}}/ping"};
   }
 {{- else}}
   rpc Ping(PingRequest) returns (PingResponse);
 {{- end}}
 }
 
-message PingRequest {}
+message PingRequest {
+  string msg = 1;
+}
 
 message PingResponse {
-  string message = 1;
+  string msg = 1;
 }

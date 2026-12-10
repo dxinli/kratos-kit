@@ -25,6 +25,7 @@
   - data 不写 api 文件；写数据相关 conf/config，保留 server 配置。
 - `new` 排除 `app/**`、`api/**`、`deploy/compose/services/**`、`tools/kratos-kit/templates/**`、`*.pb.go`、`clients/packages/types/src/gen/**`、`docs/openapi/openapi.yaml`；生成空目录。
 - `app new` 生成应用骨架、conf/config、`deploy/compose/services/<name>.yml` 与本单元编译产物；service 只含 `Server.grpc` + `Data` 且只建空 `migrations/`，interface 只含 `Server.http`；`sqlc.yaml` 与 `queries/` 由 `gen data` 首次建表生成；占位 `Ping`。
+- 应用骨架以 layout 参考应用 `app/service/fulfillment`、`app/interface/staff` 为准：`conf.proto` 用扁平 `ServerGRPC`/`ServerHTTP`/`Database` 与 CEL；`Bootstrap.Validate()` 用 protovalidate；server 用 conf getter + 层 timeout 方法 + `recovery`/`validation` 中间件，不做 nil 兜底；占位 proto 为 `service <PascalName>`、`string msg`；service/usecase 文件为 `<name>.go`；`Makefile` 是 `include ../../../Makefile.svc`。
 - `app new` 用项目级 `buf.gen.config.yaml` / `buf.gen.yaml` 加 `--path` 生成编译产物，不引入 app 专用 buf 模板；不更新 buf 配置；interface 的 TS/OpenAPI 由 layout 的 `buf.gen.client.yaml` 按 `app/interface/*` 生成。
 - data 的 schema：sqlc 读 migrations（dummy query + `models.go`）；表名扫 `CREATE TABLE`；不接 PG、不用 `pg_query_go`。
 - 主键约定：`id` 或 `<单数表名>_id`；整数 identity / uuid 用 DB 默认，text 由调用方给；时间统一 `*time.Time`；enum 先按 string。

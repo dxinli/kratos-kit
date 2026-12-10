@@ -1,0 +1,25 @@
+// Package service 是传输层：只做校验与协议转换，业务在 biz。
+package service
+
+import (
+	"context"
+
+	v1 "{{.Module}}/api/{{.Name}}/v1"
+	"{{.Module}}/app/{{.Layer}}/{{.Name}}/internal/biz"
+)
+
+// {{.PascalName}}Service 实现生成的传输接口。
+type {{.PascalName}}Service struct {
+	v1.Unimplemented{{.PascalName}}Server
+	uc *biz.{{.PascalName}}Usecase
+}
+
+// New{{.PascalName}}Service 装配服务实现。
+func New{{.PascalName}}Service(uc *biz.{{.PascalName}}Usecase) *{{.PascalName}}Service {
+	return &{{.PascalName}}Service{uc: uc}
+}
+
+// Ping 是骨架期的连通性检查。
+func (s *{{.PascalName}}Service) Ping(_ context.Context, req *v1.PingRequest) (*v1.PingResponse, error) {
+	return &v1.PingResponse{Msg: s.uc.Ping(context.Background(), req.GetMsg())}, nil
+}

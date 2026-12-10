@@ -1,10 +1,13 @@
+# {{.Name}} 片段：由根 compose 引入。服务层 gRPC-only，健康检查走 grpc.health.v1
+# （Kratos grpc server 内置）；镜像需自带 grpc_health_probe（或等价的探测命令）。
 services:
   {{.Name}}:
     image: {{.ImagePrefix}}/{{.Name}}:dev
+    restart: unless-stopped
     ports:
       - "{{.GRPCPort}}:{{.GRPCPort}}"
     healthcheck:
-      test: ["CMD-SHELL", "grpc_health_probe -addr=127.0.0.1:{{.GRPCPort}}"]
+      test: ["CMD", "grpc_health_probe", "-addr=127.0.0.1:{{.GRPCPort}}"]
       interval: 10s
-      timeout: 5s
+      timeout: 2s
       retries: 3

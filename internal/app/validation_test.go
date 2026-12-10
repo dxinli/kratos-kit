@@ -60,8 +60,8 @@ func TestNewRejectsInvalidName(t *testing.T) {
 }
 
 // TestAppNewConfValidationRules pins the buf.validate rules in the skeleton:
-// required message fields plus the address min_len rule carried over from the
-// spec, for both layers.
+// required message fields, the address min_len rule, and the database pool
+// bounds carried over from the layout's conf.proto.
 func TestAppNewConfValidationRules(t *testing.T) {
 	cases := []struct {
 		layer  string
@@ -70,20 +70,23 @@ func TestAppNewConfValidationRules(t *testing.T) {
 		{
 			layer: layerService,
 			fields: []string{
+				"package demo.conf.v1;",
 				"Server server = 1 [(buf.validate.field).required = true];",
 				"Data data = 2 [(buf.validate.field).required = true];",
-				"GRPC grpc = 1 [(buf.validate.field).required = true];",
+				"ServerGRPC grpc = 1 [(buf.validate.field).required = true];",
 				"Database database = 1 [(buf.validate.field).required = true];",
 				"string address = 2 [(buf.validate.field).string.min_len = 1];",
-				"string driver = 1 [(buf.validate.field).string.min_len = 1];",
-				"string source = 2 [(buf.validate.field).string.min_len = 1];",
+				`id: "database.pool_bounds"`,
+				"int32 max_open_conns = 3 [(buf.validate.field).int32.gte = 1];",
+				"int32 max_idle_conns = 4 [(buf.validate.field).int32.gte = 0];",
 			},
 		},
 		{
 			layer: layerInterface,
 			fields: []string{
+				"package demo.conf.v1;",
 				"Server server = 1 [(buf.validate.field).required = true];",
-				"HTTP http = 1 [(buf.validate.field).required = true];",
+				"ServerHTTP http = 1 [(buf.validate.field).required = true];",
 				"string address = 2 [(buf.validate.field).string.min_len = 1];",
 			},
 		},
@@ -97,6 +100,78 @@ func TestAppNewConfValidationRules(t *testing.T) {
 			confProto := mustRead(t, filepath.Join(root, "app", tc.layer, "demo", "internal", "conf", "conf.proto"))
 			for _, field := range tc.fields {
 				assertContains(t, confProto, field)
+			}
+			validate := mustRead(t, filepath.Join(root, "app", tc.layer, "demo", "internal", "conf", "validate.go"))
+			assertContains(t, validate, "func (b *Bootstrap) Validate() error {")
+			assertContains(t, validate, "protovalidate.Validate(b)")
+		})
+	}
+}
+
+// TestAppNewServerMatchesReferenceShape pins the transport wiring to the
+// layout reference apps: conf getters feed the server options, the layer's
+// timeout helper is used, errors panic instead of falling back, and the
+// protovalidate middleware is installed.
+func TestAppNewServerMatchesReferenceShape(t *testing.T) {
+	cases := []struct {
+		layer     string
+		file      string
+		want      []string
+		notWanted []string
+	}{
+		{
+			layer: layerService,
+			file:  "internal/server/grpc.go",
+			want: []string{
+				"func NewGRPCServer(c *conf.Server, svc *service.DemoService) *grpc.Server {",
+				"gc := c.GetGrpc()",
+				"gc.GRPCTimeout()",
+				"grpc.Address(gc.Address)",
+				"grpc.Network(gc.Network)",
+				"grpc.Timeout(timeout)",
+				"recovery.Recovery()",
+				"validation.Middleware()",
+				"v1.RegisterDemoServer(srv, svc)",
+			},
+			notWanted: []string{"bootstrap != nil", "conf.Duration"},
+		},
+		{
+			layer: layerInterface,
+			file:  "internal/server/http.go",
+			want: []string{
+				"func NewHTTPServer(c *conf.Server, svc *service.DemoService) *http.Server {",
+				"hc := c.GetHttp()",
+				"hc.HTTPTimeout()",
+				"http.Address(hc.Address)",
+				"http.Network(hc.Network)",
+				"http.Timeout(timeout)",
+				"recovery.Recovery()",
+				"validation.Middleware()",
+				"v1.RegisterDemoHTTPServer(srv, svc)",
+			},
+			notWanted: []string{"bootstrap != nil", "conf.Duration"},
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.layer, func(t *testing.T) {
+			root := newTestProject(t, "github.com/example/demo-project")
+			if _, stderr, code := run(t, "new", "demo", "--"+tc.layer); code != 0 {
+				t.Fatalf("app new exit code = %d, want 0; stderr:\n%s", code, stderr)
+			}
+			server := mustRead(t, filepath.Join(root, "app", tc.layer, "demo", tc.file))
+			for _, want := range tc.want {
+				assertContains(t, server, want)
+			}
+			for _, notWanted := range tc.notWanted {
+				assertNotContains(t, server, notWanted)
+			}
+
+			helpers := mustRead(t, filepath.Join(root, "app", tc.layer, "demo", "internal", "conf", "helpers.go"))
+			if tc.layer == layerService {
+				assertContains(t, helpers, "func (s *ServerGRPC) GRPCTimeout() (time.Duration, error) {")
+				assertContains(t, helpers, "func (d *Database) ConnLifetime() (time.Duration, error) {")
+			} else {
+				assertContains(t, helpers, "func (s *ServerHTTP) HTTPTimeout() (time.Duration, error) {")
 			}
 		})
 	}
@@ -113,12 +188,12 @@ func TestAppNewWireComposition(t *testing.T) {
 	}{
 		{
 			layer:          layerService,
-			newApp:         "func newApp(grpcServer *grpc.Server, _ *data.Data, logger *slog.Logger) *kratos.App {",
+			newApp:         "func newApp(logger *slog.Logger, gs *kgrpc.Server, _ *data.Data) *kratos.App {",
 			serverProvider: "var ProviderSet = wire.NewSet(NewGRPCServer)",
 		},
 		{
 			layer:          layerInterface,
-			newApp:         "func newApp(httpServer *khttp.Server, _ *data.Data, logger *slog.Logger) *kratos.App {",
+			newApp:         "func newApp(logger *slog.Logger, hs *khttp.Server, _ *data.Data) *kratos.App {",
 			serverProvider: "var ProviderSet = wire.NewSet(NewHTTPServer)",
 		},
 	}
@@ -134,7 +209,7 @@ func TestAppNewWireComposition(t *testing.T) {
 			assertContains(t, main, tc.newApp)
 
 			wire := mustRead(t, filepath.Join(appDir, "cmd", "wire.go"))
-			assertContains(t, wire, "newApp,")
+			assertContains(t, wire, "newApp))")
 
 			server := mustRead(t, filepath.Join(appDir, "internal", "server", "server.go"))
 			assertContains(t, server, tc.serverProvider)
@@ -146,20 +221,17 @@ func TestAppNewWireComposition(t *testing.T) {
 			assertNotContains(t, data, "PingRepo")
 			assertMissing(t, appDir, "internal/biz/repo.go")
 
-			ping := mustRead(t, filepath.Join(appDir, "internal", "biz", "ping.go"))
-			assertNotContains(t, ping, "PingRepo")
-			assertContains(t, ping, `return "pong", nil`)
+			bizFile := mustRead(t, filepath.Join(appDir, "internal", "biz", "demo.go"))
+			assertNotContains(t, bizFile, "PingRepo")
+			assertContains(t, bizFile, "func (uc *DemoUsecase) Ping(_ context.Context, msg string) string { return msg }")
 
-			// The service layer overlays internal/service/ping.go so the generated
-			// gRPC registration target embeds the unimplemented server; the
-			// interface layer registers only the HTTP server.
-			servicePing := mustRead(t, filepath.Join(appDir, "internal", "service", "ping.go"))
-			if tc.layer == layerService {
-				assertContains(t, servicePing, "v1.UnimplementedDemoServiceServer")
-			} else {
-				assertNotContains(t, servicePing, "Unimplemented")
+			// Both layers register the generated gRPC unimplemented server: the
+			// project-level buf template always generates gRPC for app protos.
+			serviceFile := mustRead(t, filepath.Join(appDir, "internal", "service", "demo.go"))
+			assertContains(t, serviceFile, "v1.UnimplementedDemoServer")
+			if tc.layer == layerInterface {
 				// The interface data.go is a minimal assembly file with no Data
-				// config import; gen data owns the real assembly.
+				// config import; gen data owns the real downstream assembly.
 				assertNotContains(t, data, "internal/conf")
 			}
 		})

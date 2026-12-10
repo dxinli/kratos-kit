@@ -78,7 +78,11 @@ kratos-kit gen api <app> \
   - `api/<name>/v1/<name>.proto`
   - `deploy/compose/services/<name>.yml`
 - `conf/config`：service 只含 `Server.grpc` + `Data.database`；interface 只含 `Server.http`；字段用 `address`，timeout 用字符串；不含 Redis。
-- 占位契约：`service <PascalName>Service` + `rpc Ping(PingRequest) returns (PingResponse)`；interface 的 RPC 带 `google.api.http GET /v1/<name>/ping`，service 不带；生成 `proto → server → service → biz` 的最小链路。
+- `conf.proto` 的消息形状与 layout 参考应用（`app/service/fulfillment`、`app/interface/staff`）一致：`Server` 下用扁平消息 `ServerGRPC` / `ServerHTTP`，`Data` 下用扁平消息 `Database`；`Database` 带 `driver`、`source`、`max_open_conns`、`max_idle_conns`、`conn_max_lifetime` 与 message 级 CEL（`max_idle_conns <= max_open_conns`）。
+- `conf.Bootstrap` 提供 `Validate() error` 方法，运行时用 `protovalidate.Validate` 执行 `buf.validate` 规则；`cmd/main.go` 在 `Scan` 后调用 `bc.Validate()`。`helpers.go` 按层提供 `ServerGRPC.GRPCTimeout()` / `ServerHTTP.HTTPTimeout()`（以及 service 的 `Database.ConnLifetime()`），不导出包级时长解析函数。
+- `internal/server` 与参考应用一致：从 `conf.Server` 的 getter 取传输配置，调用层的 timeout 方法，错误直接 `panic`；中间件含 `recovery.Recovery()` 与 `pkg/validation.Middleware()`；不做 nil 兜底分支。interface 的 `/healthz` 用 `srv.HandleFunc` 返回 200。
+- 占位契约：`service <PascalName>` + `rpc Ping(PingRequest) returns (PingResponse)`；`PingRequest` / `PingResponse` 各含 `string msg`，service 回显 `msg`；interface 的 RPC 带 `google.api.http GET /v1/<name>/ping`，service 不带；生成 `proto → server → service → biz` 的最小链路；service 命名为应用名（如 `Staff`、`Fulfillment`），Go 侧为 `<PascalName>Service` / `<PascalName>Usecase`，文件为 `internal/service/<name>.go` / `internal/biz/<name>.go`，两层都嵌入生成的 `Unimplemented<PascalName>Server`。
+- `Makefile` 与参考应用一致：`include ../../../Makefile.svc`。
 - 同时生成本单元的编译产物：`internal/conf/conf.pb.go`、`api/<name>/v1/*.pb.go`、`cmd/wire_gen.go`。使用项目级 `buf.gen.config.yaml` / `buf.gen.yaml` 加 `--path` 生成，不引入 app 专用 buf 模板；不跑 sqlc，不跑项目级 `make gen`。
 - `app new --service` 另生成空 `migrations/`；`sqlc.yaml` 与 `internal/data/queries/` 由 `gen data` 第一次建表时生成。
 - `app new` 不更新 `buf.gen.yaml` / `buf.gen.config.yaml`；interface 的 TS/OpenAPI 由 layout 的 `buf.gen.client.yaml` 按 `app/interface/*` 生成。
@@ -89,8 +93,8 @@ kratos-kit gen api <app> \
 
 Compose 片段：
 
-- service：镜像 `<image-prefix>/<name>:dev`，端口 `<grpc-port>`，healthcheck 用 `grpc_health_probe -addr=127.0.0.1:<grpc-port>`。
-- interface：镜像 `<image-prefix>/<name>:dev`，端口 `<http-port>`，healthcheck 用 `curl -fsS http://127.0.0.1:<http-port>/healthz`。
+- service：镜像 `<image-prefix>/<name>:dev`，端口 `<grpc-port>`，`restart: unless-stopped`，healthcheck 用 `["CMD", "grpc_health_probe", "-addr=127.0.0.1:<grpc-port>"]`。
+- interface：镜像 `<image-prefix>/<name>:dev`，端口 `<http-port>`，`restart: unless-stopped`，healthcheck 用 `["CMD", "curl", "-fsS", "http://127.0.0.1:<http-port>/healthz"]`。
 - 只写片段，不改根 compose。
 
 ### 3.3 `gen data`

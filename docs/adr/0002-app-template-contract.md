@@ -18,9 +18,10 @@ internal/app/templates/
 | 文件 | base | service | interface |
 | --- | --- | --- | --- |
 | `Makefile` | ✓ | | |
-| `internal/conf/doc.go`、`internal/conf/validate.go`、`internal/conf/helpers.go` | ✓ | | |
-| `internal/biz/biz.go`、`internal/biz/ping.go` | ✓ | | |
-| `internal/service/service.go`、`internal/service/ping.go` | ✓ | | |
+| `internal/conf/doc.go`、`internal/conf/validate.go` | ✓ | | |
+| `internal/conf/helpers.go`（层的 timeout 方法） | | ✓ | ✓ |
+| `internal/biz/biz.go`、`internal/biz/<name>.go` | ✓ | | |
+| `internal/service/service.go`、`internal/service/<name>.go` | ✓ | | |
 | `cmd/main.go`、`cmd/wire.go` | | ✓ | ✓ |
 | `configs/config.yaml` | | ✓ | ✓ |
 | `internal/conf/conf.proto` | | ✓ | ✓ |
@@ -31,9 +32,11 @@ internal/app/templates/
 | `deploy/compose/services/{{.Name}}.yml` | | ✓ | ✓ |
 | 空 `migrations/` | | ✓ | |
 
-`internal/conf/helpers.go` 在两层内容一致，放在 base，layer 不再重复提供。`cmd/main.go` 与 `cmd/wire.go` 保持按层模板：两层的传输依赖、`wireApp` 签名与组合根不同，按层表达比在共享模板里堆条件更直接。
+`internal/conf/helpers.go` 按层提供时长解析：service 是 `ServerGRPC.GRPCTimeout()` 与 `Database.ConnLifetime()`，interface 是 `ServerHTTP.HTTPTimeout()`；两层共用 `parseDur` 的层内副本。`cmd/main.go` 与 `cmd/wire.go` 保持按层模板：两层的传输依赖、`wireApp` 签名与组合根不同，按层表达比在共享模板里堆条件更直接。
 
-`internal/service/ping.go` 在 base 定义，service 层用 overlay 覆盖同一输出路径，为 `PingService` 嵌入生成的 `v1.Unimplemented<PascalName>ServiceServer`。protoc-gen-go-grpc 默认要求注册的 service 实现 `mustEmbedUnimplemented...`；interface 层注册 HTTP server，不需要嵌入。这里用 overlay 表达层间差异，而不是把该文件拆成两份互不相关的模板。
+`internal/service/<name>.go` 在 base 定义，两层都嵌入生成的 `v1.Unimplemented<PascalName>Server`：layout 的项目级 `buf.gen.yaml` 对 api 契约同时生成 Go / gRPC / HTTP，interface 层的 proto 也有 `_grpc.pb.go`，因此不需要按层 overlay。
+
+骨架的配置与传输与 layout 参考应用保持一致：`conf.Bootstrap.Validate()` 用 protovalidate 执行 `conf.proto` 的 CEL；`conf.proto` 用扁平 `ServerGRPC` / `ServerHTTP` / `Database`；server 从 getter 取配置、调用层 timeout 方法、错误直接 `panic`，中间件含 `recovery.Recovery()` 与 `pkg/validation.Middleware()`。
 
 与数据/API 归属（ticket #14）的对齐：
 

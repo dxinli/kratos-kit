@@ -1,36 +1,40 @@
+// Package server 把生成的 RPC 绑到传输上，不做业务判断。
 package server
 
 import (
-	"net/http"
+	nethttp "net/http"
 
 	v1 "{{.Module}}/api/{{.Name}}/v1"
 	"{{.Module}}/app/{{.Layer}}/{{.Name}}/internal/conf"
 	"{{.Module}}/app/{{.Layer}}/{{.Name}}/internal/service"
+	"{{.Module}}/pkg/validation"
 
 	"github.com/go-kratos/kratos/v3/middleware/recovery"
-	khttp "github.com/go-kratos/kratos/v3/transport/http"
+	"github.com/go-kratos/kratos/v3/transport/http"
 )
 
-// NewHTTPServer creates the HTTP server.
-func NewHTTPServer(bootstrap *conf.Server, ping *service.PingService) *khttp.Server {
-	opts := []khttp.ServerOption{
-		khttp.Middleware(recovery.Recovery()),
+// NewHTTPServer 注册生成的 HTTP handler。
+func NewHTTPServer(c *conf.Server, svc *service.{{.PascalName}}Service) *http.Server {
+	hc := c.GetHttp()
+	timeout, err := hc.HTTPTimeout()
+	if err != nil {
+		panic(err) // 配置错误在 main 的 Validate 阶段已暴露；这里只是兜底。
 	}
-	if bootstrap != nil && bootstrap.Http != nil {
-		if bootstrap.Http.Network != "" {
-			opts = append(opts, khttp.Network(bootstrap.Http.Network))
-		}
-		if bootstrap.Http.Address != "" {
-			opts = append(opts, khttp.Address(bootstrap.Http.Address))
-		}
-		if timeout := conf.Duration(bootstrap.Http.Timeout); timeout > 0 {
-			opts = append(opts, khttp.Timeout(timeout))
-		}
-	}
-	srv := khttp.NewServer(opts...)
-	v1.Register{{.PascalName}}ServiceHTTPServer(srv, ping)
-	srv.Route("/").GET("/healthz", func(ctx khttp.Context) error {
-		return ctx.Result(http.StatusOK, nil)
+	srv := http.NewServer(
+		http.Address(hc.Address),
+		http.Network(hc.Network),
+		http.Timeout(timeout),
+		http.Middleware(
+			recovery.Recovery(),
+			validation.Middleware(),
+		),
+	)
+	v1.Register{{.PascalName}}HTTPServer(srv, svc)
+	// /healthz 只回答「进程活着」，不查依赖：依赖不可用由降级策略处理，
+	// 把 DB/下游探测塞进 liveness 会让一次抖动引发重启风暴。
+	srv.HandleFunc("/healthz", func(w nethttp.ResponseWriter, _ *nethttp.Request) {
+		w.WriteHeader(nethttp.StatusOK)
+		_, _ = w.Write([]byte("{{.Name}} ok"))
 	})
 	return srv
 }

@@ -1,14 +1,10 @@
 package conf
 
-import "fmt"
+import (
+	"buf.build/go/protovalidate"
+)
 
-// Validate checks the bootstrap configuration.
-func Validate(bootstrap *Bootstrap) error {
-	if bootstrap == nil {
-		return fmt.Errorf("conf: bootstrap is required")
-	}
-	if bootstrap.Server == nil {
-		return fmt.Errorf("conf: server is required")
-	}
-	return nil
+// Validate 执行 conf.proto 里声明的 buf.validate CEL 规则；启动时缺项直接失败。
+func (b *Bootstrap) Validate() error {
+	return protovalidate.Validate(b)
 }

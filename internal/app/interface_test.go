@@ -25,16 +25,18 @@ func TestNewInterfaceGeneratesSkeleton(t *testing.T) {
 	assertNotContains(t, stdout, "types")
 	assertNotContains(t, stdout, "not implemented")
 
-	assertFile(t, root, "app/interface/demo/Makefile", "include Makefile.svc\n")
+	assertFile(t, root, "app/interface/demo/Makefile", "include ../../../Makefile.svc\n")
 
 	proto := mustRead(t, filepath.Join(root, "api", "demo", "v1", "demo.proto"))
 	assertContains(t, proto, `import "google/api/annotations.proto";`)
-	assertContains(t, proto, "service DemoService")
-	assertContains(t, proto, `option (google.api.http) = { get: "/v1/demo/ping" };`)
+	assertContains(t, proto, "service Demo {")
+	assertContains(t, proto, "// perm: public")
+	assertContains(t, proto, `option (google.api.http) = {get: "/v1/demo/ping"};`)
 
 	main := mustRead(t, filepath.Join(root, "app", "interface", "demo", "cmd", "main.go"))
 	assertContains(t, main, `env.NewSource("DEMO_")`)
-	assertContains(t, main, "wireApp(bootstrap.Server, logger)")
+	assertContains(t, main, "wireApp(bc.Server, logger)")
+	assertContains(t, main, "bc.Validate()")
 	assertNotContains(t, main, "bootstrap.Data")
 
 	config := mustRead(t, filepath.Join(root, "app", "interface", "demo", "configs", "config.yaml"))
@@ -45,20 +47,24 @@ func TestNewInterfaceGeneratesSkeleton(t *testing.T) {
 	assertNotContains(t, config, "clients:")
 
 	confProto := mustRead(t, filepath.Join(root, "app", "interface", "demo", "internal", "conf", "conf.proto"))
-	assertContains(t, confProto, "HTTP http = 1 [(buf.validate.field).required = true];")
+	assertContains(t, confProto, "ServerHTTP http = 1 [(buf.validate.field).required = true];")
+	assertContains(t, confProto, "package demo.conf.v1;")
 	assertNotContains(t, confProto, "Data")
 	assertNotContains(t, confProto, "Clients")
 	assertNotContains(t, confProto, "GRPC")
 
 	httpServer := mustRead(t, filepath.Join(root, "app", "interface", "demo", "internal", "server", "http.go"))
-	assertContains(t, httpServer, "v1.RegisterDemoServiceHTTPServer(srv, ping)")
-	assertContains(t, httpServer, `srv.Route("/").GET("/healthz"`)
+	assertContains(t, httpServer, "v1.RegisterDemoHTTPServer(srv, svc)")
+	assertContains(t, httpServer, `srv.HandleFunc("/healthz"`)
+	assertContains(t, httpServer, "validation.Middleware()")
+	assertContains(t, httpServer, `hc.HTTPTimeout()`)
 	assertContains(t, httpServer, "http.StatusOK")
 
 	compose := mustRead(t, filepath.Join(root, "deploy", "compose", "services", "demo.yml"))
 	assertContains(t, compose, "image: demo-project/demo:dev")
+	assertContains(t, compose, "restart: unless-stopped")
 	assertContains(t, compose, `"8080:8080"`)
-	assertContains(t, compose, "curl -fsS http://127.0.0.1:8080/healthz")
+	assertContains(t, compose, `test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8080/healthz"]`)
 
 	assertMissing(t, root, "app/interface/demo/migrations")
 	assertMissing(t, root, "app/interface/demo/sqlc.yaml")
