@@ -90,7 +90,7 @@ func TestAppNewConfValidationRules(t *testing.T) {
 				"string address = 2 [(buf.validate.field).string.min_len = 1];",
 				"Data data = 2 [(buf.validate.field).required = true];",
 			},
-			absent: []string{"Database", "Clients", "GRPC"},
+			absent: []string{"Database", "message Clients", "Clients clients = ", "GRPC"},
 		},
 	}
 	for _, tc := range cases {

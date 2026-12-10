@@ -1,0 +1,82 @@
+{{- $repo := .RepoName -}}
+{{- $repoLower := .RepoNameLower -}}
+{{- $view := .View -}}
+// Package data 的下游适配器：{{.Downstream}}.{{.ServiceName}} 的出站 gRPC client。
+//
+// 一个下游 RPC service 一个文件；每个适配器独占一条 gRPC 连接，
+// Data 负责按依赖顺序装配与统一关闭（元数据与装配缝由 gen data 拥有）。
+package data
+
+import (
+	"context"
+	stderrors "errors"
+
+	v1 "{{.Module}}/api/{{.Downstream}}/v1"
+	"{{.Module}}/app/{{.Layer}}/{{.AppName}}/internal/biz"
+	"{{.Module}}/app/{{.Layer}}/{{.AppName}}/internal/conf"
+
+	"google.golang.org/grpc"
+)
+
+// {{ $repoLower }} 是 {{.Downstream}}.{{.ServiceName}} 的下游适配器，独占一条连接。
+type {{ $repoLower }} struct {
+	client v1.{{.ServiceName}}Client
+	conn   *grpc.ClientConn
+}
+
+// New{{ $repo }} 把下游适配器暴露为 biz.{{ $view }}Repo；具体类型不出 data 包。
+func New{{ $repo }}(d *Data) biz.{{ $view }}Repo {
+	return d.{{ lowerFirst .Downstream }}
+}
+
+// new{{ $repo }} 建立到 {{.Downstream}} 的连接；endpoint 缺失直接启动失败。
+func new{{ $repo }}(cfg *conf.Clients_{{ upperFirst .Downstream }}) (*{{ $repoLower }}, error) {
+	if cfg == nil || cfg.GetEndpoint() == "" {
+		return nil, stderrors.New("data: clients.{{ lowerFirst .Downstream }}.endpoint 未配置")
+	}
+	conn, err := connectClient(context.Background(), cfg.GetEndpoint())
+	if err != nil {
+		return nil, err
+	}
+	return &{{ $repoLower }}{client: v1.New{{ .ServiceName }}Client(conn), conn: conn}, nil
+}
+
+// close 关闭本下游连接。
+func (r *{{ $repoLower }}) close() error {
+	if r == nil || r.conn == nil {
+		return nil
+	}
+	return r.conn.Close()
+}
+
+{{- range .Methods}}
+{{- if .Typed}}
+// {{ .BizName }} 调用下游 {{ .RPCName }}；下游错误原样返回。
+func (r *{{ $repoLower }}) {{ .BizName }}(ctx context.Context, {{ .BizArgs }}) (*biz.{{ $view }}, error) {
+	resp, err := r.client.{{ .RPCName }}(ctx, &v1.{{ .Request }}{ {{ .Setters }} })
+	if err != nil {
+		return nil, err
+	}
+	return to{{ $view }}(resp.{{ .WrapperField }}()), nil
+}
+
+// to{{ $view }} 把下游契约映射成 biz 视图；复杂字段手写补齐。
+func to{{ $view }}(s *v1.{{ .RespMessage }}) *biz.{{ $view }} {
+	if s == nil {
+		return &biz.{{ $view }}{}
+	}
+	return &biz.{{ $view }}{
+{{- range .WrapperFields}}
+		{{ .GoName }}: s.{{ .GetterName }}(),
+{{- end}}
+	}
+}
+
+{{- else}}
+// {{ .BizName }} 调用下游 {{ .RPCName }}；复杂业务只出可编译骨架，实现随首个业务切片补齐。
+func (r *{{ $repoLower }}) {{ .BizName }}(ctx context.Context) (*biz.{{ $view }}, error) {
+	return nil, nil // TODO: 调用下游 {{ .RPCName }} 并做 toBiz 转换
+}
+
+{{- end}}
+{{- end}}

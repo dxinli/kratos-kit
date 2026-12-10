@@ -13,7 +13,9 @@ type seamGroup struct {
 }
 
 // groupSeams groups seam changes by target file, keeping the change order of
-// the plan inside each group.
+// the plan inside each group. Multiple wire-params changes of one target merge
+// into a single change, so one signature carries every component's parameter
+// instead of a later fragment overwriting an earlier one.
 func groupSeams(entries []change) []seamGroup {
 	order := []string{}
 	index := map[string]int{}
@@ -38,9 +40,25 @@ func groupSeams(entries []change) []seamGroup {
 		if entry.kind != changeSeam {
 			continue
 		}
+		if entry.SeamMarker == "wire-params" {
+			byTarget[entry.Target].changes = append(byTarget[entry.Target].changes, mergeWireParams(byTarget[entry.Target].changes, entry))
+			continue
+		}
 		byTarget[entry.Target].changes = append(byTarget[entry.Target].changes, entry)
 	}
 	return groups
+}
+
+// mergeWireParams folds one more wire-params change into the group's existing
+// wire-params change, or returns the bare entry when the group has none yet.
+func mergeWireParams(changes []change, entry change) change {
+	for i := range changes {
+		if changes[i].SeamMarker == "wire-params" {
+			changes[i].Fragment += "\n" + strings.TrimSpace(entry.Fragment)
+			return changes[i]
+		}
+	}
+	return entry
 }
 
 // renderSeams folds one target's seam fragments into its current content.
@@ -78,12 +96,19 @@ func renderSeams(target string, content string, changes []change) (string, error
 			}
 		case "config-data":
 			index := indexOfMarker(lines, change.SeamMarker)
+			rootKey, err := configDataRootKey(change.Fragment)
+			if err != nil {
+				return "", fmt.Errorf("seam %s in %s: %v", marker, target, err)
+			}
 			if index < 0 {
-				if strings.Contains(content, "data:") {
-					return "", fmt.Errorf("seam %s of %s: a data root key already exists but the marker does not; hand-edited config is not rewritten", marker, target)
+				if strings.Contains(content, rootKey+":") {
+					return "", fmt.Errorf("seam %s of %s: a %s root key already exists but the marker does not; hand-edited config is not rewritten", marker, target, rootKey)
 				}
-				lines = append(lines, "", "# "+marker, "data:")
+				lines = append(lines, "", "# "+marker, rootKey+":")
 				lines = append(lines, fragmentLines(change.Fragment)...)
+				continue
+			}
+			if fragmentLines(change.Fragment) == nil {
 				continue
 			}
 			lines = insertAfter(lines, index, change.Fragment)
@@ -174,16 +199,38 @@ func replaceLine(lines []string, index int, fragment string) []string {
 }
 
 // fragmentLines splits a rendered fragment into its lines, dropping the
-// kratos-kit:import directives the writer processes itself.
+// kratos-kit:import and kratos-kit:config-data-root directives the writer
+// processes itself.
 func fragmentLines(fragment string) []string {
 	var lines []string
 	for _, line := range strings.Split(strings.TrimRight(fragment, "\n"), "\n") {
-		if strings.HasPrefix(strings.TrimSpace(strings.TrimPrefix(strings.TrimSpace(line), "// ")), "kratos-kit:import ") {
+		trimmed := strings.TrimSpace(strings.TrimPrefix(strings.TrimSpace(line), "// "))
+		if strings.HasPrefix(trimmed, "kratos-kit:import ") || strings.HasPrefix(trimmed, "kratos-kit:config-data-root ") {
 			continue
 		}
 		lines = append(lines, line)
 	}
 	return lines
+}
+
+// configDataRootKey reads the optional `// kratos-kit:config-data-root <key>`
+// directive of a config-data fragment: when the fragment creates the root key
+// itself (a marker-less config.yaml), the directive names it, defaulting to
+// "data" for fragments that only carry entries for an existing root key.
+func configDataRootKey(fragment string) (string, error) {
+	for _, line := range strings.Split(fragment, "\n") {
+		trimmed := strings.TrimSpace(strings.TrimPrefix(strings.TrimSpace(line), "// "))
+		rest, ok := strings.CutPrefix(trimmed, "kratos-kit:config-data-root ")
+		if !ok {
+			continue
+		}
+		key := strings.TrimSpace(rest)
+		if key == "" || strings.ContainsAny(key, ": \t") {
+			return "", fmt.Errorf("config-data-root directive needs one root key name")
+		}
+		return key, nil
+	}
+	return "data", nil
 }
 
 // sortedKeys returns the map keys sorted.

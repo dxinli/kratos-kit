@@ -186,7 +186,7 @@ func (r *run) buildComponentChanges(manifest component.Manifest, ch *changes) er
 
 	// Assembly seams: write only the fragments not already applied.
 	for _, seam := range manifest.Seams {
-		if seam.Marker == "conf-imports" || seam.Marker == "conf-fields" {
+		if seam.Marker == "conf-imports" || seam.Marker == "conf-fields" || seam.Marker == "bootstrap-fields" {
 			continue
 		}
 		fragment, err := r.renderSeam(manifest, seam)

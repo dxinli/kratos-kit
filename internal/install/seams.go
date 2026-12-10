@@ -185,6 +185,13 @@ func (r *run) applySeam(manifest component.Manifest, seam component.Seam, fragme
 // later seams insert inside the unit they replace; insertion seams match on
 // the whole fragment.
 func seamApplied(marker, current, fragment string) bool {
+	// A config-data fragment whose body is only directives creates the root
+	// key on a marker-less config.yaml; matching on the empty body would
+	// always succeed, so an applied config-data seam is recognized by its
+	// marker line instead.
+	if marker == "config-data" {
+		return strings.Contains(current, "kratos-kit:config-data")
+	}
 	body := withoutImportDirectives(fragment)
 	if isReplacementSeam(marker) {
 		lines := strings.Split(strings.TrimRight(body, "\n"), "\n")
@@ -202,11 +209,15 @@ func seamApplied(marker, current, fragment string) bool {
 	return strings.Contains(current, body)
 }
 
-// withoutImportDirectives drops kratos-kit:import lines from a fragment.
+// withoutImportDirectives drops the kratos-kit:import and
+// kratos-kit:config-data-root directive lines from a fragment: directives are
+// writer instructions, not fragment text, so an applied fragment's text must
+// match what the writer actually wrote.
 func withoutImportDirectives(fragment string) string {
 	var lines []string
 	for _, line := range strings.Split(fragment, "\n") {
-		if strings.HasPrefix(strings.TrimSpace(strings.TrimPrefix(strings.TrimSpace(line), "// ")), "kratos-kit:import ") {
+		trimmed := strings.TrimSpace(strings.TrimPrefix(strings.TrimSpace(line), "// "))
+		if strings.HasPrefix(trimmed, "kratos-kit:import ") || strings.HasPrefix(trimmed, "kratos-kit:config-data-root ") {
 			continue
 		}
 		lines = append(lines, line)
@@ -256,7 +267,7 @@ func (r *run) confChanges(manifest component.Manifest, ch *changes) error {
 			if err != nil {
 				return err
 			}
-		case "conf-fields":
+		case "conf-fields", "bootstrap-fields":
 			for _, field := range manifest.ProtoFields {
 				fragment, err = r.protoFieldLine(manifest, field)
 				if err != nil {
@@ -274,12 +285,13 @@ func (r *run) confChanges(manifest component.Manifest, ch *changes) error {
 }
 
 // confFragment renders the shared conf.proto fragment one conf seam needs:
-// the import line for conf-imports, the field line for conf-fields.
+// the import line for conf-imports, the field line for conf-fields and
+// bootstrap-fields (a Bootstrap message field, e.g. Clients).
 func (r *run) confFragment(manifest component.Manifest, seam component.Seam) (string, error) {
 	switch seam.Marker {
 	case "conf-imports":
 		return r.protoImportLine(manifest.Name)
-	case "conf-fields":
+	case "conf-fields", "bootstrap-fields":
 		for _, field := range manifest.ProtoFields {
 			if fragment, err := r.protoFieldLine(manifest, field); err != nil {
 				return "", err
@@ -373,7 +385,8 @@ func bufModulePrefix(root string) string {
 }
 
 // componentProtoName returns the conf_<component>.proto file name of a
-// component.
+// component, with the component name's dashes in the file name replaced by
+// underscores so the proto import always resolves.
 func componentProtoName(componentName string) string {
-	return "conf_" + componentName + ".proto"
+	return "conf_" + strings.ReplaceAll(componentName, "-", "_") + ".proto"
 }

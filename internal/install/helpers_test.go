@@ -301,6 +301,162 @@ func NewGRPCServer(c *conf.Server, svc *service.FulfillmentService) *grpc.Server
 }
 `
 
+const wireGoInterface = `//go:build wireinject
+// +build wireinject
+
+package main
+
+import (
+	"log/slog"
+
+	"` + fixtureModule + `/app/interface/staff/internal/biz"
+	"` + fixtureModule + `/app/interface/staff/internal/conf"
+	"` + fixtureModule + `/app/interface/staff/internal/data"
+	"` + fixtureModule + `/app/interface/staff/internal/server"
+	"` + fixtureModule + `/app/interface/staff/internal/service"
+
+	"github.com/go-kratos/kratos/v3"
+	"github.com/google/wire"
+)
+
+// wireApp init kratos application.
+// kratos-kit:wire-params
+func wireApp(*conf.Server, *slog.Logger) (*kratos.App, func(), error) {
+	panic(wire.Build(server.ProviderSet, data.ProviderSet, biz.ProviderSet, service.ProviderSet, newApp))
+}
+`
+
+const mainGoInterface = `package main
+
+import (
+	"flag"
+	"log/slog"
+	"os"
+
+	"` + fixtureModule + `/app/interface/staff/internal/conf"
+	"` + fixtureModule + `/app/interface/staff/internal/data"
+
+	"github.com/go-kratos/kratos/v3"
+	"github.com/go-kratos/kratos/v3/config"
+	"github.com/go-kratos/kratos/v3/config/env"
+	"github.com/go-kratos/kratos/v3/config/file"
+	"github.com/go-kratos/kratos/v3/log"
+	khttp "github.com/go-kratos/kratos/v3/transport/http"
+)
+
+func newApp(logger *slog.Logger, hs *khttp.Server, _ *data.Data) *kratos.App {
+	return kratos.New(kratos.ID("staff"), kratos.Name("staff"), kratos.Logger(logger), kratos.Server(hs))
+}
+
+func main() {
+	flag.Parse()
+	logger := log.NewLogger(slog.NewJSONHandler(os.Stdout, nil))
+	log.SetDefault(logger)
+	c := config.New(config.WithSource(
+		file.NewSource("configs/config.yaml"),
+		env.NewSource("STAFF_"),
+	))
+	if err := c.Load(); err != nil {
+		panic(err)
+	}
+	var bc conf.Bootstrap
+	if err := c.Scan(&bc); err != nil {
+		panic(err)
+	}
+	app, cleanup, err := wireApp(bc.Server, logger)
+	if err != nil {
+		panic(err)
+	}
+	defer cleanup()
+	if err := app.Run(); err != nil {
+		panic(err)
+	}
+}
+`
+
+const dataGoInterface = `package data
+
+import "github.com/google/wire"
+
+// kratos-kit:providers
+var ProviderSet = wire.NewSet(NewData)
+
+// kratos-kit:data-fields
+type Data struct{}
+
+// kratos-kit:data-params
+func NewData() (*Data, func(), error) {
+	d := &Data{}
+	// kratos-kit:data-init
+	return d, d.Close, nil
+}
+
+// kratos-kit:data-close
+func (d *Data) Close() {
+}
+`
+
+const confProtoInterface = `syntax = "proto3";
+
+package staff.conf.v1;
+
+// kratos-kit:conf-imports
+import "buf/validate/validate.proto";
+
+option go_package = "` + fixtureModule + `/app/interface/staff/internal/conf;conf";
+
+message Bootstrap {
+  Server server = 1 [(buf.validate.field).required = true];
+  Data data = 2 [(buf.validate.field).required = true];
+  // kratos-kit:bootstrap-fields
+}
+
+message Server {
+  ServerHTTP http = 1 [(buf.validate.field).required = true];
+}
+
+message ServerHTTP {
+  string network = 1;
+  string address = 2 [(buf.validate.field).string.min_len = 1];
+  string timeout = 3;
+}
+
+message Data {
+  // kratos-kit:conf-fields
+}
+`
+
+const configYAMLInterface = `server:
+  http:
+    network: tcp
+    address: 0.0.0.0:8080
+    timeout: 1s
+`
+
+const httpServer = `package server
+
+import (
+	"` + fixtureModule + `/api/staff/v1"
+	"` + fixtureModule + `/app/interface/staff/internal/conf"
+	"` + fixtureModule + `/app/interface/staff/internal/service"
+
+	"github.com/go-kratos/kratos/v3/middleware/recovery"
+	"github.com/go-kratos/kratos/v3/middleware/validate"
+	khttp "github.com/go-kratos/kratos/v3/transport/http"
+)
+
+func NewHTTPServer(c *conf.Server, svc *service.StaffService) *khttp.Server {
+	srv := khttp.NewServer(
+		khttp.Address(c.GetHttp().Address),
+		khttp.Middleware(
+			recovery.Recovery(),
+			validate.Validator(),
+		),
+	)
+	return srv
+}
+`
+
 // treeSnapshot renders the project tree as path=hash lines, so idempotency
 // tests compare whole trees.
 func treeSnapshot(t *testing.T, root string) string {
