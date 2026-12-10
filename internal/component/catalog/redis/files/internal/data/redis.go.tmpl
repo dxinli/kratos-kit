@@ -1,0 +1,51 @@
+// Package data 的 redis 组件（文件级归属：组件拥有 internal/data/redis.go）：
+// go-redis 客户端装配以及 NewData 调用的客户端构造函数。data.go 只动装配缝，
+// 本文件持有组件拥有的客户端逻辑。
+package data
+
+import (
+	"context"
+	"fmt"
+	"time"
+
+	"github.com/redis/go-redis/v9"
+
+	"{{.Module}}/app/{{.Layer}}/{{.Name}}/internal/conf"
+)
+
+// newRedisClient 建 redis 客户端并 ping 一次；Addr 为空时返回 nil（骨架期
+// 不接缓存，首个业务切片再接入）。失败即启动失败，由调用方退出进程。
+func newRedisClient(cfg *conf.Redis) (*redis.Client, error) {
+	if cfg == nil || cfg.Addr == "" {
+		return nil, nil
+	}
+	opts := &redis.Options{
+		Addr:         cfg.Addr,
+		DB:           int(cfg.Db),
+		PoolSize:     int(cfg.PoolSize),
+		MinIdleConns: int(cfg.MinIdleConns),
+		DialTimeout:  parseRedisDuration(cfg.DialTimeout, 5*time.Second),
+		ReadTimeout:  parseRedisDuration(cfg.ReadTimeout, 3*time.Second),
+		WriteTimeout: parseRedisDuration(cfg.WriteTimeout, 3*time.Second),
+	}
+	client := redis.NewClient(opts)
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	if err := client.Ping(ctx).Err(); err != nil {
+		client.Close()
+		return nil, fmt.Errorf("data: ping redis: %w", err)
+	}
+	return client, nil
+}
+
+// parseRedisDuration 解析一个字符串承载的时长；空或非法时用 def。
+func parseRedisDuration(value string, def time.Duration) time.Duration {
+	if value == "" {
+		return def
+	}
+	parsed, err := time.ParseDuration(value)
+	if err != nil || parsed < 0 {
+		return def
+	}
+	return parsed
+}

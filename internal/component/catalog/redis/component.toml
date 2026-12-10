@@ -1,13 +1,13 @@
-# redis — 数据组件：Redis 连接与 Data 配置；service 与 interface 两层都可。
+# redis — 数据组件：go-redis 客户端组装与 `Data` 配置；service 与 interface 两层都可。
 schema = 1
 name = "redis"
 category = "data"
 layers = ["service", "interface"]
 requires = []
-description = "Redis integration: pool assembly and the Data/Redis config message."
+description = "Redis integration: go-redis client assembly and the Data/Redis config message."
 generator = ""
 modules = [
-  { path = "github.com/redis/go-redis/v9", default = "v9.7.0", min = "v9.0.0" },
+  { path = "github.com/redis/go-redis/v9", default = "v9.7.0", min = "v9.6.0" },
 ]
 tools = []
 files = [
@@ -29,4 +29,5 @@ seams = [
   { target = "internal/conf/conf.proto", marker = "conf-fields", template = "seams/conf-fields.txt.tmpl" },
   { target = "configs/config.yaml", marker = "config-data", template = "seams/config-data.yaml.tmpl" },
   { target = "cmd/wire.go", marker = "wire-params", template = "seams/wire-params.txt.tmpl" },
+  { target = "cmd/main.go", marker = "composition-root", template = "seams/main.txt.tmpl" },
 ]

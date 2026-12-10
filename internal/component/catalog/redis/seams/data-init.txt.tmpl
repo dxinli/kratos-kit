@@ -1,1 +1,7 @@
-{{/* placeholder seam fragment — real content is filled by the install ticket (#24+) */}}
+	if cfg.Redis != nil && cfg.Redis.Addr != "" {
+		client, err := newRedisClient(cfg.Redis)
+		if err != nil {
+			return nil, nil, err
+		}
+		d.rdb = client
+	}
