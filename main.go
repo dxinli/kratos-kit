@@ -64,6 +64,7 @@ func newRootCmd(deps Deps) *cobra.Command {
 		SilenceErrors: true,
 	}
 	root.AddCommand(project.NewCommand())
-	root.AddCommand(app.NewCommandWith(deps.ToolRunner))
+	root.AddCommand(project.NewProjectCommand())
+	root.AddCommand(app.NewCommandWith(deps.ToolRunner, deps.Catalog))
 	return root
 }

@@ -1,0 +1,259 @@
+// Package meta reads and writes the project registry: the project-root
+// kratos-kit.toml that records project identity (layout source) and every
+// application (name, layer, port, image, installed components). Kit is the
+// sole writer; humans and agents read. Writes are deterministic: fixed field
+// order, sorted apps and components, no timestamps, so repeated runs are
+// byte-identical.
+package meta
+
+import (
+	"errors"
+	"fmt"
+	"io/fs"
+	"os"
+	"path/filepath"
+	"sort"
+	"strings"
+
+	"github.com/BurntSushi/toml"
+)
+
+// FileName is the project-root metadata file name.
+const FileName = "kratos-kit.toml"
+
+// Schema is the metadata format version; Parse rejects anything else.
+const Schema = 1
+
+// ErrMetadataMissing is wrapped by Load when the registry file does not
+// exist, so app commands can hint at project init.
+var ErrMetadataMissing = errors.New("project metadata is missing")
+
+// Project records the project identity: the layout source and, for git URLs,
+// the pinned ref and resolved commit. module is deliberately not recorded:
+// go.mod is authoritative.
+type Project struct {
+	Name   string
+	Layout string // local path relative to project root (forward slashes); git URL as-is
+	Ref    string // git URL only
+	Commit string // git URL only, resolved
+}
+
+// Component records one installed component. v1 writes Source "embedded";
+// Source/Ref/Commit are reserved for external components.
+type Component struct {
+	Name   string
+	Source string
+}
+
+// App records one application: its layer, port, container image and the
+// components installed into it. Components start empty for project init and
+// grow as components are installed.
+type App struct {
+	Name       string
+	Layer      string // "service" or "interface"
+	Port       int
+	Image      string
+	Components []Component `toml:"component"`
+}
+
+// Record is the whole registry. Ordered rendering lives in Marshal.
+type Record struct {
+	Schema  int
+	Project Project `toml:"project"`
+	Apps    []App   `toml:"app"`
+}
+
+// AppByName returns the app with the given name, or nil. Looks at the record
+// as a whole, so it also detects a name registered under two layers.
+func (r Record) AppByName(name string) *App {
+	for i := range r.Apps {
+		if r.Apps[i].Name == name {
+			return &r.Apps[i]
+		}
+	}
+	return nil
+}
+
+// Equal reports whether two records describe the same registry. It is the
+// comparison helper commands use after loading metadata, since Records hold
+// slices and are not directly comparable.
+func Equal(a, b Record) bool {
+	if a.Schema != b.Schema || a.Project != b.Project || len(a.Apps) != len(b.Apps) {
+		return false
+	}
+	for i := range a.Apps {
+		if !appEqual(a.Apps[i], b.Apps[i]) {
+			return false
+		}
+	}
+	return true
+}
+
+func appEqual(a, b App) bool {
+	if a.Name != b.Name || a.Layer != b.Layer || a.Port != b.Port || a.Image != b.Image || len(a.Components) != len(b.Components) {
+		return false
+	}
+	for i := range a.Components {
+		if a.Components[i] != b.Components[i] {
+			return false
+		}
+	}
+	return true
+}
+
+// ParseBytes parses kratos-kit.toml content and validates it against the
+// format: schema 1, known keys only, project name present, app shape well
+// formed.
+func ParseBytes(data []byte) (Record, error) {
+	var rec Record
+	md, err := toml.Decode(string(data), &rec)
+	if err != nil {
+		return Record{}, fmt.Errorf("parse kratos-kit.toml: %w", err)
+	}
+	if undecoded := undecodedKeys(md); len(undecoded) > 0 {
+		return Record{}, fmt.Errorf("parse kratos-kit.toml: unknown key %s", strings.Join(undecoded, ", "))
+	}
+	if err := rec.validate(); err != nil {
+		return Record{}, err
+	}
+	return rec, nil
+}
+
+// undecodedKeys lists the keys TOML left undecoded, i.e. keys the format does
+// not know.
+func undecodedKeys(md toml.MetaData) []string {
+	var keys []string
+	for _, k := range md.Undecoded() {
+		keys = append(keys, k.String())
+	}
+	sort.Strings(keys)
+	return keys
+}
+
+// validate checks the record shape: schema 1, a named project, and every app
+// well formed with a unique name.
+func (r Record) validate() error {
+	if r.Schema != Schema {
+		return fmt.Errorf("unsupported metadata schema %d, want %d", r.Schema, Schema)
+	}
+	if strings.TrimSpace(r.Project.Name) == "" {
+		return fmt.Errorf("metadata project has no name")
+	}
+	seen := make(map[string]bool, len(r.Apps))
+	for i, app := range r.Apps {
+		if app.Name == "" {
+			return fmt.Errorf("metadata app %d has no name", i+1)
+		}
+		if app.Layer != "service" && app.Layer != "interface" {
+			return fmt.Errorf("app %q has invalid layer %q, want service or interface", app.Name, app.Layer)
+		}
+		if app.Port < 0 {
+			return fmt.Errorf("app %q has negative port %d", app.Name, app.Port)
+		}
+		if app.Image == "" {
+			return fmt.Errorf("app %q has no image", app.Name)
+		}
+		if seen[app.Name] {
+			return fmt.Errorf("app %q is recorded twice", app.Name)
+		}
+		seen[app.Name] = true
+		for j, c := range app.Components {
+			if c.Name == "" {
+				return fmt.Errorf("app %q component %d has no name", app.Name, j+1)
+			}
+			if c.Source == "" {
+				return fmt.Errorf("app %q component %q has no source", app.Name, c.Name)
+			}
+		}
+	}
+	return nil
+}
+
+// Marshal renders the record as deterministic TOML: schema, project, then
+// apps sorted by name with their components sorted by name. Empty optional
+// fields (layout, ref, commit, components) are omitted, so re-writing the
+// same record is byte-identical.
+func Marshal(rec Record) ([]byte, error) {
+	if rec.Schema == 0 {
+		rec.Schema = Schema
+	}
+	var b strings.Builder
+	fmt.Fprintf(&b, "schema = %d\n", rec.Schema)
+	fmt.Fprintf(&b, "\n[project]\nname = %s\n", tomlString(rec.Project.Name))
+	if rec.Project.Layout != "" {
+		fmt.Fprintf(&b, "layout = %s\n", tomlString(rec.Project.Layout))
+	}
+	if rec.Project.Ref != "" {
+		fmt.Fprintf(&b, "ref = %s\n", tomlString(rec.Project.Ref))
+	}
+	if rec.Project.Commit != "" {
+		fmt.Fprintf(&b, "commit = %s\n", tomlString(rec.Project.Commit))
+	}
+
+	sorted := make([]App, len(rec.Apps))
+	copy(sorted, rec.Apps)
+	sort.SliceStable(sorted, func(i, j int) bool { return sorted[i].Name < sorted[j].Name })
+	for _, app := range sorted {
+		fmt.Fprintf(&b, "\n[[app]]\nname = %s\nlayer = %s\nport = %d\nimage = %s\n",
+			tomlString(app.Name), tomlString(app.Layer), app.Port, tomlString(app.Image))
+		comps := make([]Component, len(app.Components))
+		copy(comps, app.Components)
+		sort.SliceStable(comps, func(i, j int) bool { return comps[i].Name < comps[j].Name })
+		for _, c := range comps {
+			fmt.Fprintf(&b, "\n[[app.component]]\nname = %s\nsource = %s\n",
+				tomlString(c.Name), tomlString(c.Source))
+		}
+	}
+	return []byte(b.String()), nil
+}
+
+// tomlString quotes a string the way the format renders it.
+func tomlString(s string) string {
+	return fmt.Sprintf("%q", s)
+}
+
+// WriteFile writes the record at path, creating parent directories.
+func WriteFile(path string, rec Record) error {
+	data, err := Marshal(rec)
+	if err != nil {
+		return err
+	}
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		return fmt.Errorf("create directory for %s: %v", path, err)
+	}
+	if err := os.WriteFile(path, data, 0o644); err != nil {
+		return fmt.Errorf("write %s: %v", path, err)
+	}
+	return nil
+}
+
+// ReadFile parses the registry at path without the missing-file special case.
+func ReadFile(path string) (Record, error) {
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return Record{}, fmt.Errorf("read %s: %w", path, err)
+	}
+	rec, err := ParseBytes(data)
+	if err != nil {
+		return Record{}, err
+	}
+	return rec, nil
+}
+
+// Load reads the registry at path, wrapping a missing file in
+// ErrMetadataMissing so commands can hint at project init.
+func Load(path string) (Record, error) {
+	rec, err := ReadFile(path)
+	if err != nil {
+		if errors.Is(err, fs.ErrNotExist) {
+			return Record{}, fmt.Errorf("read %s: %w; run `kratos-kit project init` to register this project", path, ErrMetadataMissing)
+		}
+		return Record{}, err
+	}
+	return rec, nil
+}
+
+// ProjectRoot returns the path of the registry file for a project root.
+func ProjectRoot(projectRoot string) string {
+	return filepath.Join(projectRoot, FileName)
+}

@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/dxinli/kratos-kit/internal/component"
 	"github.com/dxinli/kratos-kit/internal/tool"
 )
 
@@ -83,8 +84,15 @@ func run(t *testing.T, args ...string) (stdout, stderr string, code int) {
 // same-package tests can observe the tool-call contract.
 func runWith(t *testing.T, runner tool.ToolRunner, args ...string) (stdout, stderr string, code int) {
 	t.Helper()
+	return runWithCatalog(t, runner, fakeAppCatalog{}, args...)
+}
+
+// runWithCatalog executes the app command group with an injected catalog
+// too, so same-package tests can observe the component-lookup contract.
+func runWithCatalog(t *testing.T, runner tool.ToolRunner, catalog component.Catalog, args ...string) (stdout, stderr string, code int) {
+	t.Helper()
 	var out, errOut bytes.Buffer
-	cmd := newAppCommand(runner)
+	cmd := newAppCommand(runner, catalog)
 	cmd.SetArgs(args)
 	cmd.SetOut(&out)
 	cmd.SetErr(&errOut)

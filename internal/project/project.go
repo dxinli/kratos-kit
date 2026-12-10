@@ -11,6 +11,7 @@ import (
 	"github.com/spf13/cobra"
 	"golang.org/x/mod/module"
 
+	"github.com/dxinli/kratos-kit/internal/meta"
 	"github.com/dxinli/kratos-kit/internal/naming"
 )
 
@@ -22,7 +23,8 @@ type newOptions struct {
 	ref       string
 }
 
-// NewCommand returns the kratos-kit new command.
+// NewCommand returns the kratos-kit new command, root-level so
+// `kratos-kit new <dir>` keeps working alongside `kratos-kit project init`.
 func NewCommand() *cobra.Command {
 	var opts newOptions
 	cmd := &cobra.Command{
@@ -42,6 +44,21 @@ func NewCommand() *cobra.Command {
 	cmd.Flags().StringVar(&opts.envPrefix, "env-prefix", "", "environment variable prefix (default: name uppercased with '-' replaced by '_')")
 	cmd.Flags().StringVar(&opts.ref, "ref", "", "git ref for a remote layout (not supported for local layouts)")
 	return cmd
+}
+
+// NewProjectCommand returns the kratos-kit project command group, which
+// registers an existing project in the metadata registry.
+func NewProjectCommand() *cobra.Command {
+	group := &cobra.Command{
+		Use:   "project",
+		Short: "Project-level registry commands",
+		Args:  cobra.NoArgs,
+		RunE: func(cmd *cobra.Command, _ []string) error {
+			return cmd.Help()
+		},
+	}
+	group.AddCommand(newInitCommand())
+	return group
 }
 
 func runNew(dir string, opts newOptions, stdout, stderr io.Writer) error {
@@ -116,6 +133,19 @@ func runNew(dir string, opts newOptions, stdout, stderr io.Writer) error {
 		}
 	}
 
+	// Metadata is written last, after the skeleton is in place: kit is the
+	// sole writer of kratos-kit.toml, and a failed run leaves no registry.
+	project, err := newProjectRecord(target, layout, targetIdentity.name)
+	if err != nil {
+		return err
+	}
+	if err := meta.WriteFile(meta.ProjectRoot(target), meta.Record{
+		Schema:  meta.Schema,
+		Project: project,
+	}); err != nil {
+		return fmt.Errorf("write project metadata: %v", err)
+	}
+
 	printSummary(stdout, newSummary{
 		layout:    layout,
 		target:    target,
@@ -125,6 +155,19 @@ func runNew(dir string, opts newOptions, stdout, stderr io.Writer) error {
 		emptyDirs: emptyDirs,
 	})
 	return nil
+}
+
+// newProjectRecord builds the metadata project entry for a freshly generated
+// project: name from the target identity, layout fields shared with project
+// init (local layouts stored relative to the project root, git URLs with
+// their resolved ref and commit).
+func newProjectRecord(target string, layout *layout, name string) (meta.Project, error) {
+	project, err := layoutRecord(target, layout)
+	if err != nil {
+		return meta.Project{}, err
+	}
+	project.Name = name
+	return project, nil
 }
 
 // newSummary is the successful outcome of a `new` run, rendered to stdout.

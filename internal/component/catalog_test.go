@@ -27,6 +27,14 @@ func (f *fakeCatalog) Components() []string {
 	return names
 }
 
+func (f *fakeCatalog) Known(name string) (bool, error) {
+	_, err := fs.Stat(f.fs, name)
+	if err != nil {
+		return false, nil
+	}
+	return true, nil
+}
+
 func (f *fakeCatalog) Open(name string) (fs.FS, error) {
 	f.opened = append(f.opened, name)
 	dir := name
@@ -49,6 +57,9 @@ func TestEmbeddedCatalogWithoutComponents(t *testing.T) {
 	}
 	if _, err := catalog.Open("../escape"); err == nil {
 		t.Fatal("open escaping component succeeded, want an error")
+	}
+	if known, err := catalog.Known("postgres"); err != nil || known {
+		t.Fatalf("known postgres = %v, %v; want false, nil before #23", known, err)
 	}
 }
 

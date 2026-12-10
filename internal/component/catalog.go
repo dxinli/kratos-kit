@@ -22,6 +22,8 @@ type Catalog interface {
 	// Components returns the sorted names of the components the catalog
 	// provides.
 	Components() []string
+	// Known reports whether the catalog provides the named component.
+	Known(name string) (bool, error)
 	// Open returns the embedded filesystem of one component directory,
 	// rooted at that directory, reporting a descriptive error for an unknown
 	// name.
@@ -46,6 +48,23 @@ func (EmbeddedCatalog) Components() []string {
 	}
 	sort.Strings(names)
 	return names
+}
+
+// Known reports whether the catalog provides the named component.
+func (EmbeddedCatalog) Known(name string) (bool, error) {
+	if name == "" {
+		return false, fmt.Errorf("component name is required")
+	}
+	for _, part := range strings.Split(name, "/") {
+		if part == "." || part == ".." || strings.ContainsAny(part, `/\`) {
+			return false, fmt.Errorf("invalid component name %q", name)
+		}
+	}
+	_, err := fs.Stat(embeddedCatalog, path.Join("catalog", name))
+	if err != nil {
+		return false, nil
+	}
+	return true, nil
 }
 
 // Open returns the embedded filesystem of one component directory.

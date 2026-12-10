@@ -7,6 +7,8 @@ import (
 	"path/filepath"
 	"sort"
 	"strings"
+
+	"github.com/dxinli/kratos-kit/internal/meta"
 )
 
 // entryKind is the git index mode of a tracked entry. It centralises the four
@@ -109,7 +111,8 @@ func parseNul(raw []byte) []string {
 // isExcluded reports whether a layout-relative path is dropped from the
 // generated skeleton: generated output, application and API examples, Compose
 // service fragments, embedded app templates, protobuf/TypeScript/OpenAPI
-// artefacts, and local build directories.
+// artefacts, local build directories, and the layout's own registry (new
+// always writes its own kratos-kit.toml).
 func isExcluded(path string) bool {
 	for _, prefix := range []string{
 		".git/",
@@ -120,6 +123,7 @@ func isExcluded(path string) bool {
 		"deploy/compose/services/",
 		"tools/kratos-kit/templates/",
 		"clients/packages/types/src/gen/",
+		meta.FileName,
 	} {
 		if strings.HasPrefix(path, prefix) {
 			return true

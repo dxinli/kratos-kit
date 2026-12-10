@@ -2,7 +2,9 @@
 package gomod
 
 import (
+	"fmt"
 	"os"
+	"path/filepath"
 
 	"golang.org/x/mod/modfile"
 )
@@ -30,6 +32,43 @@ func ModulePath(file *modfile.File) string {
 		return ""
 	}
 	return file.Module.Mod.Path
+}
+
+// FindProjectRoot walks up from start until it finds the nearest directory
+// containing a go.mod file; that directory is the project root.
+func FindProjectRoot(start string) (string, error) {
+	dir, err := filepath.Abs(start)
+	if err != nil {
+		return "", fmt.Errorf("resolve working directory %q: %v", start, err)
+	}
+	for {
+		info, err := os.Stat(filepath.Join(dir, "go.mod"))
+		switch {
+		case err == nil && !info.IsDir():
+			return dir, nil
+		case err != nil && !os.IsNotExist(err):
+			return "", fmt.Errorf("check %s: %v", filepath.Join(dir, "go.mod"), err)
+		}
+		parent := filepath.Dir(dir)
+		if parent == dir {
+			return "", fmt.Errorf("no go.mod found in %s or any parent directory", start)
+		}
+		dir = parent
+	}
+}
+
+// Module reads the module path from the go.mod at root, wrapping a missing
+// file so the caller reports the path it tried to read.
+func Module(root string) (string, error) {
+	path := filepath.Join(root, "go.mod")
+	file, err := Read(path)
+	if err != nil {
+		return "", fmt.Errorf("read %s: %w", path, err)
+	}
+	if modulePath := ModulePath(file); modulePath != "" {
+		return modulePath, nil
+	}
+	return "", fmt.Errorf("%s has no module directive", path)
 }
 
 // HasTool reports whether the go.mod declares path in a tool directive.
