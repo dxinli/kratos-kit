@@ -64,7 +64,7 @@ Kratos transport middleware，如 `recovery`、`validation`、tracing、metrics�
 
 ## 叶子文件
 
-数据单元中按表、下游或组件拆分的实现文件，如 `data/<table>.go`、`data/<downstream>.go`、`data/<component>.go`。**避免**：adapter（接入层的 adapter 是另一个概念）。
+数据单元中按表、下游或组件拆分的实现文件，如 `internal/data/<table>.go`、`data/<downstream>.go`、`data/<component>.go`（表实现与 data.go 同包，wire 的 ProviderSet 同包引用）。**避免**：adapter（接入层的 adapter 是另一个概念）。
 
 ## 领域结构体
 

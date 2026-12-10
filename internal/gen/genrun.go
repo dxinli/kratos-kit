@@ -4,7 +4,6 @@ import (
 	_ "embed"
 	"fmt"
 	"go/format"
-	"io"
 	"os"
 	"path/filepath"
 	"sort"
@@ -13,40 +12,12 @@ import (
 
 	"github.com/dxinli/kratos-kit/internal/meta"
 	"github.com/dxinli/kratos-kit/internal/naming"
-	"github.com/dxinli/kratos-kit/internal/tool"
 )
-
-// change is one planned gen write, in the run's write order.
-type genChange struct {
-	// Path is project-relative slash path of the file.
-	Path string
-	// Content is the file's full new content ("" for skipped existing files).
-	Content string
-	// Create reports whether the file did not exist before this run.
-	Create bool
-	// Kind classifies the write for the --dry-run report.
-	Kind string
-}
-
-// genRun carries one gen data downstream run: the resolved app, the planned
-// changes and the rollback snapshot taken before anything is written.
-type genRun struct {
-	root   string
-	app    meta.App
-	runner tool.ToolRunner
-	dryRun bool
-	check  bool
-	stdout io.Writer
-
-	module   string
-	apiPaths []string
-	changes  []genChange
-}
 
 // addDownstream plans one downstream service: scan its proto for typed
 // endpoints, render the adapter and the seams, and record the changes.
 func (r *genRun) addDownstream(entry dataDownstreamEntry) error {
-	appDir := filepath.Join("app", r.app.Layer, r.app.Name)
+	appDir := filepath.Join("app", r.opts.App.Layer, r.opts.App.Name)
 
 	protoDir := filepath.Join("api", entry.DownstreamApp, "v1")
 	service, err := scanService(protoDir, entry.Service)
@@ -92,7 +63,7 @@ func (r *genRun) addDownstream(entry dataDownstreamEntry) error {
 	if _, err := os.Stat(filepath.Join(r.root, filepath.FromSlash(dataPath))); err == nil {
 		return nil
 	}
-	adapter, err := renderDownstreamAdapter(service, methods, entry, r.app, r.module)
+	adapter, err := renderDownstreamAdapter(service, methods, entry, r.opts.App, r.module)
 	if err != nil {
 		return err
 	}
@@ -108,7 +79,7 @@ func (r *genRun) addDownstream(entry dataDownstreamEntry) error {
 			return fmt.Errorf("read %s: %w", bizPath, err)
 		}
 	}
-	bizContent, err := appendRepo(string(biz), service, methods, entry)
+	bizContent, err := appendDownstreamRepo(string(biz), service, methods, entry)
 	if err != nil {
 		return err
 	}
@@ -212,7 +183,7 @@ func defaultEndpoint(service downstreamService) string {
 
 // appendRepo appends the view struct and the downstream Repo interface to
 // biz/repo.go, without overwriting existing declarations.
-func appendRepo(content string, service downstreamService, methods []downstreamMethod, entry dataDownstreamEntry) (string, error) {
+func appendDownstreamRepo(content string, service downstreamService, methods []downstreamMethod, entry dataDownstreamEntry) (string, error) {
 	if !strings.HasPrefix(strings.TrimSpace(content), "package ") {
 		return "", fmt.Errorf("biz/repo.go has no package declaration")
 	}

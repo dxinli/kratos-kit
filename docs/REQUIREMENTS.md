@@ -254,7 +254,7 @@ data 生成按组件分派：
 - 输入：`<app>`；`--all` 或 `--table <t>...`。
 - 输出，按表：
   - `biz/repo.go`：领域结构体 + Repo 接口
-  - `data/<table>.go`：完整 CRUD 实现
+  - `internal/data/<table>.go`：完整 CRUD 实现（与 data.go 同包，wire 的 ProviderSet 同包引用，避免跨包循环）
   - `data/queries/<table>.sql`：sqlc 查询
   - `data/data.go`：数据自身的 ProviderSet 条目
   - 编译产物：跑 `wire` 更新 `cmd/wire_gen.go`
@@ -285,7 +285,7 @@ data 生成按组件分派：
     - 校验 `biz/repo.go` 中存在该接口与方法；不存在直接报错。
     - 生成 `service/<service>.go` 的转换与调用。
     - 生成 `biz/<service>.go` 的 usecase 方法，方法体调用对应 Repo 方法。
-    - 链路到 Repo 接口为止；`data/<table>.go` 的实现归 data 模块。
+    - 链路到 Repo 接口为止；`internal/data/<table>.go` 的实现归 data 模块。
   - **无注解**：按复杂业务处理，生成可编译的 TODO 骨架，不生成 Repo 调用。
 - CRUD 约定：
   - `Create<X>`：请求实体 → `Create(ctx, *X)`
@@ -353,7 +353,7 @@ v1 不启用外部组件安装：不暴露 `--from`，只读内置组件目录�
 | --- | --- | --- |
 | app new | 核心骨架、`deploy/compose/services/<name>.yml`、`deploy/docker/<name>.Dockerfile`、元数据 app 条目、初始编译产物 | `app new` |
 | 组件 | `data/<component>.go`、`internal/conf/conf_<component>.proto`、`conf.proto` 的 import/字段、`config.yaml` 的 data 段、`data.go` / `wire.go` / `main.go` / server 装配缝、`go.mod` / `mise.toml` 条目 | `app component add` |
-| data | `biz/repo.go`、`data/<table>.go`、`data/queries/*.sql`、`data/data.go` 的 ProviderSet 条目、下游 `data/<downstream>.go` 与 `Clients` 字段/config | `gen data` |
+| data | `biz/repo.go`、`internal/data/<table>.go`、`data/queries/*.sql`、`data/data.go` 的 ProviderSet 条目、下游 `data/<downstream>.go` 与 `Clients` 字段/config | `gen data` |
 | api | `api/<app>/v1/*.proto`、`biz/<service>.go`、`service/<service>.go`、`server/*`、`biz/biz.go`、`service/service.go` | `gen api` |
 
 - 文件级归属，不是目录级：`data/data.go` 的骨架归 app new，组件与 data 只改自己的装配项；`data/<resource>.go` 归组件或 data。
@@ -402,7 +402,7 @@ v1 不启用外部组件安装：不暴露 `--from`，只读内置组件目录�
 3. `project init` 在已有 layout 项目写出元数据；`app list` 能列出应用；`app list --check` 在目录缺失或组件缺文件时非零退出。
 4. `app component add <app> postgres sqlc`：自动带 postgres；生成 `conf_postgres.proto`、`data/postgres.go`、`Data.Database`、`data.database`、`sqlc.yaml`、`migrations/`、`queries/`；`go build ./...` 通过；重复执行幂等；元数据记录组件。
 5. 组件层限制：interface 加 postgres、service 加 grpc-client 报错；`sqlc` 自动解析 `postgres`；循环依赖报错。
-6. `gen data <app> --all`：不修改 conf/config；生成 `biz/repo.go`、`data/<table>.go`、queries、ProviderSet 条目；跑 wire 后可编译。
+6. `gen data <app> --all`：不修改 conf/config；生成 `biz/repo.go`、`internal/data/<table>.go`、queries、ProviderSet 条目；跑 wire 后可编译。
 7. `gen api <app> --all`：先为缺失 Repo 生成 CRUD proto，再处理全部 proto；跑 buf + wire；有注解生成 service → usecase → Repo 链路，无注解出 TODO 骨架。
 8. `app component add <app> grpc-client` 后 `gen data <app> --downstream fulfillment.Fulfillment`：生成强类型 `Clients` 字段、endpoint、下游适配器；data 单独可编译。
 9. `app list --check` 不把 port/image 与 conf/compose 的值差异当漂移；只在登记表与文件系统结构不一致时失败。

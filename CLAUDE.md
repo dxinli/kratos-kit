@@ -24,7 +24,7 @@
 - 文件级归属，不是目录级：
   - app new 拥有核心骨架、`deploy/compose/services/<name>.yml`、`deploy/docker/<name>.Dockerfile`、元数据 app 条目与初始编译产物；不生成 Data/DB/sqlc/migrations。
   - 组件拥有 `data/<component>.go`、`internal/conf/conf_<component>.proto`、共享 conf/config 的装配项、`data.go` / `wire.go` / `main.go` / server 装配缝、`go.mod` / `mise.toml` 条目。
-  - data 拥有 `biz/repo.go`、`data/<table>.go`、`data/<downstream>.go`、`data/queries/*.sql`、`data/data.go` 的 ProviderSet 条目；下游模式追加 `Clients` 字段/config。
+  - data 拥有 `biz/repo.go`、`internal/data/<table>.go`、`data/<downstream>.go`、`data/queries/*.sql`、`data/data.go` 的 ProviderSet 条目；表实现与 data.go 同包（wire 同包引用，避免跨包循环）；下游模式追加 `Clients` 字段/config。
   - api 拥有 `api/<app>/v1/*.proto`、`biz/<service>.go`、`service/<service>.go`、`server/*`、`biz/biz.go`、`service/service.go`。
   - 编译产物（`conf.pb.go`、`*.pb.go`、`wire_gen.go`）由最后修改 proto/装配缝的命令重新生成并纳入回滚；不再固定归 app new。
   - api 不写 `data/`，不写 conf/config；data 不写 api 文件。
