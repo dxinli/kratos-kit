@@ -78,8 +78,36 @@ func newFixtureApp(t *testing.T, appName string) string {
 	return root
 }
 
+// newFixtureInterfaceApp writes an interface application skeleton with the
+// same shape (data.go seam markers included) so the install engine's layer
+// matrix can prove a component installs into both layers.
+func newFixtureInterfaceApp(t *testing.T, appName string) string {
+	t.Helper()
+	root := t.TempDir()
+	writeFixtureFile(t, root, "go.mod", "module "+fixtureModule+"\n\ngo 1.27.4\n")
+	writeFixtureFile(t, root, "app/interface/"+appName+"/cmd/wire.go", interfaceWireGo)
+	writeFixtureFile(t, root, "app/interface/"+appName+"/cmd/main.go", interfaceMainGo)
+	writeFixtureFile(t, root, "app/interface/"+appName+"/internal/data/data.go", interfaceDataGo)
+	writeFixtureFile(t, root, "app/interface/"+appName+"/internal/conf/conf.proto", interfaceConfProto)
+	writeFixtureFile(t, root, "app/interface/"+appName+"/internal/server/http.go", httpServer)
+	writeFixtureFile(t, root, "app/interface/"+appName+"/configs/config.yaml", interfaceConfigYAML)
+	rec := meta.Record{
+		Schema:  1,
+		Project: meta.Project{Name: "fixture"},
+		Apps: []meta.App{{
+			Name:  appName,
+			Layer: "interface",
+			Port:  8080,
+			Image: "fixture/" + appName,
+		}},
+	}
+	writeFixtureFile(t, root, meta.FileName, mustMarshal(t, rec))
+	return root
+}
+
 // installOptions derives an Options for one install of components into a
-// fixture app with the recording runner.
+// fixture app with the recording runner; the app entry comes from the
+// fixture's metadata, so service and interface fixtures both work.
 func installOptions(root, appName string, runner tool.ToolRunner, names ...string) Options {
 	rec, err := meta.Load(meta.ProjectRoot(root))
 	if err != nil {
@@ -295,6 +323,169 @@ func NewGRPCServer(c *conf.Server, svc *service.FulfillmentService) *grpc.Server
 		grpc.Middleware(
 			recovery.Recovery(),
 			validate.Validator(),
+		),
+	)
+	return srv
+}
+`
+
+// interfaceWireGo is the interface app wire stub: wireApp gains the data
+// param from the redis wire-params seam the same way the service one does.
+const interfaceWireGo = `//go:build wireinject
+// +build wireinject
+
+package main
+
+import (
+	"log/slog"
+
+	"` + fixtureModule + `/app/interface/staff/internal/biz"
+	"` + fixtureModule + `/app/interface/staff/internal/conf"
+	"` + fixtureModule + `/app/interface/staff/internal/data"
+	"` + fixtureModule + `/app/interface/staff/internal/server"
+	"` + fixtureModule + `/app/interface/staff/internal/service"
+
+	"github.com/go-kratos/kratos/v3"
+	"github.com/google/wire"
+)
+
+// wireApp init kratos application.
+// kratos-kit:wire-params
+func wireApp(*conf.Server, *slog.Logger) (*kratos.App, func(), error) {
+	panic(wire.Build(server.ProviderSet, data.ProviderSet, biz.ProviderSet, service.ProviderSet, newApp))
+}
+`
+
+// interfaceMainGo is the interface app composition root: main passes
+// bc.Data to wireApp once the redis composition-root seam applies.
+const interfaceMainGo = `package main
+
+import (
+	"log/slog"
+	"os"
+
+	"` + fixtureModule + `/app/interface/staff/internal/conf"
+	"` + fixtureModule + `/app/interface/staff/internal/data"
+
+	"github.com/go-kratos/kratos/v3"
+	"github.com/go-kratos/kratos/v3/config"
+	"github.com/go-kratos/kratos/v3/config/env"
+	"github.com/go-kratos/kratos/v3/config/file"
+	"github.com/go-kratos/kratos/v3/log"
+	khttp "github.com/go-kratos/kratos/v3/transport/http"
+)
+
+func newApp(logger *slog.Logger, hs *khttp.Server, _ *data.Data) *kratos.App {
+	return kratos.New(kratos.ID("staff"), kratos.Name("staff"), kratos.Logger(logger), kratos.Server(hs))
+}
+
+func main() {
+	logger := log.NewLogger(slog.NewJSONHandler(os.Stdout, nil))
+	log.SetDefault(logger)
+	c := config.New(config.WithSource(
+		file.NewSource("configs/config.yaml"),
+		env.NewSource("STAFF_"),
+	))
+	if err := c.Load(); err != nil {
+		panic(err)
+	}
+	var bc conf.Bootstrap
+	if err := c.Scan(&bc); err != nil {
+		panic(err)
+	}
+	app, cleanup, err := wireApp(bc.Server, logger)
+	if err != nil {
+		panic(err)
+	}
+	defer cleanup()
+	if err := app.Run(); err != nil {
+		panic(err)
+	}
+}
+`
+
+// interfaceDataGo is the interface app data.go skeleton: the same seam
+// markers redis fills, with a different NewData shape (named returns).
+const interfaceDataGo = `package data
+
+import "github.com/google/wire"
+
+// kratos-kit:providers
+var ProviderSet = wire.NewSet(NewData)
+
+// kratos-kit:data-fields
+type Data struct{}
+
+// kratos-kit:data-params
+func NewData() (d *Data, cleanup func(), err error) {
+	d = &Data{}
+	// kratos-kit:data-init
+	return d, d.Close, nil
+}
+
+// kratos-kit:data-close
+func (d *Data) Close() {
+	if d == nil {
+		return
+	}
+}
+`
+
+// interfaceConfProto is the interface app shared conf.proto: Bootstrap keeps
+// Data data = 2, and the redis conf-fields seam appends Redis redis = 2 inside
+// the empty Data message.
+const interfaceConfProto = `syntax = "proto3";
+
+package staff.conf.v1;
+
+// kratos-kit:conf-imports
+import "buf/validate/validate.proto";
+
+option go_package = "` + fixtureModule + `/app/interface/staff/internal/conf;conf";
+
+message Bootstrap {
+  Server server = 1 [(buf.validate.field).required = true];
+  Data data = 2 [(buf.validate.field).required = true];
+}
+
+message Server {
+  ServerHTTP http = 1 [(buf.validate.field).required = true];
+}
+
+message ServerHTTP {
+  string network = 1;
+  string address = 2 [(buf.validate.field).string.min_len = 1];
+  string timeout = 3;
+}
+
+message Data {
+  // kratos-kit:conf-fields
+}
+`
+
+const interfaceConfigYAML = `server:
+  http:
+    network: tcp
+    address: 0.0.0.0:8080
+    timeout: 1s
+`
+
+const httpServer = `package server
+
+import (
+	"` + fixtureModule + `/api/staff/v1"
+	"` + fixtureModule + `/app/interface/staff/internal/conf"
+	"` + fixtureModule + `/app/interface/staff/internal/service"
+
+	"github.com/go-kratos/kratos/v3/middleware/recovery"
+	"github.com/go-kratos/kratos/v3/transport/http"
+)
+
+func NewHTTPServer(c *conf.Server, svc *service.StaffService) *http.Server {
+	srv := http.NewServer(
+		http.Address(c.GetHttp().Address),
+		http.Middleware(
+			recovery.Recovery(),
 		),
 	)
 	return srv
