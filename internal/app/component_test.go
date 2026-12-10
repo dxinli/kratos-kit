@@ -277,7 +277,10 @@ func TestComponentListUnknownAppErrors(t *testing.T) {
 // project without kratos-kit.toml errors with a project init hint and does
 // not create the file.
 func TestComponentListRequiresMetadata(t *testing.T) {
-	newTestProject(t, "example.com/xianke")
+	// newTestProject now pre-registers metadata; this test needs the opposite.
+	root := t.TempDir()
+	writeFile(t, root, "go.mod", "module example.com/xianke\n\ngo 1.27.4\n")
+	t.Chdir(root)
 	_, stderr, code := runWithCatalog(t, &fakeToolRunner{t: t}, manifestCatalog{manifests: v1Manifests()}, "component", "list", "fulfillment")
 	if code == 0 {
 		t.Fatal("app component list without metadata succeeded, want an error")
