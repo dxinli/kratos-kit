@@ -20,3 +20,7 @@ kratos-kit 采用根 `main.go` 拥有命令树、`internal/<domain>` 领域包�
 ## Update 2026-12-08
 
 `--layer` 已删除；应用名全局唯一，`gen` 通过 `app/service/<app>` / `app/interface/<app>` 定位。应用模板契约见 `0002-app-template-contract.md`。
+
+## Update 2026-12-10
+
+命令树增加 `project init`、`app list`、`app component list/add`。共享代码按概念新增 `internal/meta`（`kratos-kit.toml` 读写与校验）与 `internal/component`（组件目录、清单、装配缝协议与安装）；命令实现仍在 `internal/project`、`internal/app`、`internal/gen`。`app new` 收缩为核心骨架，数据库、sqlc、Redis、下游 client 由组件安装。元数据与组件模型见 `0003-project-metadata-and-components.md`。
