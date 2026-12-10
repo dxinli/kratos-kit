@@ -30,23 +30,26 @@ func TestNewServiceGeneratesSkeleton(t *testing.T) {
 	assertNotContains(t, stdout, "types")
 
 	assertFile(t, root, "go.mod", "module github.com/example/demo-project\n\ngo 1.27.4\n")
-	assertFile(t, root, "app/service/demo/Makefile", "include Makefile.svc\n")
+	assertFile(t, root, "app/service/demo/Makefile", "include ../../../Makefile.svc\n")
 
 	proto := mustRead(t, filepath.Join(root, "api", "demo", "v1", "demo.proto"))
 	assertContains(t, proto, "package demo.v1;")
 	assertContains(t, proto, `option go_package = "github.com/example/demo-project/api/demo/v1;v1";`)
-	assertContains(t, proto, "service DemoService")
+	assertContains(t, proto, "service Demo {")
+	assertContains(t, proto, "// perm: public")
 	assertContains(t, proto, "rpc Ping(PingRequest) returns (PingResponse);")
-	assertNotContains(t, proto, "google.api.http")
+	assertNotContains(t, proto, "option (google.api.http)")
 	assertNotContains(t, proto, "google/api/annotations.proto")
 
 	main := mustRead(t, filepath.Join(root, "app", "service", "demo", "cmd", "main.go"))
 	assertContains(t, main, `env.NewSource("DEMO_")`)
+	assertContains(t, main, "bc.Validate()")
 
 	compose := mustRead(t, filepath.Join(root, "deploy", "compose", "services", "demo.yml"))
 	assertContains(t, compose, "image: demo-project/demo:dev")
+	assertContains(t, compose, "restart: unless-stopped")
 	assertContains(t, compose, `"9000:9000"`)
-	assertContains(t, compose, "grpc_health_probe -addr=127.0.0.1:9000")
+	assertContains(t, compose, `test: ["CMD", "grpc_health_probe", "-addr=127.0.0.1:9000"]`)
 
 	assertEmptyDir(t, root, "app/service/demo/migrations")
 }
@@ -76,7 +79,7 @@ func TestNewDerivesModuleAndEnvPrefix(t *testing.T) {
 
 	proto := mustRead(t, filepath.Join(root, "api", "order-api", "v1", "order-api.proto"))
 	assertContains(t, proto, "package order_api.v1;")
-	assertContains(t, proto, "service OrderApiService")
+	assertContains(t, proto, "service OrderApi {")
 	assertContains(t, proto, `"github.com/example/demo-project/api/order-api/v1;v1"`)
 
 	main := mustRead(t, filepath.Join(root, "app", "service", "order-api", "cmd", "main.go"))
@@ -107,7 +110,7 @@ func TestNewFindsProjectRootFromSubdirectory(t *testing.T) {
 	if code != 0 {
 		t.Fatalf("app new from subdirectory exit code = %d, want 0; stderr:\n%s", code, stderr)
 	}
-	assertFile(t, root, "app/service/demo/Makefile", "include Makefile.svc\n")
+	assertFile(t, root, "app/service/demo/Makefile", "include ../../../Makefile.svc\n")
 }
 
 func TestNewRequiresGoMod(t *testing.T) {

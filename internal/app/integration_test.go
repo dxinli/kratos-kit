@@ -79,29 +79,31 @@ func testAppNewBuilds(t *testing.T, layer string) {
 	}
 }
 
-// integrationTools lists the tools each layer's generation needs. The API
-// transport plugin differs because the interface proto carries google.api.http.
+// integrationTools lists the tools each layer's generation needs. Both layers
+// use the project-level Go/gRPC template; the interface proto additionally
+// carries google.api.http, so it needs the HTTP plugin.
 func integrationTools(layer string) []string {
-	tools := []string{"buf", "protoc-gen-go"}
+	tools := []string{"buf", "protoc-gen-go", "protoc-gen-go-grpc"}
 	if layer == layerInterface {
 		return append(tools, "protoc-gen-go-http")
 	}
-	return append(tools, "protoc-gen-go-grpc")
+	return tools
 }
 
 // integrationArtifacts lists the compile artifacts app new must leave behind
-// for the layer. The layer's transport plugin produces the extra API file.
+// for the layer. The interface layer's HTTP plugin adds one extra API file on
+// top of the gRPC artifacts both layers share.
 func integrationArtifacts(layer string) []string {
-	transport := "demo_grpc.pb.go"
-	if layer == layerInterface {
-		transport = "demo_http.pb.go"
-	}
-	return []string{
+	artifacts := []string{
 		"app/" + layer + "/demo/internal/conf/conf.pb.go",
 		"app/" + layer + "/demo/cmd/wire_gen.go",
 		"api/demo/v1/demo.pb.go",
-		"api/demo/v1/" + transport,
+		"api/demo/v1/demo_grpc.pb.go",
 	}
+	if layer == layerInterface {
+		artifacts = append(artifacts, "api/demo/v1/demo_http.pb.go")
+	}
+	return artifacts
 }
 
 func integrationPort(layer string) string {
@@ -123,8 +125,10 @@ go 1.27.4
 
 require (
 	buf.build/gen/go/bufbuild/protovalidate/protocolbuffers/go v1.36.12-20260825204119-511051f7f437.2
+	buf.build/go/protovalidate v1.4.1
 	github.com/go-kratos/kratos/v3 v3.0.0
 	github.com/google/wire v0.7.0
+	github.com/jackc/pgx/v5 v5.13.0
 	google.golang.org/genproto/googleapis/api v0.0.0-20260819154853-08b0e4226688
 	google.golang.org/grpc v1.85.0
 	google.golang.org/protobuf v1.36.12
@@ -168,19 +172,48 @@ plugins:
     out: .
     opt: paths=source_relative
 `)
-	transport := "protoc-gen-go-grpc"
-	if layer == layerInterface {
-		transport = "protoc-gen-go-http"
-	}
 	writeFile(t, root, "buf.gen.yaml", `version: v2
 plugins:
   - local: protoc-gen-go
     out: .
     opt: paths=source_relative
-  - local: `+transport+`
+  - local: protoc-gen-go-grpc
     out: .
     opt: paths=source_relative
+`+httpPlugin(layer))
+	// The server template imports the layout-provided validation middleware;
+	// the fixture provides the same minimal package so the generated app builds.
+	writeFile(t, root, "pkg/validation/validation.go", `// Package validation wires protovalidate into the Kratos validation middleware.
+package validation
+
+import (
+	"buf.build/go/protovalidate"
+	"github.com/go-kratos/kratos/v3/middleware"
+	"github.com/go-kratos/kratos/v3/middleware/validate"
+	"google.golang.org/protobuf/proto"
+)
+
+// Middleware runs the buf.validate CEL rules declared in the proto.
+func Middleware() middleware.Middleware {
+	return validate.Validator(func(v any) error {
+		if msg, ok := v.(proto.Message); ok {
+			return protovalidate.Validate(msg)
+		}
+		return nil
+	})
+}
 `)
+}
+
+// httpPlugin adds the google.api.http generator only for the interface layer.
+func httpPlugin(layer string) string {
+	if layer != layerInterface {
+		return ""
+	}
+	return `  - local: protoc-gen-go-http
+    out: .
+    opt: paths=source_relative
+`
 }
 
 // runCommand runs one integration command with a bounded duration and returns

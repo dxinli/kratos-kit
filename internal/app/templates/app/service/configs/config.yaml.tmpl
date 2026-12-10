@@ -1,3 +1,7 @@
+# 只放结构与不敏感默认值。DSN、密钥一律由环境变量覆盖（Kratos env source，前缀 {{.EnvPrefix}}_）：
+#   {{.EnvPrefix}}_DATA_DATABASE_SOURCE=postgres://app@postgres:5432/{{.ProtoPkg}}?sslmode=disable
+# env source 去掉前缀与可选下划线后得到根 key DATA_DATABASE_SOURCE（下划线不转点），
+# 再由下面的 ${DATA_DATABASE_SOURCE:} 占位符填入嵌套字段。
 server:
   grpc:
     network: tcp
@@ -5,5 +9,8 @@ server:
     timeout: 1s
 data:
   database:
-    driver: postgres
-    source: postgres://postgres:postgres@127.0.0.1:5432/{{.ProtoPkg}}?sslmode=disable
+    driver: pgx
+    source: "${DATA_DATABASE_SOURCE:}"  # 首个业务切片接库时由环境变量覆盖
+    max_open_conns: 20
+    max_idle_conns: 10
+    conn_max_lifetime: 30m

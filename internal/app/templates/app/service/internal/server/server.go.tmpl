@@ -2,5 +2,5 @@ package server
 
 import "github.com/google/wire"
 
-// ProviderSet is the server providers.
+// ProviderSet 登记本层入站传输。新增传输只改这里。
 var ProviderSet = wire.NewSet(NewGRPCServer)

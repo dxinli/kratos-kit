@@ -1,15 +1,31 @@
+// Package data 是接入层的出站依赖层：一个下游 RPC service 一个适配器文件。
+//
+// 接入层不做业务判断，只聚合调用。出站 client 归 data；server 只放入站传输。
+// 每个适配器独占一条 gRPC 连接；Data 负责按依赖顺序组装与统一关闭。
+// 骨架期没有下游，首个切片由 gen data 补齐适配器。
 package data
 
 import "github.com/google/wire"
 
-// Data holds the application data dependencies.
+// ProviderSet 登记 data 的构造器；出站依赖只经 data。
+var ProviderSet = wire.NewSet(NewData)
+
+// Data 汇总接入层依赖的下游适配器。
+//
+// 一个下游 RPC service 一个文件，每个适配器各自持有一条 gRPC 连接；Data 只
+// 负责按依赖顺序组装和统一关闭，生命周期跟进程一致。
 type Data struct{}
 
-// NewData constructs Data.
+// NewData 建立全部下游连接；任一下游失败时直接返回错误，
+// 由调用方在装配失败时退出进程，不会留下需要回收的半开连接。
 func NewData() (*Data, func(), error) {
-	cleanup := func() {}
-	return &Data{}, cleanup, nil
+	d := &Data{}
+	return d, d.Close, nil
 }
 
-// ProviderSet is the data providers.
-var ProviderSet = wire.NewSet(NewData)
+// Close 关闭所有下游连接；新增下游时在这里补一行。
+func (d *Data) Close() {
+	if d == nil {
+		return
+	}
+}
