@@ -44,7 +44,7 @@ type EmbeddedCatalog struct {
 }
 
 // service lazily builds the manifest-aware service of the embedded catalog.
-func (c EmbeddedCatalog) service() (*Service, error) {
+func (c *EmbeddedCatalog) service() (*Service, error) {
 	c.once.Do(func() {
 		root, err := fs.Sub(embeddedCatalog, "catalog")
 		if err != nil {
@@ -57,7 +57,7 @@ func (c EmbeddedCatalog) service() (*Service, error) {
 }
 
 // Components returns the sorted names of the embedded components.
-func (c EmbeddedCatalog) Components() []string {
+func (c *EmbeddedCatalog) Components() []string {
 	svc, err := c.service()
 	if err != nil {
 		return nil
@@ -66,7 +66,7 @@ func (c EmbeddedCatalog) Components() []string {
 }
 
 // Known reports whether the catalog provides the named component.
-func (c EmbeddedCatalog) Known(name string) (bool, error) {
+func (c *EmbeddedCatalog) Known(name string) (bool, error) {
 	if name == "" {
 		return false, fmt.Errorf("component name is required")
 	}
@@ -83,7 +83,7 @@ func (c EmbeddedCatalog) Known(name string) (bool, error) {
 }
 
 // Open returns the embedded filesystem of one component directory.
-func (c EmbeddedCatalog) Open(name string) (fs.FS, error) {
+func (c *EmbeddedCatalog) Open(name string) (fs.FS, error) {
 	if name == "" {
 		return nil, fmt.Errorf("component name is required")
 	}
@@ -100,7 +100,7 @@ func (c EmbeddedCatalog) Open(name string) (fs.FS, error) {
 }
 
 // Manifest returns the manifest of one embedded component.
-func (c EmbeddedCatalog) Manifest(name string) (Manifest, error) {
+func (c *EmbeddedCatalog) Manifest(name string) (Manifest, error) {
 	svc, err := c.service()
 	if err != nil {
 		return Manifest{}, err

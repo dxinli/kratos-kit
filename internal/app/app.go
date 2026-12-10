@@ -12,7 +12,7 @@ import (
 // NewCommand returns the kratos-kit app command group wired to the production
 // tool runner and component catalog.
 func NewCommand() *cobra.Command {
-	return NewCommandWith(tool.NewRunner(), component.EmbeddedCatalog{})
+	return NewCommandWith(tool.NewRunner(), &component.EmbeddedCatalog{})
 }
 
 // NewCommandWith returns the app command group with injected dependencies,

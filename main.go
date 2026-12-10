@@ -29,7 +29,7 @@ type Deps struct {
 func NewDeps() Deps {
 	return Deps{
 		ToolRunner: tool.NewRunner(),
-		Catalog:    component.EmbeddedCatalog{},
+		Catalog:    &component.EmbeddedCatalog{},
 	}
 }
 

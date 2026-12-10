@@ -85,8 +85,11 @@ type Manifest struct {
 	Seams       []Seam
 }
 
-// ParseManifest parses component.toml content and validates it against the
-// format: schema 1, known keys only, then shape checks.
+// ParseManifest parses component.toml content and enforces the format
+// version and the known-key set; shape checks are Validate's job, so a
+// caller can parse first and validate against a directory later. Optional
+// list fields normalize to nil when empty, so an absent list and an
+// explicitly empty one decode identically.
 func ParseManifest(data []byte) (Manifest, error) {
 	var m Manifest
 	md, err := toml.Decode(string(data), &m)
@@ -96,10 +99,25 @@ func ParseManifest(data []byte) (Manifest, error) {
 	if undecoded := manifestUndecoded(md); len(undecoded) > 0 {
 		return Manifest{}, fmt.Errorf("parse component.toml: unknown key %s", strings.Join(undecoded, ", "))
 	}
-	if err := m.validateShape(); err != nil {
-		return Manifest{}, err
+	if m.Schema != Schema {
+		return Manifest{}, fmt.Errorf("unsupported component manifest schema %d, want %d", m.Schema, Schema)
 	}
+	m.Requires = normalizeNil(m.Requires)
+	m.Files = normalizeNil(m.Files)
+	m.ProtoFiles = normalizeNil(m.ProtoFiles)
+	m.ProtoFields = normalizeNil(m.ProtoFields)
+	m.Seams = normalizeNil(m.Seams)
+	m.Modules = normalizeNil(m.Modules)
+	m.Tools = normalizeNil(m.Tools)
 	return m, nil
+}
+
+// normalizeNil collapses an empty optional list to nil.
+func normalizeNil[T any](list []T) []T {
+	if len(list) == 0 {
+		return nil
+	}
+	return list
 }
 
 // manifestUndecoded lists the keys TOML left undecoded, i.e. keys the format

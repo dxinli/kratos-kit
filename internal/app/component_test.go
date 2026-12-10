@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"sort"
 	"strings"
 	"testing"
 
@@ -22,6 +23,7 @@ func (f manifestCatalog) Components() []string {
 	for _, m := range f.manifests {
 		names = append(names, m.Name)
 	}
+	sort.Strings(names)
 	return names
 }
 
@@ -173,9 +175,15 @@ func TestComponentListAvailableJSON(t *testing.T) {
 	if byName["grpc-client"].category != "client" {
 		t.Errorf("grpc-client = %#v", byName["grpc-client"])
 	}
-	for name, m := range byName {
-		if m.generator == "" {
-			t.Errorf("%s has empty generator in JSON, want it always present", name)
+	// The generator field is always present in every element, empty when
+	// the component declares none.
+	var rawComps []map[string]json.RawMessage
+	if err := json.Unmarshal([]byte(stdout), &rawComps); err != nil {
+		t.Fatalf("decode raw JSON: %v", err)
+	}
+	for _, raw := range rawComps {
+		if _, ok := raw["generator"]; !ok {
+			t.Errorf("JSON element %v has no generator field, want it always present", raw)
 		}
 	}
 }

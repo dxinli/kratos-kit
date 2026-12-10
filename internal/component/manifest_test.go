@@ -19,10 +19,6 @@ description = "A component used by validation tests."
 generator = ""
 modules = []
 tools = []
-files = []
-proto_files = []
-proto_fields = []
-seams = []
 `
 }
 
