@@ -66,6 +66,7 @@ func TestAppNewConfValidationRules(t *testing.T) {
 	cases := []struct {
 		layer  string
 		fields []string
+		absent []string
 	}{
 		{
 			layer: layerService,
@@ -74,12 +75,11 @@ func TestAppNewConfValidationRules(t *testing.T) {
 				"Server server = 1 [(buf.validate.field).required = true];",
 				"Data data = 2 [(buf.validate.field).required = true];",
 				"ServerGRPC grpc = 1 [(buf.validate.field).required = true];",
-				"Database database = 1 [(buf.validate.field).required = true];",
 				"string address = 2 [(buf.validate.field).string.min_len = 1];",
-				`id: "database.pool_bounds"`,
-				"int32 max_open_conns = 3 [(buf.validate.field).int32.gte = 1];",
-				"int32 max_idle_conns = 4 [(buf.validate.field).int32.gte = 0];",
+				"// kratos-kit:conf-fields",
+				"// kratos-kit:conf-imports",
 			},
+			absent: []string{"Database", "max_open_conns", "driver"},
 		},
 		{
 			layer: layerInterface,
@@ -88,7 +88,9 @@ func TestAppNewConfValidationRules(t *testing.T) {
 				"Server server = 1 [(buf.validate.field).required = true];",
 				"ServerHTTP http = 1 [(buf.validate.field).required = true];",
 				"string address = 2 [(buf.validate.field).string.min_len = 1];",
+				"Data data = 2 [(buf.validate.field).required = true];",
 			},
+			absent: []string{"Database", "Clients", "GRPC"},
 		},
 	}
 	for _, tc := range cases {
@@ -100,6 +102,9 @@ func TestAppNewConfValidationRules(t *testing.T) {
 			confProto := mustRead(t, filepath.Join(root, "app", tc.layer, "demo", "internal", "conf", "conf.proto"))
 			for _, field := range tc.fields {
 				assertContains(t, confProto, field)
+			}
+			for _, absent := range tc.absent {
+				assertNotContains(t, confProto, absent)
 			}
 			validate := mustRead(t, filepath.Join(root, "app", tc.layer, "demo", "internal", "conf", "validate.go"))
 			assertContains(t, validate, "func (b *Bootstrap) Validate() error {")
@@ -169,9 +174,12 @@ func TestAppNewServerMatchesReferenceShape(t *testing.T) {
 			helpers := mustRead(t, filepath.Join(root, "app", tc.layer, "demo", "internal", "conf", "helpers.go"))
 			if tc.layer == layerService {
 				assertContains(t, helpers, "func (s *ServerGRPC) GRPCTimeout() (time.Duration, error) {")
-				assertContains(t, helpers, "func (d *Database) ConnLifetime() (time.Duration, error) {")
+				assertNotContains(t, helpers, "ConnLifetime")
+				assertNotContains(t, helpers, "Database")
 			} else {
 				assertContains(t, helpers, "func (s *ServerHTTP) HTTPTimeout() (time.Duration, error) {")
+				assertNotContains(t, helpers, "ConnLifetime")
+				assertNotContains(t, helpers, "Database")
 			}
 		})
 	}

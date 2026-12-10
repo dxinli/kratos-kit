@@ -10,11 +10,6 @@ func (s *ServerGRPC) GRPCTimeout() (time.Duration, error) {
 	return parseDur(s.GetTimeout(), "server.grpc.timeout")
 }
 
-// ConnLifetime 解析 data.database.conn_max_lifetime，空值表示用驱动默认。
-func (d *Database) ConnLifetime() (time.Duration, error) {
-	return parseDur(d.GetConnMaxLifetime(), "data.database.conn_max_lifetime")
-}
-
 func parseDur(s, field string) (time.Duration, error) {
 	if s == "" {
 		return 0, nil // 空值表示用驱动默认。

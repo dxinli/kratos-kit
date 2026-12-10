@@ -2,6 +2,7 @@ syntax = "proto3";
 
 package {{.ProtoPkg}}.conf.v1;
 
+// kratos-kit:conf-imports
 import "buf/validate/validate.proto";
 
 option go_package = "{{.Module}}/app/{{.Layer}}/{{.Name}}/internal/conf;conf";
@@ -23,21 +24,8 @@ message ServerGRPC {
   string timeout = 3;
 }
 
+// Data 是骨架期的空消息：数据后端（数据库、Redis、下游 client）由组件
+// 安装时在 conf-fields 标记处追加字段，config.yaml 的 data 段随之补齐。
 message Data {
-  Database database = 1 [(buf.validate.field).required = true];
-}
-
-message Database {
-  // 跨字段规则用 message 级 CEL（protovalidate 的官方写法）。
-  option (buf.validate.message).cel = {
-    id: "database.pool_bounds"
-    message: "max_idle_conns 不能大于 max_open_conns"
-    expression: "this.max_idle_conns <= this.max_open_conns"
-  };
-  string driver = 1;
-  // DSN 允许为空表示本进程暂不接库；接库切片由环境变量注入。
-  string source = 2;
-  int32 max_open_conns = 3 [(buf.validate.field).int32.gte = 1];
-  int32 max_idle_conns = 4 [(buf.validate.field).int32.gte = 0];
-  string conn_max_lifetime = 5;
+  // kratos-kit:conf-fields
 }

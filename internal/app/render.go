@@ -29,11 +29,12 @@ type templateData struct {
 	HTTPPort    int
 	GRPCPort    int
 	ImagePrefix string
+	GoVersion   string // major.minor from the project's go.mod
 	paths       appPaths
 }
 
 // newTemplateData derives the template variables for one application.
-func newTemplateData(name, module string, l layer, imagePrefix string, grpcPort, httpPort int) templateData {
+func newTemplateData(name, module string, l layer, imagePrefix string, grpcPort, httpPort int, goVersion string) templateData {
 	return templateData{
 		appIdentity: appIdentity{
 			Module:     module,
@@ -46,6 +47,7 @@ func newTemplateData(name, module string, l layer, imagePrefix string, grpcPort,
 		HTTPPort:    httpPort,
 		GRPCPort:    grpcPort,
 		ImagePrefix: imagePrefix,
+		GoVersion:   goVersion,
 		paths:       newAppPaths(l, name),
 	}
 }
@@ -69,12 +71,11 @@ type outputFile struct {
 // outputPlan is a complete in-memory rendering. Nothing is written until every
 // path and content has rendered and every Go file has been formatted.
 type outputPlan struct {
-	files     []outputFile
-	emptyDirs []string
+	files []outputFile
 }
 
 // buildPlan renders the whole application source tree from fsys, which is rooted
-// at the template contract (app/, api/, compose/).
+// at the template contract (app/, api/, compose/, docker/).
 func buildPlan(fsys fs.FS, data templateData) (*outputPlan, error) {
 	appFiles, err := renderApp(fsys, data)
 	if err != nil {
@@ -90,18 +91,19 @@ func buildPlan(fsys fs.FS, data templateData) (*outputPlan, error) {
 	if err != nil {
 		return nil, err
 	}
+	docker, err := renderDocker(fsys, data)
+	if err != nil {
+		return nil, err
+	}
 
-	files := make([]outputFile, 0, len(appFiles)+len(apiFiles)+1)
+	files := make([]outputFile, 0, len(appFiles)+len(apiFiles)+2)
 	files = append(files, appFiles...)
 	files = append(files, apiFiles...)
 	files = append(files, compose)
+	files = append(files, docker)
 	sort.Slice(files, func(i, j int) bool { return files[i].path < files[j].path })
 
-	plan := &outputPlan{files: files}
-	if data.IsService() {
-		plan.emptyDirs = []string{data.paths.migrationsDir()}
-	}
-	return plan, nil
+	return &outputPlan{files: files}, nil
 }
 
 // renderApp overlays the layer tree on top of the base tree. Both are keyed by
@@ -140,6 +142,22 @@ func renderCompose(fsys fs.FS, data templateData) (outputFile, error) {
 		return outputFile{}, err
 	}
 	return outputFile{path: data.paths.composeFile(), data: []byte(content)}, nil
+}
+
+// renderDocker renders the layer's Dockerfile under its name-specific output
+// path. The Compose fragment's build: points here, so both files render from
+// the same template data.
+func renderDocker(fsys fs.FS, data templateData) (outputFile, error) {
+	src := data.paths.dockerTemplate()
+	raw, err := fs.ReadFile(fsys, src)
+	if err != nil {
+		return outputFile{}, fmt.Errorf("read template %s: %v", src, err)
+	}
+	content, err := renderTemplate(src, string(raw), data)
+	if err != nil {
+		return outputFile{}, err
+	}
+	return outputFile{path: data.paths.dockerFile(), data: []byte(content)}, nil
 }
 
 // renderTree renders every file below root. The template path and contents are

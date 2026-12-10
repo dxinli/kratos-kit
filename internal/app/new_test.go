@@ -50,8 +50,22 @@ func TestNewServiceGeneratesSkeleton(t *testing.T) {
 	assertContains(t, compose, "restart: unless-stopped")
 	assertContains(t, compose, `"9000:9000"`)
 	assertContains(t, compose, `test: ["CMD", "grpc_health_probe", "-addr=127.0.0.1:9000"]`)
+	assertContains(t, compose, "build:")
+	assertContains(t, compose, "context: ../../..")
+	assertContains(t, compose, "dockerfile: deploy/docker/demo.Dockerfile")
 
-	assertEmptyDir(t, root, "app/service/demo/migrations")
+	dockerfile := mustRead(t, filepath.Join(root, "deploy", "docker", "demo.Dockerfile"))
+	assertContains(t, dockerfile, "FROM golang:1.27 AS build")
+	assertContains(t, dockerfile, `RUN CGO_ENABLED=0 go build -trimpath -ldflags "-s -w" -o /out/demo ./app/service/demo/cmd`)
+	assertContains(t, dockerfile, "FROM alpine:3.20")
+	assertContains(t, dockerfile, "ca-certificates")
+	assertContains(t, dockerfile, "USER 65532:65532")
+	assertContains(t, dockerfile, "EXPOSE 9000")
+
+	// Data backends are component territory: no migrations, sqlc or queries.
+	assertMissing(t, root, "app/service/demo/migrations")
+	assertMissing(t, root, "app/service/demo/sqlc.yaml")
+	assertMissing(t, root, "app/service/demo/internal/data/queries")
 }
 
 func TestNewUsesCustomGRPCPort(t *testing.T) {

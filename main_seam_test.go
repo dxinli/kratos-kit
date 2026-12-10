@@ -46,6 +46,9 @@ func TestExecuteWithObservesAppNewToolCalls(t *testing.T) {
 		t.Fatalf("chdir: %v", err)
 	}
 	writeMainFixture(t, root, "go.mod", "module example.com/demo\n\ngo 1.27.4\n")
+	// app new refuses an unregistered project, so the fixture must carry the
+	// registry `new` would have written.
+	writeMainFixture(t, root, "kratos-kit.toml", "schema = 1\n\n[project]\nname = \"demo\"\n")
 
 	fake := &fakeToolRunner{}
 	var stdout, stderr bytes.Buffer

@@ -63,7 +63,7 @@ func TestNewRunnerRequestAndSteps(t *testing.T) {
 }
 
 func TestToolRequestIsLayerGeneric(t *testing.T) {
-	data := newTemplateData("order-api", "github.com/example/demo-project", layerInterface, "demo-project", 9000, 8080)
+	data := newTemplateData("order-api", "github.com/example/demo-project", layerInterface, "demo-project", 9000, 8080, "1.27")
 
 	req := newRunRequest("/project", data)
 	if req.AppDir != "app/interface/order-api" {
@@ -146,7 +146,7 @@ func TestNewGeneratesArtifactsAndSummary(t *testing.T) {
 				assertMissing(t, root, "app/interface/demo/migrations")
 				return
 			}
-			assertEmptyDir(t, root, "app/service/demo/migrations")
+			assertMissing(t, root, "app/service/demo/migrations")
 		})
 	}
 }
@@ -202,7 +202,7 @@ func TestNewRollsBackWhenRunnerFails(t *testing.T) {
 
 func TestCompileArtifactsFallsBackToExpectedPaths(t *testing.T) {
 	root := t.TempDir()
-	req := newRunRequest(root, newTemplateData("demo", "github.com/example/demo-project", layerService, "demo-project", 9000, 8080))
+	req := newRunRequest(root, newTemplateData("demo", "github.com/example/demo-project", layerService, "demo-project", 9000, 8080, "1.27"))
 
 	got := compileArtifacts(root, req, "demo")
 	want := []string{
@@ -217,7 +217,7 @@ func TestCompileArtifactsFallsBackToExpectedPaths(t *testing.T) {
 
 func TestCompileArtifactsGlobsGeneratedAPIFiles(t *testing.T) {
 	root := t.TempDir()
-	req := newRunRequest(root, newTemplateData("demo", "github.com/example/demo-project", layerService, "demo-project", 9000, 8080))
+	req := newRunRequest(root, newTemplateData("demo", "github.com/example/demo-project", layerService, "demo-project", 9000, 8080, "1.27"))
 	for _, name := range []string{"demo_grpc.pb.go", "demo.pb.go"} {
 		writeFile(t, root, filepath.ToSlash(filepath.Join(req.APIPath, name)), "// generated\n")
 	}

@@ -3,6 +3,9 @@
 services:
   {{.Name}}:
     image: {{.ImagePrefix}}/{{.Name}}:dev
+    build:
+      context: ../../..
+      dockerfile: deploy/docker/{{.Name}}.Dockerfile
     restart: unless-stopped
     ports:
       - "{{.GRPCPort}}:{{.GRPCPort}}"
