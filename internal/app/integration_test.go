@@ -8,6 +8,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/dxinli/kratos-kit/internal/tool"
 )
 
 // TestAppNewServiceBuilds exercises the real buf and wire runner end to end:
@@ -39,7 +41,7 @@ func testAppNewBuilds(t *testing.T, layer string) {
 	writeIntegrationFixture(t, root, layer)
 	t.Chdir(root)
 
-	if _, err := resolveWire(root); err != nil {
+	if _, err := tool.ResolveWire(root); err != nil {
 		t.Skipf("wire is unavailable: %v; run `make setup`", err)
 	}
 
@@ -54,7 +56,7 @@ func testAppNewBuilds(t *testing.T, layer string) {
 		t.Skipf("buf dependencies unavailable (offline?): %v\n%s", err, out)
 	}
 
-	stdout, stderr, code := runWith(t, newExecRunner(), "new", "demo", "--"+layer)
+	stdout, stderr, code := runWith(t, tool.NewRunner(), "new", "demo", "--"+layer)
 	if code != 0 {
 		if looksLikeMissingDependencies(stderr) {
 			t.Skipf("required module dependencies unavailable: %s", strings.TrimSpace(stderr))

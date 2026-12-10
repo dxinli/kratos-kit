@@ -1,26 +1,26 @@
-package app
+// Package tool runs the external tools a kratos-kit command shells out to:
+// buf (conf and API compile artifacts), wire (app wiring), sqlc (data backend
+// schema) and go (mod tidy, build). It is the seam commands depend on, so
+// production wires the real runner while tests inject fakes and observe the
+// exact invocation sequence without installing buf or wire.
+package tool
 
 import (
 	"bytes"
 	"fmt"
 	"os/exec"
-	"path"
 	"path/filepath"
-	"sort"
 	"strings"
 
 	"github.com/dxinli/kratos-kit/internal/gomod"
 )
 
-// RunRequest carries everything the compile-artifact runner needs. All paths
-// are project-relative slash paths except ProjectRoot, so the request is
-// independent of where the project happens to live. It is layer-generic: the
-// same contract serves service and interface applications. The embedded
-// identity is part of the seam (tests and fake runners assert the module and
-// application identity); execRunner itself only reads the paths below.
-type RunRequest struct {
+// Request carries everything a tool step needs. All paths are
+// project-relative slash paths except ProjectRoot, so a request is independent
+// of where the project happens to live.
+type Request struct {
+	// ProjectRoot is the absolute project directory.
 	ProjectRoot string
-	appIdentity
 	// AppDir is the application directory, e.g. app/service/demo.
 	AppDir string
 	// ConfPath is the buf --path target for the app configuration package.
@@ -29,42 +29,47 @@ type RunRequest struct {
 	APIPath string
 }
 
-// newRunRequest derives the runner request for one rendered application.
-func newRunRequest(projectRoot string, data templateData) RunRequest {
-	return RunRequest{
-		ProjectRoot: projectRoot,
-		appIdentity: data.appIdentity,
-		AppDir:      data.paths.appDir(),
-		ConfPath:    data.paths.confPath(),
-		APIPath:     data.paths.apiPath(),
-	}
+// ToolRunner generates the compile artifacts and install checks of a
+// generation command. Preflight runs before any source file is written; the
+// generation steps run after the source tree is on disk; Tidy and Build run
+// after generation when a command must prove its output compiles. Any error
+// from a step makes the command roll back the whole run.
+type ToolRunner interface {
+	// Preflight checks that buf and wire are available before the source
+	// tree is written, so a missing tool fails with an actionable message
+	// and no files.
+	Preflight(Request) error
+	// GenerateConf generates the app configuration Go package from its proto
+	// using the project-level buf.gen.config.yaml template.
+	GenerateConf(Request) error
+	// GenerateAPI generates the app API Go package from its proto using the
+	// project-level buf.gen.yaml template.
+	GenerateAPI(Request) error
+	// GenerateWire regenerates cmd/wire_gen.go inside the app directory.
+	GenerateWire(Request) error
+	// GenerateSchema regenerates the data backend code from the app's
+	// sqlc.yaml (migrations and queries), e.g. sqlc models and queries.
+	GenerateSchema(Request) error
+	// Tidy refreshes go.mod and go.sum for the project root.
+	Tidy(Request) error
+	// Build compiles every package of the project root.
+	Build(Request) error
 }
 
-// Runner generates the compile artifacts of one application unit. Preflight
-// runs before any source file is written; the three generation steps run after
-// the source tree is on disk, in conf, API, wire order. Any error from a step
-// makes the command roll back the whole run.
-type Runner interface {
-	Preflight(RunRequest) error
-	GenerateConf(RunRequest) error
-	GenerateAPI(RunRequest) error
-	GenerateWire(RunRequest) error
-}
+// NewRunner returns the production ToolRunner.
+func NewRunner() ToolRunner { return &execRunner{} }
 
-// execRunner is the production Runner. It shells out to the project's buf and
-// wire installations and never edits the project's buf configuration.
+// execRunner is the production ToolRunner. It shells out to the project's buf
+// and wire installations and never edits the project's buf configuration.
 type execRunner struct{}
-
-// newExecRunner returns the production Runner.
-func newExecRunner() Runner { return &execRunner{} }
 
 // Preflight checks that buf and wire are available before the source tree is
 // written, so a missing tool fails with an actionable message and no files.
-func (r *execRunner) Preflight(req RunRequest) error {
+func (r *execRunner) Preflight(req Request) error {
 	if _, err := exec.LookPath("buf"); err != nil {
 		return fmt.Errorf("buf is required to generate compile artifacts: %v; run `make setup`", err)
 	}
-	wire, err := resolveWire(req.ProjectRoot)
+	wire, err := ResolveWire(req.ProjectRoot)
 	if err != nil {
 		return fmt.Errorf("wire is required to generate cmd/wire_gen.go: %v; run `make setup`", err)
 	}
@@ -103,27 +108,47 @@ func probeGoTool(dir, tool string) error {
 
 // GenerateConf generates the app configuration Go package from its proto using
 // the project-level buf.gen.config.yaml template.
-func (r *execRunner) GenerateConf(req RunRequest) error {
+func (r *execRunner) GenerateConf(req Request) error {
 	return r.run(req.ProjectRoot, "buf",
 		"generate", "--template", "buf.gen.config.yaml", "--path", req.ConfPath)
 }
 
 // GenerateAPI generates the app API Go package from its proto using the
 // project-level buf.gen.yaml template.
-func (r *execRunner) GenerateAPI(req RunRequest) error {
+func (r *execRunner) GenerateAPI(req Request) error {
 	return r.run(req.ProjectRoot, "buf",
 		"generate", "--template", "buf.gen.yaml", "--path", req.APIPath)
 }
 
 // GenerateWire generates cmd/wire_gen.go inside the app directory.
-func (r *execRunner) GenerateWire(req RunRequest) error {
-	wire, err := resolveWire(req.ProjectRoot)
+func (r *execRunner) GenerateWire(req Request) error {
+	wire, err := ResolveWire(req.ProjectRoot)
 	if err != nil {
 		return err
 	}
 	args := append(append([]string{}, wire[1:]...), "./cmd")
 	dir := filepath.Join(req.ProjectRoot, filepath.FromSlash(req.AppDir))
 	return r.run(dir, wire[0], args...)
+}
+
+// GenerateSchema regenerates the data backend code from the app's sqlc.yaml.
+// sqlc reads migrations and queries, so it runs in the app directory where
+// the sqlc component installs sqlc.yaml, migrations/ and queries/.
+func (r *execRunner) GenerateSchema(req Request) error {
+	dir := filepath.Join(req.ProjectRoot, filepath.FromSlash(req.AppDir))
+	return r.run(dir, "sqlc", "generate")
+}
+
+// Tidy refreshes go.mod and go.sum so a component's new dependencies are
+// recorded before the build step compiles the tree.
+func (r *execRunner) Tidy(req Request) error {
+	return r.run(req.ProjectRoot, "go", "mod", "tidy")
+}
+
+// Build compiles every package of the project, proving a generation command's
+// output compiles before its metadata is written.
+func (r *execRunner) Build(req Request) error {
+	return r.run(req.ProjectRoot, "go", "build", "./...")
 }
 
 // run executes one tool step and folds stderr into the returned error so the
@@ -143,11 +168,11 @@ func (r *execRunner) run(dir, name string, args ...string) error {
 	return nil
 }
 
-// resolveWire returns the command prefix for wire. A project go.mod tool
+// ResolveWire returns the command prefix for wire. A project go.mod tool
 // directive takes precedence (go tool wire); otherwise a wire binary on PATH is
 // used. The project-level tool directive keeps the generated wiring on the
 // project's pinned wire version.
-func resolveWire(projectRoot string) ([]string, error) {
+func ResolveWire(projectRoot string) ([]string, error) {
 	tool, err := hasWireTool(projectRoot)
 	if err != nil {
 		return nil, err
@@ -172,30 +197,4 @@ func hasWireTool(projectRoot string) (bool, error) {
 		return false, fmt.Errorf("read %s: %v", gomodPath, err)
 	}
 	return gomod.HasTool(file, "github.com/google/wire/cmd/wire"), nil
-}
-
-// compileArtifacts lists the compile artifacts for the summary. The conf and
-// wire paths are deterministic. API artifacts are globbed from the app's API
-// directory when the generator actually wrote them; otherwise the expected
-// path is reported.
-func compileArtifacts(projectRoot string, req RunRequest) []string {
-	artifacts := []string{path.Join(req.ConfPath, "conf.pb.go")}
-
-	apiDir := filepath.Join(projectRoot, filepath.FromSlash(req.APIPath))
-	matches, err := filepath.Glob(filepath.Join(apiDir, "*.pb.go"))
-	if err == nil && len(matches) > 0 {
-		sort.Strings(matches)
-		for _, match := range matches {
-			rel, err := filepath.Rel(projectRoot, match)
-			if err != nil {
-				continue
-			}
-			artifacts = append(artifacts, filepath.ToSlash(rel))
-		}
-	} else {
-		artifacts = append(artifacts, path.Join(req.APIPath, req.Name+".pb.go"))
-	}
-
-	artifacts = append(artifacts, path.Join(req.AppDir, "cmd", "wire_gen.go"))
-	return artifacts
 }

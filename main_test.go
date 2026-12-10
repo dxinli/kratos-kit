@@ -7,7 +7,7 @@ import (
 )
 
 func TestRootRegistersNewCommand(t *testing.T) {
-	root := newRootCmd()
+	root := newRootCmd(NewDeps())
 	for _, cmd := range root.Commands() {
 		if cmd.Name() == "new" {
 			return
@@ -17,7 +17,7 @@ func TestRootRegistersNewCommand(t *testing.T) {
 }
 
 func TestRootRegistersAppCommand(t *testing.T) {
-	root := newRootCmd()
+	root := newRootCmd(NewDeps())
 	for _, cmd := range root.Commands() {
 		if cmd.Name() == "app" {
 			return

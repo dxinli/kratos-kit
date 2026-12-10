@@ -7,6 +7,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/dxinli/kratos-kit/internal/naming"
+	"github.com/dxinli/kratos-kit/internal/tool"
 )
 
 // newOptions holds the flags of `app new`.
@@ -18,7 +19,7 @@ type newOptions struct {
 	imagePrefix string
 }
 
-func newNewCommand(runner Runner) *cobra.Command {
+func newNewCommand(runner tool.ToolRunner) *cobra.Command {
 	var opts newOptions
 	cmd := &cobra.Command{
 		Use:   "new <name>",
@@ -39,7 +40,17 @@ func newNewCommand(runner Runner) *cobra.Command {
 	return cmd
 }
 
-func runNew(cmd *cobra.Command, name string, opts newOptions, runner Runner) error {
+// newRunRequest derives the tool runner request for one rendered application.
+func newRunRequest(projectRoot string, data templateData) tool.Request {
+	return tool.Request{
+		ProjectRoot: projectRoot,
+		AppDir:      data.paths.appDir(),
+		ConfPath:    data.paths.confPath(),
+		APIPath:     data.paths.apiPath(),
+	}
+}
+
+func runNew(cmd *cobra.Command, name string, opts newOptions, runner tool.ToolRunner) error {
 	l, err := selectedLayer(opts)
 	if err != nil {
 		return err
@@ -94,14 +105,14 @@ func runNew(cmd *cobra.Command, name string, opts newOptions, runner Runner) err
 	printSummary(cmd.OutOrStdout(), summary{
 		data:        data,
 		projectRoot: root,
-		artifacts:   compileArtifacts(root, req),
+		artifacts:   compileArtifacts(root, req, data.Name),
 	})
 	return nil
 }
 
 // generateArtifacts runs the runner's generation steps in dependency order:
 // conf first, then the API package, then wire over both.
-func generateArtifacts(runner Runner, req RunRequest) error {
+func generateArtifacts(runner tool.ToolRunner, req tool.Request) error {
 	if err := runner.GenerateConf(req); err != nil {
 		return err
 	}

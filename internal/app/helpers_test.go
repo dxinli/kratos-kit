@@ -8,20 +8,22 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/dxinli/kratos-kit/internal/tool"
 )
 
-// fakeRunner records the compile-artifact steps and can fail at a named step.
-// It writes plausible artifacts on success so tests can assert both the
-// runner contract and the files a successful run leaves behind.
-type fakeRunner struct {
+// fakeToolRunner records every tool step a command performs and can fail at a
+// named step. It writes plausible artifacts on success so tests can assert
+// both the tool-call contract and the files a successful run leaves behind.
+type fakeToolRunner struct {
 	t              *testing.T
 	failAt         string
 	writeArtifacts bool
 	steps          []string
-	requests       []RunRequest
+	requests       []tool.Request
 }
 
-func (f *fakeRunner) record(step string, req RunRequest) error {
+func (f *fakeToolRunner) run(step string, req tool.Request) error {
 	f.steps = append(f.steps, step)
 	f.requests = append(f.requests, req)
 	if f.failAt == step {
@@ -33,15 +35,21 @@ func (f *fakeRunner) record(step string, req RunRequest) error {
 	return nil
 }
 
-func (f *fakeRunner) Preflight(req RunRequest) error { return f.record("preflight", req) }
+func (f *fakeToolRunner) Preflight(req tool.Request) error { return f.run("preflight", req) }
 
-func (f *fakeRunner) GenerateConf(req RunRequest) error { return f.record("conf", req) }
+func (f *fakeToolRunner) GenerateConf(req tool.Request) error { return f.run("conf", req) }
 
-func (f *fakeRunner) GenerateAPI(req RunRequest) error { return f.record("api", req) }
+func (f *fakeToolRunner) GenerateAPI(req tool.Request) error { return f.run("api", req) }
 
-func (f *fakeRunner) GenerateWire(req RunRequest) error { return f.record("wire", req) }
+func (f *fakeToolRunner) GenerateWire(req tool.Request) error { return f.run("wire", req) }
 
-func (f *fakeRunner) writeArtifact(step string, req RunRequest) {
+func (f *fakeToolRunner) GenerateSchema(req tool.Request) error { return f.run("schema", req) }
+
+func (f *fakeToolRunner) Tidy(req tool.Request) error { return f.run("tidy", req) }
+
+func (f *fakeToolRunner) Build(req tool.Request) error { return f.run("build", req) }
+
+func (f *fakeToolRunner) writeArtifact(step string, req tool.Request) {
 	f.t.Helper()
 	var files [][2]string
 	switch step {
@@ -49,12 +57,12 @@ func (f *fakeRunner) writeArtifact(step string, req RunRequest) {
 		files = [][2]string{{path.Join(req.AppDir, "internal", "conf", "conf.pb.go"), "// conf\n"}}
 	case "api":
 		transport := "_grpc"
-		if req.Layer == layerInterface {
+		if strings.HasPrefix(req.AppDir, "app/interface") {
 			transport = "_http"
 		}
 		files = [][2]string{
-			{path.Join(req.APIPath, req.Name+".pb.go"), "// api\n"},
-			{path.Join(req.APIPath, req.Name+transport+".pb.go"), "// " + strings.TrimPrefix(transport, "_") + "\n"},
+			{path.Join(req.APIPath, "demo.pb.go"), "// api\n"},
+			{path.Join(req.APIPath, "demo"+transport+".pb.go"), "// " + strings.TrimPrefix(transport, "_") + "\n"},
 		}
 	case "wire":
 		files = [][2]string{{path.Join(req.AppDir, "cmd", "wire_gen.go"), "// wire\n"}}
@@ -68,12 +76,12 @@ func (f *fakeRunner) writeArtifact(step string, req RunRequest) {
 // error handling: errors become exit code 1 and a single "Error:" line.
 func run(t *testing.T, args ...string) (stdout, stderr string, code int) {
 	t.Helper()
-	return runWith(t, &fakeRunner{t: t}, args...)
+	return runWith(t, &fakeToolRunner{t: t}, args...)
 }
 
-// runWith executes the app command group with the given compile-artifact
-// runner, so same-package tests can observe the runner contract.
-func runWith(t *testing.T, runner Runner, args ...string) (stdout, stderr string, code int) {
+// runWith executes the app command group with the given tool runner, so
+// same-package tests can observe the tool-call contract.
+func runWith(t *testing.T, runner tool.ToolRunner, args ...string) (stdout, stderr string, code int) {
 	t.Helper()
 	var out, errOut bytes.Buffer
 	cmd := newAppCommand(runner)

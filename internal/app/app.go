@@ -2,17 +2,27 @@
 // application skeleton generator.
 package app
 
-import "github.com/spf13/cobra"
+import (
+	"github.com/spf13/cobra"
+
+	"github.com/dxinli/kratos-kit/internal/tool"
+)
 
 // NewCommand returns the kratos-kit app command group wired to the production
-// compile-artifact runner.
+// tool runner.
 func NewCommand() *cobra.Command {
-	return newAppCommand(newExecRunner())
+	return NewCommandWith(tool.NewRunner())
 }
 
-// newAppCommand is the same-package test seam: tests inject a fake Runner to
-// observe the compile-artifact contract without buf or wire.
-func newAppCommand(runner Runner) *cobra.Command {
+// NewCommandWith returns the app command group with an injected tool runner,
+// the seam the root command and tests use to observe tool calls.
+func NewCommandWith(runner tool.ToolRunner) *cobra.Command {
+	return newAppCommand(runner)
+}
+
+// newAppCommand is the same-package test seam: tests inject a fake ToolRunner
+// to observe the tool-call contract without real buf, wire or sqlc.
+func newAppCommand(runner tool.ToolRunner) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "app",
 		Short: "Generate application skeletons",
