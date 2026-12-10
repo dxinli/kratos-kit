@@ -9,31 +9,20 @@ import (
 	"github.com/dxinli/kratos-kit/internal/gomod"
 )
 
-// findProjectRoot walks up from start until it finds the nearest directory
-// containing a go.mod file. The project root is that directory.
+// findProjectRoot walks up from start to the nearest directory containing a
+// go.mod; that directory is the project root.
 func findProjectRoot(start string) (string, error) {
-	dir, err := filepath.Abs(start)
-	if err != nil {
-		return "", fmt.Errorf("resolve working directory %q: %v", start, err)
-	}
-	for {
-		info, err := os.Stat(filepath.Join(dir, "go.mod"))
-		switch {
-		case err == nil && !info.IsDir():
-			return dir, nil
-		case err != nil && !os.IsNotExist(err):
-			return "", fmt.Errorf("check %s: %v", filepath.Join(dir, "go.mod"), err)
-		}
-		parent := filepath.Dir(dir)
-		if parent == dir {
-			return "", fmt.Errorf("no go.mod found in %s or any parent directory", start)
-		}
-		dir = parent
-	}
+	return gomod.FindProjectRoot(start)
 }
 
 // readModule reads the module path from the go.mod at root.
 func readModule(root string) (string, error) {
+	return gomod.Module(root)
+}
+
+// readGoVersion reads the major.minor Go version the project's go.mod
+// declares, for the Dockerfile build stage.
+func readGoVersion(root string) (string, error) {
 	gomodPath := filepath.Join(root, "go.mod")
 	data, err := os.ReadFile(gomodPath)
 	if err != nil {
@@ -43,11 +32,21 @@ func readModule(root string) (string, error) {
 	if err != nil {
 		return "", fmt.Errorf("parse %s: %v", gomodPath, err)
 	}
-	modulePath := gomod.ModulePath(file)
-	if modulePath == "" {
-		return "", fmt.Errorf("%s has no module directive", gomodPath)
+	if file.Go == nil || file.Go.Version == "" {
+		return "", fmt.Errorf("%s declares no go version; the Dockerfile build stage needs one", gomodPath)
 	}
-	return modulePath, nil
+	// Docker tags carry major.minor only (golang:1.27), not a patch level.
+	return majorMinor(file.Go.Version), nil
+}
+
+// majorMinor trims a go directive version to its major.minor prefix.
+func majorMinor(version string) string {
+	for i := 0; i < len(version); i++ {
+		if version[i] == '.' {
+			return version[:i+3]
+		}
+	}
+	return version
 }
 
 // moduleImagePrefix returns the last path segment of a module path, used as the
@@ -57,8 +56,8 @@ func moduleImagePrefix(modulePath string) string {
 }
 
 // checkAvailable fails when any output root for the application already exists.
-// Application names are globally unique: app/<layer>/<name>, api/<name>, and the
-// Compose fragment must all be free, regardless of layer.
+// Application names are globally unique: app/<layer>/<name>, api/<name>, the
+// Compose fragment and the Dockerfile must all be free, regardless of layer.
 func checkAvailable(root, name string) error {
 	for _, rel := range appOutputRoots(name) {
 		target := filepath.Join(root, filepath.FromSlash(rel))
@@ -82,5 +81,6 @@ func appOutputRoots(name string) []string {
 		other.appDir(),
 		service.apiDir(),
 		service.composeFile(),
+		service.dockerFile(),
 	}
 }

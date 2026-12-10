@@ -104,12 +104,16 @@ func runWithCatalog(t *testing.T, runner tool.ToolRunner, catalog component.Cata
 	return out.String(), errOut.String(), code
 }
 
-// newTestProject creates a temporary project with a go.mod and changes the
-// working directory to its root. Tests using it must not call t.Parallel.
+// newTestProject creates a temporary project with a go.mod, the project
+// registry `new` would have written, and changes the working directory to its
+// root. Tests using it must not call t.Parallel.
 func newTestProject(t *testing.T, module string) string {
 	t.Helper()
 	root := t.TempDir()
 	writeFile(t, root, "go.mod", "module "+module+"\n\ngo 1.27.4\n")
+	// app new loads the registry before writing anything, so the project must
+	// be registered exactly like one created by `new`.
+	writeFile(t, root, "kratos-kit.toml", "schema = 1\n\n[project]\nname = \"demo-project\"\n")
 	t.Chdir(root)
 	return root
 }
@@ -158,21 +162,6 @@ func assertMissing(t *testing.T, root, rel string) {
 		t.Errorf("%s exists, want it absent", rel)
 	} else if !os.IsNotExist(err) {
 		t.Errorf("stat %s: %v", rel, err)
-	}
-}
-
-func assertEmptyDir(t *testing.T, root, rel string) {
-	t.Helper()
-	entries, err := os.ReadDir(filepath.Join(root, filepath.FromSlash(rel)))
-	if err != nil {
-		t.Fatalf("read dir %s: %v", rel, err)
-	}
-	if len(entries) != 0 {
-		names := make([]string, 0, len(entries))
-		for _, entry := range entries {
-			names = append(names, entry.Name())
-		}
-		t.Errorf("%s is not empty: %s", rel, strings.Join(names, ", "))
 	}
 }
 

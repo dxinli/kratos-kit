@@ -9,7 +9,7 @@ import (
 )
 
 func testTemplateData(l layer) templateData {
-	return newTemplateData("demo", "github.com/example/demo-project", l, "example", 9000, 8080)
+	return newTemplateData("demo", "github.com/example/demo-project", l, "example", 9000, 8080, "1.27")
 }
 
 func testTemplateFS() fstest.MapFS {
@@ -25,6 +25,9 @@ func testTemplateFS() fstest.MapFS {
 		},
 		"compose/service.yml.tmpl": {
 			Data: []byte("services:\n  {{.Name}}:\n    image: {{.ImagePrefix}}/{{.Name}}:dev\n"),
+		},
+		"docker/service.Dockerfile.tmpl": {
+			Data: []byte("FROM golang:{{.GoVersion}}\nEXPOSE {{.GRPCPort}}\n"),
 		},
 	}
 }
@@ -47,6 +50,7 @@ func TestBuildPlanOverlaysLayerAndRendersPaths(t *testing.T) {
 		"app/service/demo/note.txt":        "service demo",
 		"api/demo/v1/demo.proto":           "package demo.v1;\n",
 		"deploy/compose/services/demo.yml": "services:\n  demo:\n    image: example/demo:dev\n",
+		"deploy/docker/demo.Dockerfile":    "FROM golang:1.27\nEXPOSE 9000\n",
 	}
 	got := filesOf(plan)
 	for path, content := range want {
@@ -58,15 +62,8 @@ func TestBuildPlanOverlaysLayerAndRendersPaths(t *testing.T) {
 		t.Errorf("plan has %d files, want %d: %v", len(got), len(want), got)
 	}
 
-	wantEmpty := "app/service/demo/migrations"
-	found := false
-	for _, dir := range plan.emptyDirs {
-		if dir == wantEmpty {
-			found = true
-		}
-	}
-	if !found {
-		t.Errorf("plan empty dirs = %v, want %q", plan.emptyDirs, wantEmpty)
+	if len(plan.files) == 0 {
+		t.Fatal("plan has no files")
 	}
 }
 

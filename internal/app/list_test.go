@@ -132,7 +132,11 @@ image = "xianke/solo"
 }
 
 func TestListRequiresMetadata(t *testing.T) {
-	root := newTestProject(t, "example.com/xianke")
+	// A bare project without the registry app list must refuse to guess at.
+	root := t.TempDir()
+	writeFile(t, root, "go.mod", "module example.com/xianke\n\ngo 1.27.4\n")
+	t.Chdir(root)
+
 	_, stderr, code := runWith(t, &fakeToolRunner{t: t}, "list")
 	if code == 0 {
 		t.Fatal("app list without metadata succeeded, want an error")

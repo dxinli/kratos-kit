@@ -22,13 +22,8 @@ func newWorkspaceWriter(root string) *workspaceWriter {
 	return &workspaceWriter{root: root}
 }
 
-// writePlan creates the plan's empty directories and files in sorted order.
+// writePlan writes the plan's files in sorted order.
 func (w *workspaceWriter) writePlan(plan *outputPlan) error {
-	for _, dir := range plan.emptyDirs {
-		if err := w.ensureDir(dir); err != nil {
-			return err
-		}
-	}
 	for _, file := range plan.files {
 		if err := w.writeFile(file); err != nil {
 			return err

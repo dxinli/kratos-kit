@@ -6,6 +6,7 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"github.com/dxinli/kratos-kit/internal/meta"
 	"github.com/dxinli/kratos-kit/internal/naming"
 	"github.com/dxinli/kratos-kit/internal/tool"
 )
@@ -74,6 +75,12 @@ func runNew(cmd *cobra.Command, name string, opts newOptions, runner tool.ToolRu
 	if err != nil {
 		return err
 	}
+	// The registry is the project's identity for every app command; app new
+	// refuses an unregistered project instead of guessing (read-before-write).
+	rec, err := meta.Load(meta.ProjectRoot(root))
+	if err != nil {
+		return err
+	}
 	if err := checkAvailable(root, name); err != nil {
 		return err
 	}
@@ -82,7 +89,11 @@ func runNew(cmd *cobra.Command, name string, opts newOptions, runner tool.ToolRu
 	if imagePrefix == "" {
 		imagePrefix = moduleImagePrefix(module)
 	}
-	data := newTemplateData(name, module, l, imagePrefix, opts.grpcPort, opts.httpPort)
+	goVersion, err := readGoVersion(root)
+	if err != nil {
+		return err
+	}
+	data := newTemplateData(name, module, l, imagePrefix, opts.grpcPort, opts.httpPort, goVersion)
 	req := newRunRequest(root, data)
 
 	// Preflight before writing so a missing tool leaves the project untouched.
@@ -98,6 +109,24 @@ func runNew(cmd *cobra.Command, name string, opts newOptions, runner tool.ToolRu
 	}
 
 	if err := generateArtifacts(runner, req); err != nil {
+		writer.rollbackRun(req)
+		return err
+	}
+
+	// Metadata is written last: the registry gains the app entry only once the
+	// tree and the compile artifacts are in place, so a failed run leaves the
+	// registry untouched.
+	rec, err = registerApp(rec, meta.App{
+		Name:  name,
+		Layer: string(l),
+		Port:  data.port(),
+		Image: imagePrefix + "/" + name,
+	})
+	if err != nil {
+		writer.rollbackRun(req)
+		return err
+	}
+	if err := meta.WriteFile(meta.ProjectRoot(root), rec); err != nil {
 		writer.rollbackRun(req)
 		return err
 	}

@@ -125,12 +125,11 @@ func writeIntegrationFixture(t *testing.T, root, layer string) {
 
 go 1.27.4
 
-require (
+	require (
 	buf.build/gen/go/bufbuild/protovalidate/protocolbuffers/go v1.36.12-20260825204119-511051f7f437.2
 	buf.build/go/protovalidate v1.4.1
 	github.com/go-kratos/kratos/v3 v3.0.0
 	github.com/google/wire v0.7.0
-	github.com/jackc/pgx/v5 v5.13.0
 	google.golang.org/genproto/googleapis/api v0.0.0-20260819154853-08b0e4226688
 	google.golang.org/grpc v1.85.0
 	google.golang.org/protobuf v1.36.12
@@ -148,6 +147,8 @@ require (
 
 tool github.com/google/wire/cmd/wire
 `)
+	// app new refuses an unregistered project; the fixture is what `new` produces.
+	writeFile(t, root, "kratos-kit.toml", "schema = 1\n\n[project]\nname = \"fixture\"\n")
 	// The interface proto imports google/api/annotations.proto for its HTTP
 	// rule; the service proto does not.
 	deps := "  - buf.build/bufbuild/protovalidate\n"
