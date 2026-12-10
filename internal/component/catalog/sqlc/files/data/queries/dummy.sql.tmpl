@@ -1,1 +1,5 @@
-{{/* placeholder template — real content is filled by the install ticket (#24+) */}}
+{{/* data/queries/dummy.sql — a valid query file so `sqlc generate` succeeds
+    before the first real table migration; gen data refills this directory
+    per table. */}}
+-- name: Ping :one
+SELECT 1;

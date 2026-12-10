@@ -7,6 +7,7 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/dxinli/kratos-kit/internal/component"
 	"github.com/dxinli/kratos-kit/internal/meta"
 )
 
@@ -17,6 +18,10 @@ func (r *run) apply(changes *changes) error {
 	r.preExisting = scanAppTree(r.root, r.appDir)
 
 	snapshot := map[string]string{}
+	// rootSnapshot holds project-root files (mise.toml): rollback restores
+	// them by their root-relative names, unlike appDir-relative targets.
+	rootSnapshot := map[string]string{}
+	rootCreated := []string{}
 	created := []string{}
 	snapshotTarget := func(target string) {
 		path := filepath.Join(r.root, filepath.FromSlash(filepath.Join(r.appDir, target)))
@@ -29,9 +34,18 @@ func (r *run) apply(changes *changes) error {
 		}
 		snapshot[target] = string(data)
 	}
+	snapshotRoot := func(rel string) {
+		path := filepath.Join(r.root, filepath.FromSlash(rel))
+		data, err := os.ReadFile(path)
+		if err != nil {
+			return
+		}
+		rootSnapshot[rel] = string(data)
+	}
 	fail := func(err error) error {
 		if os.Getenv("KIT_NO_ROLLBACK") == "" {
 			r.rollback(snapshot, created)
+			r.rollbackRoot(rootSnapshot, rootCreated)
 		}
 		return err
 	}
@@ -47,11 +61,30 @@ func (r *run) apply(changes *changes) error {
 		}
 	}
 
-	// go.mod requirements, snapshotted before the write.
+	// go.mod requirements; the file sits at the project root, so it is
+	// snapshotted by its own root-relative name, like mise.toml.
 	if hasDepChanges(changes, "go.mod") {
-		snapshotTarget("go.mod")
+		snapshotRoot("go.mod")
 		if err := r.writeGoMod(changes); err != nil {
 			return fail(err)
+		}
+	}
+
+	// mise.toml tool entries; the file sits at the project root, so it is
+	// snapshotted by its own root-relative name and removed on rollback when
+	// this run created it.
+	if hasDepChanges(changes, "mise.toml") {
+		misePath := filepath.Join(r.root, "mise.toml")
+		miseExisted := false
+		if _, err := os.Stat(misePath); err == nil {
+			miseExisted = true
+		}
+		snapshotRoot("mise.toml")
+		if err := r.writeMiseTools(changes); err != nil {
+			return fail(err)
+		}
+		if !miseExisted {
+			rootCreated = append(rootCreated, "mise.toml")
 		}
 	}
 
@@ -90,12 +123,8 @@ func (r *run) apply(changes *changes) error {
 		return fail(err)
 	}
 
-	if os.Getenv("KIT_DBG") != "" {
-		data, _ := os.ReadFile(filepath.Join(r.root, filepath.FromSlash(filepath.Join(r.appDir, "internal/data/data.go"))))
-		fmt.Fprintf(os.Stderr, "DBG mid-apply data.go has db field: %v\n", strings.Contains(string(data), "pgxpool"))
-	}
 	// Metadata last: the app entry records the components this run installed.
-	components := registeredComponents(changes)
+	components := registeredComponents(changes, r.manifests, r.opts.Adopt)
 	rec, err := meta.Load(meta.ProjectRoot(r.root))
 	if err != nil {
 		return fail(err)
@@ -237,12 +266,37 @@ func needsConf(changes *changes) bool {
 	return false
 }
 
+// rollbackRoot restores project-root files the run snapshotted and removes
+// root files this run created (for example a mise.toml written from
+// nothing).
+func (r *run) rollbackRoot(snapshot map[string]string, created []string) {
+	for rel, content := range snapshot {
+		path := filepath.Join(r.root, filepath.FromSlash(rel))
+		if err := os.WriteFile(path, []byte(content), 0o644); err != nil {
+			fmt.Fprintf(r.opts.Err, "rollback: restore %s: %v\n", rel, err)
+		}
+	}
+	for _, rel := range created {
+		_ = os.Remove(filepath.Join(r.root, filepath.FromSlash(rel)))
+	}
+}
+
 // registeredComponents returns the components the app entry must record,
-// deduplicated, in manifest order.
-func registeredComponents(changes *changes) []meta.Component {
-	var components []meta.Component
+// deduplicated, in manifest order. A component that only contributed
+// dependency or tool entries (for example --adopt over existing files) still
+// registers, because the run installed its dependencies. Under --adopt every
+// resolved component registers: registering existing files is the point of
+// the flag.
+func registeredComponents(changes *changes, manifests []component.Manifest, adopt bool) []meta.Component {
+	components := []meta.Component{}
+	if adopt {
+		for _, manifest := range manifests {
+			components = append(components, meta.Component{Name: manifest.Name, Source: "embedded"})
+		}
+		return components
+	}
 	for _, entry := range changes.entries {
-		if entry.kind != changeFile && entry.kind != changeSeam {
+		if entry.kind != changeFile && entry.kind != changeSeam && entry.kind != changeDep {
 			continue
 		}
 		if !hasComponent(components, entry.Component) {

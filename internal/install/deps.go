@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"sort"
 	"strconv"
 	"strings"
 
@@ -107,8 +108,76 @@ func readMiseTool(root, tool string) string {
 	return ""
 }
 
+// writeMiseTools writes the tool entries the install plan added to the
+// project mise.toml: an existing [tools] section gains the missing entries,
+// and a mise.toml without one gains a [tools] section. Existing entries are
+// never rewritten; the policy already kept them verbatim.
+func (r *run) writeMiseTools(ch *changes) error {
+	var added []depChange
+	for _, entry := range ch.entries {
+		if entry.kind != changeDep || entry.Dep == nil || entry.Dep.Kind != "mise.toml" || !entry.Dep.Added {
+			continue
+		}
+		added = append(added, *entry.Dep)
+	}
+	if len(added) == 0 {
+		return nil
+	}
+	sort.Slice(added, func(i, j int) bool { return added[i].Path < added[j].Path })
+	path := filepath.Join(r.root, "mise.toml")
+	data, err := os.ReadFile(path)
+	if err != nil && !os.IsNotExist(err) {
+		return fmt.Errorf("read mise.toml: %w", err)
+	}
+	lines := strings.Split(string(data), "\n")
+	// A trailing newline the split keeps as a final empty element must not
+	// gain a section after it.
+	if len(lines) > 0 && lines[len(lines)-1] == "" {
+		lines = lines[:len(lines)-1]
+	}
+	toolsIndex, toolsEnd := -1, len(lines)
+	for i, line := range lines {
+		trimmed := strings.TrimSpace(line)
+		if trimmed == "[tools]" {
+			toolsIndex = i
+			// The section ends at the next table header (tools entries
+			// carry no brackets), or at end of file.
+			for j := i + 1; j < len(lines); j++ {
+				if next := strings.TrimSpace(lines[j]); strings.HasPrefix(next, "[") && strings.HasSuffix(next, "]") {
+					toolsEnd = j
+					break
+				}
+			}
+			break
+		}
+	}
+	entries := make([]string, 0, len(added))
+	for _, dep := range added {
+		entries = append(entries, fmt.Sprintf("%q = %q", dep.Path, dep.To))
+	}
+	switch {
+	case toolsIndex < 0:
+		lines = append(lines, "[tools]")
+		lines = append(lines, entries...)
+	default:
+		next := make([]string, 0, len(lines)+len(entries))
+		next = append(next, lines[:toolsEnd]...)
+		next = append(next, entries...)
+		next = append(next, lines[toolsEnd:]...)
+		lines = next
+	}
+	out := strings.Join(lines, "\n")
+	if !strings.HasSuffix(out, "\n") {
+		out += "\n"
+	}
+	if err := os.WriteFile(path, []byte(out), 0o644); err != nil {
+		return fmt.Errorf("write mise.toml: %w", err)
+	}
+	return nil
+}
+
 // parseMiseToolLine parses one mise.toml entry line such as
-// `"sqlc" = "v1.30.0"` into its key and version.
+// `"sqlc" = "v1.30.0"` (quoted or bare key) into its key and version.
 func parseMiseToolLine(line string) (name, version string, ok bool) {
 	quoted := strings.HasPrefix(strings.TrimSpace(line), `"`)
 	trim := strings.TrimSpace(line)
@@ -123,7 +192,7 @@ func parseMiseToolLine(line string) (name, version string, ok bool) {
 	if quoted {
 		key = strings.Trim(key, `"`)
 	}
-	if key == "" || strings.ContainsAny(key, `"=`) {
+	if key == "" || (quoted && strings.ContainsAny(key, `"=`)) {
 		return "", "", false
 	}
 	rest := strings.TrimSpace(trim[eq+1:])

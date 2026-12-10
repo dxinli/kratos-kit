@@ -58,11 +58,12 @@ func Run(opts Options) error {
 	if err != nil {
 		return err
 	}
+	r.manifests = manifests
 	changes, err := r.buildChanges(manifests)
 	if err != nil {
 		return err
 	}
-	if len(changes.entries) == 0 && !r.opts.Check {
+	if len(changes.entries) == 0 && !r.opts.Check && !r.opts.Adopt {
 		return nil
 	}
 	if r.opts.DryRun || r.opts.Check {
@@ -122,6 +123,9 @@ type run struct {
 	appDir string
 	module string
 	data   installData
+	// manifests is the resolved component order of this run, dependencies
+	// first, used for metadata registration under --adopt.
+	manifests []component.Manifest
 	// preExisting records every file under the app directory before the run,
 	// so a failed run can remove exactly the files this run introduced.
 	preExisting map[string]bool
