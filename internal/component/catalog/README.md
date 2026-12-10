@@ -3,4 +3,19 @@
 Each component lives in its own directory, e.g. `postgres/`, holding its
 `component.toml` manifest, templates, the component's `conf_<component>.proto`
 message body and its assembly-seam fragments. `component.Catalog` serves these
-directories; v1 components ship with the kit (#23 adds the first ones).
+directories; v1 ships with four: `postgres`, `sqlc`, `redis`, `grpc-client`.
+
+`component.toml` declares (see REQUIREMENTS §4.1):
+
+- `schema`, `name` (must match the directory), `category`
+  (`data` / `codegen` / `client` / `contrib`), `layers`, `requires`,
+  `description`; optional `generator` (`data`).
+- `modules` (path / default / min), `tools` (name / manager / default / min).
+- `files`: `src -> dst`, dst app-relative, escape-checked.
+- `proto_files`: the component-owned `conf_<component>.proto`.
+- `proto_fields`: fields for `Data` / `Bootstrap` with fixed numbers; `Bootstrap`
+  1 and 2 are reserved, numbers must not collide within one message.
+- `seams`: target file, `kratos-kit` marker name, insert template.
+
+Manifests are parsed and validated by `component.LoadCatalog`; one invalid
+manifest rejects the whole catalog.

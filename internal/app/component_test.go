@@ -1,0 +1,283 @@
+package app
+
+import (
+	"encoding/json"
+	"io/fs"
+	"os"
+	"path/filepath"
+	"reflect"
+	"strings"
+	"testing"
+
+	"github.com/dxinli/kratos-kit/internal/component"
+)
+
+// manifestCatalog is a component.Catalog serving fixed manifests, so app
+// component list tests control exactly which components exist and what they
+// declare.
+type manifestCatalog struct{ manifests []component.Manifest }
+
+func (f manifestCatalog) Components() []string {
+	names := make([]string, 0, len(f.manifests))
+	for _, m := range f.manifests {
+		names = append(names, m.Name)
+	}
+	return names
+}
+
+func (f manifestCatalog) Known(name string) (bool, error) {
+	for _, m := range f.manifests {
+		if m.Name == name {
+			return true, nil
+		}
+	}
+	return false, nil
+}
+
+func (f manifestCatalog) Open(name string) (fs.FS, error) {
+	return nil, fs.ErrNotExist
+}
+
+func (f manifestCatalog) Manifest(name string) (component.Manifest, error) {
+	for _, m := range f.manifests {
+		if m.Name == name {
+			return m, nil
+		}
+	}
+	return component.Manifest{}, os.ErrNotExist
+}
+
+func v1Manifests() []component.Manifest {
+	return []component.Manifest{
+		{Name: "postgres", Category: "data", Layers: []string{"service"}, Description: "Postgres integration."},
+		{Name: "sqlc", Category: "codegen", Layers: []string{"service"}, Requires: []string{"postgres"}, Generator: "data", Description: "sqlc data backend."},
+		{Name: "redis", Category: "data", Layers: []string{"service", "interface"}, Description: "Redis integration."},
+		{Name: "grpc-client", Category: "client", Layers: []string{"interface"}, Description: "Downstream gRPC clients."},
+	}
+}
+
+// registryWithComponents is a project whose service app records two
+// components in its metadata.
+func registryWithComponents(t *testing.T) string {
+	t.Helper()
+	root := newTestProject(t, "example.com/xianke")
+	writeFile(t, root, "kratos-kit.toml", `schema = 1
+
+[project]
+name = "xianke"
+
+[[app]]
+name = "fulfillment"
+layer = "service"
+port = 9004
+image = "xianke/fulfillment"
+
+[[app.component]]
+name = "postgres"
+source = "embedded"
+
+[[app.component]]
+name = "sqlc"
+source = "embedded"
+`)
+	writeFile(t, root, "app/service/fulfillment/main.go", "package main\n")
+	return root
+}
+
+// TestComponentListAvailableTable pins the no-app mode: available components
+// are listed from the catalog with category, layers, requires and generator.
+func TestComponentListAvailableTable(t *testing.T) {
+	registryWithComponents(t)
+	stdout, _, code := runWithCatalog(t, &fakeToolRunner{t: t}, manifestCatalog{manifests: v1Manifests()}, "component", "list")
+	if code != 0 {
+		t.Fatalf("app component list exit code = %d; stdout:\n%s", code, stdout)
+	}
+	for _, want := range []string{
+		"NAME", "CATEGORY", "LAYERS", "REQUIRES", "GENERATOR",
+		"postgres", "data", "service",
+		"redis", "service, interface",
+		"sqlc", "codegen", "postgres",
+		"grpc-client", "client", "interface",
+	} {
+		if !strings.Contains(stdout, want) {
+			t.Errorf("available table missing %q:\n%s", want, stdout)
+		}
+	}
+}
+
+// TestComponentListAvailableTableOmitsGeneratorWhenNone declares pins the
+// stable table format: no component declares a generator, so the column is
+// absent rather than empty.
+func TestComponentListAvailableTableOmitsGeneratorColumn(t *testing.T) {
+	registryWithComponents(t)
+	manifests := []component.Manifest{
+		{Name: "postgres", Category: "data", Layers: []string{"service"}, Description: "Postgres integration."},
+	}
+	stdout, _, code := runWithCatalog(t, &fakeToolRunner{t: t}, manifestCatalog{manifests: manifests}, "component", "list")
+	if code != 0 {
+		t.Fatalf("app component list exit code = %d; stdout:\n%s", code, stdout)
+	}
+	if strings.Contains(stdout, "GENERATOR") {
+		t.Errorf("table shows a GENERATOR column although no component declares one:\n%s", stdout)
+	}
+}
+
+// TestComponentListAvailableJSON pins the --json element shape for available
+// components: name, category, layers, requires, generator, description.
+func TestComponentListAvailableJSON(t *testing.T) {
+	registryWithComponents(t)
+	stdout, _, code := runWithCatalog(t, &fakeToolRunner{t: t}, manifestCatalog{manifests: v1Manifests()}, "component", "list", "--json")
+	if code != 0 {
+		t.Fatalf("app component list --json exit code = %d; stdout:\n%s", code, stdout)
+	}
+	var comps []struct {
+		Name        string   `json:"name"`
+		Category    string   `json:"category"`
+		Layers      []string `json:"layers"`
+		Requires    []string `json:"requires"`
+		Generator   string   `json:"generator"`
+		Description string   `json:"description"`
+	}
+	if err := json.Unmarshal([]byte(stdout), &comps); err != nil {
+		t.Fatalf("decode JSON: %v; stdout:\n%s", err, stdout)
+	}
+	if len(comps) != 4 {
+		t.Fatalf("components = %d, want 4", len(comps))
+	}
+	if comps[0].Name != "grpc-client" || comps[0].Category != "client" {
+		t.Errorf("first = %#v, want sorted grpc-client", comps[0])
+	}
+	byName := map[string]struct {
+		category string
+		layers   []string
+		requires []string
+		generator string
+	}{}
+	for _, c := range comps {
+		byName[c.Name] = struct {
+			category  string
+			layers    []string
+			requires  []string
+			generator string
+		}{c.Category, c.Layers, c.Requires, c.Generator}
+	}
+	if byName["postgres"].category != "data" || !reflect.DeepEqual(byName["postgres"].layers, []string{"service"}) {
+		t.Errorf("postgres = %#v", byName["postgres"])
+	}
+	if byName["sqlc"].generator != "data" || !reflect.DeepEqual(byName["sqlc"].requires, []string{"postgres"}) {
+		t.Errorf("sqlc = %#v", byName["sqlc"])
+	}
+	if byName["redis"].category != "data" || !reflect.DeepEqual(byName["redis"].layers, []string{"service", "interface"}) {
+		t.Errorf("redis = %#v", byName["redis"])
+	}
+	if byName["grpc-client"].category != "client" {
+		t.Errorf("grpc-client = %#v", byName["grpc-client"])
+	}
+	for name, m := range byName {
+		if m.generator == "" {
+			t.Errorf("%s has empty generator in JSON, want it always present", name)
+		}
+	}
+}
+
+// TestComponentListInstalledTable pins the with-app mode: the app's recorded
+// components are listed with their source and status.
+func TestComponentListInstalledTable(t *testing.T) {
+	registryWithComponents(t)
+	stdout, _, code := runWithCatalog(t, &fakeToolRunner{t: t}, manifestCatalog{manifests: v1Manifests()}, "component", "list", "fulfillment")
+	if code != 0 {
+		t.Fatalf("app component list fulfillment exit code = %d; stdout:\n%s", code, stdout)
+	}
+	for _, want := range []string{"NAME", "SOURCE", "STATUS", "postgres", "embedded", "installed", "sqlc"} {
+		if !strings.Contains(stdout, want) {
+			t.Errorf("installed table missing %q:\n%s", want, stdout)
+		}
+	}
+	if strings.Contains(stdout, "redis") {
+		t.Errorf("installed table lists a component the app does not have:\n%s", stdout)
+	}
+}
+
+// TestComponentListInstalledJSON pins the --json element shape for installed
+// components: name, source, status.
+func TestComponentListInstalledJSON(t *testing.T) {
+	registryWithComponents(t)
+	stdout, _, code := runWithCatalog(t, &fakeToolRunner{t: t}, manifestCatalog{manifests: v1Manifests()}, "component", "list", "fulfillment", "--json")
+	if code != 0 {
+		t.Fatalf("app component list --json exit code = %d; stdout:\n%s", code, stdout)
+	}
+	var comps []struct {
+		Name   string `json:"name"`
+		Source string `json:"source"`
+		Status string `json:"status"`
+	}
+	if err := json.Unmarshal([]byte(stdout), &comps); err != nil {
+		t.Fatalf("decode JSON: %v; stdout:\n%s", err, stdout)
+	}
+	if len(comps) != 2 {
+		t.Fatalf("components = %d, want 2", len(comps))
+	}
+	want := []struct{ name, source, status string }{
+		{"postgres", "embedded", "installed"},
+		{"sqlc", "embedded", "installed"},
+	}
+	for i, w := range want {
+		if comps[i].Name != w.name || comps[i].Source != w.source || comps[i].Status != w.status {
+			t.Errorf("component %d = %#v, want %#v", i, comps[i], w)
+		}
+	}
+}
+
+// TestComponentListUnknownComponentErrors pins that a component recorded in
+// metadata but unknown to the catalog is an error, not silently listed.
+func TestComponentListUnknownComponentErrors(t *testing.T) {
+	root := registryWithComponents(t)
+	writeFile(t, root, "kratos-kit.toml", strings.Replace(writeManifest(t, root), "postgres", "mysql", 1))
+	_, stderr, code := runWithCatalog(t, &fakeToolRunner{t: t}, manifestCatalog{manifests: v1Manifests()}, "component", "list", "fulfillment")
+	if code == 0 {
+		t.Fatal("app component list with an unknown component succeeded, want an error")
+	}
+	if !strings.Contains(stderr, "mysql") {
+		t.Errorf("stderr = %q, want the unknown component mentioned", stderr)
+	}
+}
+
+// writeManifest returns the app's metadata content for mutation helpers.
+func writeManifest(t *testing.T, root string) string {
+	t.Helper()
+	data, err := os.ReadFile(filepath.Join(root, "kratos-kit.toml"))
+	if err != nil {
+		t.Fatalf("read metadata: %v", err)
+	}
+	return string(data)
+}
+
+// TestComponentListUnknownAppErrors pins that an app name the registry does
+// not know is an error, not an empty listing.
+func TestComponentListUnknownAppErrors(t *testing.T) {
+	registryWithComponents(t)
+	_, stderr, code := runWithCatalog(t, &fakeToolRunner{t: t}, manifestCatalog{manifests: v1Manifests()}, "component", "list", "guest")
+	if code == 0 {
+		t.Fatal("app component list with an unknown app succeeded, want an error")
+	}
+	if !strings.Contains(stderr, "guest") {
+		t.Errorf("stderr = %q, want the unknown app mentioned", stderr)
+	}
+}
+
+// TestComponentListRequiresMetadata pins the missing-metadata contract: a
+// project without kratos-kit.toml errors with a project init hint and does
+// not create the file.
+func TestComponentListRequiresMetadata(t *testing.T) {
+	newTestProject(t, "example.com/xianke")
+	_, stderr, code := runWithCatalog(t, &fakeToolRunner{t: t}, manifestCatalog{manifests: v1Manifests()}, "component", "list", "fulfillment")
+	if code == 0 {
+		t.Fatal("app component list without metadata succeeded, want an error")
+	}
+	if !strings.Contains(stderr, "project init") {
+		t.Errorf("stderr = %q, want a project init hint", stderr)
+	}
+	if _, err := os.Stat(filepath.Join(mustGetwd(t), "kratos-kit.toml")); err == nil {
+		t.Fatal("app component list created metadata itself")
+	}
+}

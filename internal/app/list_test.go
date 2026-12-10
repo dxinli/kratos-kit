@@ -7,6 +7,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/dxinli/kratos-kit/internal/component"
 )
 
 // fakeAppCatalog is a component.Catalog backed by a fixed name set, so app
@@ -31,6 +33,10 @@ func (f fakeAppCatalog) Known(name string) (bool, error) {
 
 func (f fakeAppCatalog) Open(name string) (fs.FS, error) {
 	return nil, fs.ErrNotExist
+}
+
+func (f fakeAppCatalog) Manifest(name string) (component.Manifest, error) {
+	return component.Manifest{}, fs.ErrNotExist
 }
 
 // registryFixture is a project with metadata and a service app.

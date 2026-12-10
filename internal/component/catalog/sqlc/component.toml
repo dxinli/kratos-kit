@@ -1,0 +1,23 @@
+# sqlc — 代码生成组件：数据后端（generator = "data"），依赖 postgres。
+# migrations / sqlc.yaml / queries 由本组件创建（#25+）。
+schema = 1
+name = "sqlc"
+category = "codegen"
+layers = ["service"]
+requires = ["postgres"]
+description = "sqlc data backend: migrations, queries and generated models for gen data."
+generator = "data"
+modules = []
+tools = [
+  { name = "sqlc", manager = "mise", default = "v1.30.0", min = "v1.27.0" },
+]
+files = [
+  { src = "files/sqlc.yaml.tmpl", dst = "sqlc.yaml" },
+  { src = "files/migrations/.gitkeep.tmpl", dst = "migrations/.gitkeep" },
+  { src = "files/queries/dummy.sql.tmpl", dst = "internal/data/queries/dummy.sql" },
+]
+proto_files = []
+proto_fields = []
+seams = [
+  { target = "internal/data/data.go", marker = "providers", template = "seams/providers.txt.tmpl" },
+]

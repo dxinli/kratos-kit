@@ -36,5 +36,6 @@ func newAppCommand(runner tool.ToolRunner, catalog component.Catalog) *cobra.Com
 	}
 	cmd.AddCommand(newNewCommand(runner))
 	cmd.AddCommand(newListCommand(catalog))
+	cmd.AddCommand(newComponentCommand(catalog))
 	return cmd
 }

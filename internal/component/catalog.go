@@ -9,15 +9,16 @@ import (
 	"embed"
 	"fmt"
 	"io/fs"
-	"path"
-	"sort"
 	"strings"
+	"sync"
 )
 
 //go:embed catalog/**
 var embeddedCatalog embed.FS
 
-// Catalog reads the kit's component definitions.
+// Catalog reads the kit's component definitions. Manifests are served
+// through the Manifest method, so a command can list a component's
+// metadata without touching the embedded filesystem.
 type Catalog interface {
 	// Components returns the sorted names of the components the catalog
 	// provides.
@@ -25,33 +26,47 @@ type Catalog interface {
 	// Known reports whether the catalog provides the named component.
 	Known(name string) (bool, error)
 	// Open returns the embedded filesystem of one component directory,
-	// rooted at that directory, reporting a descriptive error for an unknown
-	// name.
+	// rooted at that directory, reporting a descriptive error for an
+	// unknown name.
 	Open(name string) (fs.FS, error)
+	// Manifest returns the manifest of the named component, reporting a
+	// descriptive error for an unknown name.
+	Manifest(name string) (Manifest, error)
 }
 
 // EmbeddedCatalog is the production Catalog: the components embedded in the
-// kit binary under internal/component/catalog.
-type EmbeddedCatalog struct{}
+// kit binary under internal/component/catalog. Manifests are parsed and
+// validated once, on first use; every value copy shares that one load.
+type EmbeddedCatalog struct {
+	once sync.Once
+	svc  *Service
+	err  error
+}
+
+// service lazily builds the manifest-aware service of the embedded catalog.
+func (c EmbeddedCatalog) service() (*Service, error) {
+	c.once.Do(func() {
+		root, err := fs.Sub(embeddedCatalog, "catalog")
+		if err != nil {
+			c.err = err
+			return
+		}
+		c.svc, c.err = LoadCatalog(root)
+	})
+	return c.svc, c.err
+}
 
 // Components returns the sorted names of the embedded components.
-func (EmbeddedCatalog) Components() []string {
-	entries, err := fs.ReadDir(embeddedCatalog, "catalog")
+func (c EmbeddedCatalog) Components() []string {
+	svc, err := c.service()
 	if err != nil {
 		return nil
 	}
-	var names []string
-	for _, entry := range entries {
-		if entry.IsDir() {
-			names = append(names, entry.Name())
-		}
-	}
-	sort.Strings(names)
-	return names
+	return svc.Components()
 }
 
 // Known reports whether the catalog provides the named component.
-func (EmbeddedCatalog) Known(name string) (bool, error) {
+func (c EmbeddedCatalog) Known(name string) (bool, error) {
 	if name == "" {
 		return false, fmt.Errorf("component name is required")
 	}
@@ -60,15 +75,15 @@ func (EmbeddedCatalog) Known(name string) (bool, error) {
 			return false, fmt.Errorf("invalid component name %q", name)
 		}
 	}
-	_, err := fs.Stat(embeddedCatalog, path.Join("catalog", name))
+	svc, err := c.service()
 	if err != nil {
-		return false, nil
+		return false, err
 	}
-	return true, nil
+	return svc.Known(name)
 }
 
 // Open returns the embedded filesystem of one component directory.
-func (EmbeddedCatalog) Open(name string) (fs.FS, error) {
+func (c EmbeddedCatalog) Open(name string) (fs.FS, error) {
 	if name == "" {
 		return nil, fmt.Errorf("component name is required")
 	}
@@ -77,9 +92,18 @@ func (EmbeddedCatalog) Open(name string) (fs.FS, error) {
 			return nil, fmt.Errorf("invalid component name %q", name)
 		}
 	}
-	dir := path.Join("catalog", name)
-	if _, err := fs.Stat(embeddedCatalog, dir); err != nil {
-		return nil, fmt.Errorf("unknown component %q: %v", name, err)
+	svc, err := c.service()
+	if err != nil {
+		return nil, err
 	}
-	return fs.Sub(embeddedCatalog, dir)
+	return svc.Open(name)
+}
+
+// Manifest returns the manifest of one embedded component.
+func (c EmbeddedCatalog) Manifest(name string) (Manifest, error) {
+	svc, err := c.service()
+	if err != nil {
+		return Manifest{}, err
+	}
+	return svc.Manifest(name)
 }
