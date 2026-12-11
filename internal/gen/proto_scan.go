@@ -437,3 +437,48 @@ func settersFrom(request *protoMessage) string {
 	}
 	return strings.Join(setters, ", ")
 }
+
+// scanFileContent walks one proto file's content and reports its messages and
+// rpcs of every named service to the visitor.
+func scanFileContent(content string, visit func(kind, name string, fields []protoField, rpc protoRPC)) error {
+	lines := strings.Split(content, "\n")
+	var (
+		inBody   bool
+		bodyKind string
+		bodyName string
+		depth    int
+		pending  []protoField
+	)
+	for _, raw := range lines {
+		line := strings.TrimSpace(raw)
+		switch {
+		case strings.HasPrefix(line, "message "):
+			name := strings.TrimSuffix(strings.TrimPrefix(line, "message "), "{")
+			inBody, bodyKind, bodyName, depth, pending = true, "message", strings.TrimSpace(name), 1, nil
+		case strings.HasPrefix(line, "service "):
+			name := strings.TrimSuffix(strings.TrimPrefix(line, "service "), "{")
+			inBody, bodyKind, bodyName, depth = true, "service", strings.TrimSpace(name), 1
+		case strings.HasPrefix(line, "rpc ") && bodyKind == "service":
+			if rpc, ok := parseRPC(line); ok {
+				visit("rpc", "", nil, rpc)
+			}
+		case inBody && line == "}":
+			depth--
+			if depth == 0 {
+				if bodyKind == "message" {
+					visit("message", bodyName, pending, protoRPC{})
+				}
+				inBody = false
+			}
+		case inBody:
+			depth += strings.Count(line, "{") + strings.Count(line, "(")
+			depth -= strings.Count(line, "}") + strings.Count(line, ")")
+			if bodyKind == "message" {
+				if name, typ, ok := parseMessageField(line); ok {
+					pending = append(pending, protoField{Name: name, Type: typ})
+				}
+			}
+		}
+	}
+	return nil
+}
