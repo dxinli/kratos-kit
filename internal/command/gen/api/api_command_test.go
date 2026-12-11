@@ -799,6 +799,8 @@ option go_package = "`+genModule+`/api/fulfillment/v1;v1";
 // InventoryService 手写契约：count 是复杂业务，无注解。
 service InventoryService {
   rpc CountSku(CountSkuRequest) returns (CountSkuResponse);
+  rpc Snapshot(SnapshotRequest) returns (SnapshotResponse);
+  rpc Ping(PingRequest) returns (PingResponse);
 }
 
 message CountSkuRequest {
@@ -807,6 +809,19 @@ message CountSkuRequest {
 
 message CountSkuResponse {
   int32 count = 1;
+}
+
+message SnapshotRequest {
+}
+
+message SnapshotResponse {
+  google.protobuf.Timestamp at = 1;
+}
+
+message PingRequest {
+}
+
+message PingResponse {
 }
 `)
 	if _, _, code := runAPI(t, "api", apiApp, "--proto", "api/fulfillment/v1/inventory.proto"); code != 0 {
@@ -825,6 +840,13 @@ message CountSkuResponse {
 		"type InventoryUsecase struct{}",
 		"func (uc *InventoryUsecase) CountSku(ctx context.Context, sku string) (int32, error) {",
 		"// TODO 手写业务。",
+		"return 0, nil",
+		// Message-shaped results fall back to any with a nil zero.
+		"func (uc *InventoryUsecase) Snapshot(ctx context.Context) (any, error) {",
+		"return nil, nil",
+		// Empty responses return only error.
+		"func (uc *InventoryUsecase) Ping(ctx context.Context) (error) {",
+		"return nil",
 	} {
 		assertContains2(t, bizService, want)
 	}
