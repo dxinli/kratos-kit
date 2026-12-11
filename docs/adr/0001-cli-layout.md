@@ -27,7 +27,7 @@ kratos-kit 采用根 `main.go` 拥有命令树、`internal/command/<domain>` 领
 
 ## Update 2026-12-11
 
-修正命令包内部结构：**有子命令的组包（包括只有 1 个子命令的 `project`）必须按 kratos `cmd/kratos/internal/proto` 的形状拆成子包**——组包只放 `NewCommand(...)` 并 `AddCommand` 各叶子，每个叶子命令一个子包，各自导出 `NewCommand(...)`。没有子命令的域包保持平铺。
+修正命令包内部结构：**有子命令的组包（包括只有 1 个子命令的 `project`）必须按 kratos `cmd/kratos/internal/proto` 的形状拆成子包**——组包只放 `NewCommand(...)`（默认 `RunE` 为 `cmd.Help()`）并 `AddCommand` 各叶子，每个叶子命令一个子包，各自导出 `NewCommand(...)`。没有子命令的域包保持平铺。
 
 目标结构：
 
@@ -63,7 +63,7 @@ kratos 的 `project` 包放的是根级命令（`new.go` / `add.go`），不存�
 
 `new` 与 `init` 同属 project 领域，CLI 从 `kratos-kit new` 改为 `kratos-kit project new`；根级 `new` 删除。这是唯一一次用户可见的命令名变更；仓库无 tag/release，未保留别名。
 
-依赖注入点（`ToolRunner` / `Catalog`）经由各包的 `NewCommand(runner, catalog)` 参数下传；`main.NewDeps()` 是唯一生产实现选择点，`Deps` 只作为 `executeWith` 的测试接缝。
+每个命令包只导出恰好一个 `NewCommand(...)`，依赖作为参数；`NewCommandWith` 已删除。`main.NewDeps()` 是唯一生产实现选择点，`Deps` 只作为 `executeWith` 的测试接缝。
 
 实现补充：测试随被测实现移动（白盒测试与实现同包，如 `internal/command/gen/data`、`internal/command/gen/api`、`internal/command/app/new`、`internal/command/project/new`、`internal/command/project/init`）；项目命令的黑盒 fixture 放 `internal/command/project/internal/projecttest`，app 子树的黑盒 helper 放 `internal/command/app/internal/apptest`。应用路径、输出根与全局唯一性检查下沉到 `internal/apppath`（`AppPaths`、`CheckAvailable`）；`--layout` 模板源、ref/commit 钉扎与元数据记录下沉到 `internal/layout`（`Source`、`Resolve`、`Record`）；`findProjectRoot`、module 路径与 go 版本读取复用 `internal/gomod`，不在命令包里保留重复实现。
 
@@ -71,10 +71,10 @@ kratos 的 `project` 包放的是根级命令（`new.go` / `add.go`），不存�
 
 命令实现从 `internal/<domain>` 迁到 `internal/command/<domain>`，让“命令”与“工具”在目录上可区分，而不是靠包名记忆。规则按层级统一：
 
-- `internal/command/**` 中**不含 `internal` 段**的包是命令节点，必须导出 `NewCommand`，并与 Cobra 命令树一一对应。
+- `internal/command/**` 中**不含 `internal` 段**的包是命令节点，必须恰好导出一个 `NewCommand(...)`，并与 Cobra 命令树一一对应。
 - 命令子树私有的工具/资源放 `<子树>/internal/<name>`（如 `internal/command/app/new/internal/templates`、`internal/command/app/internal/apptest`）。Go 的 `internal` 可见性保证只有该子树能 import，无需另造约定。
 - 共享领域工具放顶层 `internal/<concept>`（`component`、`apppath`、`layout`、`meta`、`proto`、`rewrite`、`tool` 等），且不得 import `internal/command/**`；依赖方向单向：命令 → 共享工具，私有工具 → 所属命令子树。
 - 应用路径包由 `internal/layout` 改名 `internal/apppath`，避免与 `--layout` 模板源概念（GLOSSARY 的 `layout`）撞名。
-- 布局测试检查上述规则：命令节点导出 `NewCommand`、cobra 只在命令区、顶层工具不 import 命令。
+- 布局测试检查上述规则：命令节点恰好一个 `NewCommand(...)`、禁止 `NewCommandWith`、cobra 只在命令区、顶层工具不 import 命令。
 
 命名空间迁移本身是纯路径移动，命令名、flag、help 文本与退出码不变；`new` → `project new` 是随后的一次独立 CLI 变更，见上。
