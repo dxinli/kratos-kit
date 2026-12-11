@@ -50,6 +50,7 @@ func runGenDataDownstream(cmd *cobra.Command, root string, app meta.App, opts da
 			Check:       opts.check,
 			Stdout:      cmd.OutOrStdout(),
 		},
+		appDir:  filepath.ToSlash(filepath.Join("app", app.Layer, app.Name)),
 		apiPath: apiPaths[0],
 		module:  module,
 	}

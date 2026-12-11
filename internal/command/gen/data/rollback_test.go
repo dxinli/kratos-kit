@@ -64,3 +64,32 @@ func TestGenDataDownstreamFailureRollsBack(t *testing.T) {
 		t.Errorf("failed gen data --downstream left the tree changed:\n--before--\n%s\n--after--\n%s", before, after)
 	}
 }
+
+// TestGenDataBuildFailureRollsBack proves the final build step is part of the
+// rollback contract in both modes: a failed compile restores the snapshot and
+// removes every created file.
+func TestGenDataBuildFailureRollsBack(t *testing.T) {
+	t.Run("table", func(t *testing.T) {
+		root := genFixtureApp(t)
+		before := projectSnapshot(t, root)
+		_, _, code := runGenWith(t, &genFakeRunner{t: t, failAt: "build"}, root, "data", "fulfillment", "--all")
+		if code == 0 {
+			t.Fatal("gen data with a failing build step succeeded, want failure")
+		}
+		if after := projectSnapshot(t, root); before != after {
+			t.Errorf("failed build left the tree changed:\n%s", diffTrees(t, before, after))
+		}
+	})
+
+	t.Run("downstream", func(t *testing.T) {
+		root := newDownstreamProject(t)
+		before := projectSnapshot(t, root)
+		_, _, code := runGenWith(t, &fakeRunner{t: t, failAt: "build"}, root, "data", "staff", "--downstream", "fulfillment.StoreService")
+		if code == 0 {
+			t.Fatal("gen data --downstream with a failing build step succeeded, want failure")
+		}
+		if after := projectSnapshot(t, root); before != after {
+			t.Errorf("failed build left the tree changed:\n--before--\n%s\n--after--\n%s", before, after)
+		}
+	})
+}

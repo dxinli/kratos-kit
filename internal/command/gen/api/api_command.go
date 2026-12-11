@@ -3,6 +3,7 @@ package api
 import (
 	"fmt"
 	"io"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -174,11 +175,11 @@ type apiRun struct {
 	planned []apiServicePlan
 	// changes holds the materialized file writes in order.
 	changes []rewrite.Change
-	// touched maps each file this run writes to its new content, so a failed
-	// run restores exactly what it changed.
+	// touched maps each file this run plans to write to its planned content,
+	// so a duplicate change is dropped (idempotency).
 	touched map[string]string
 	// snapshot maps each file this run writes to its pre-run content (empty
-	// when the file did not exist), spanning plan and apply phases.
+	// when the file did not exist), deciding the change's Create flag.
 	snapshot map[string]string
 }
 
@@ -760,24 +761,13 @@ func (r *apiRun) check() error {
 // documented order: preflight, api (buf), wire, tidy, build. Any failure
 // rolls the whole run back.
 func (r *apiRun) apply() error {
-	snapshot := map[string]string{}
-	for _, change := range r.changes {
-		path := filepath.Join(r.root, filepath.FromSlash(change.Path))
-		if data, err := os.ReadFile(path); err == nil {
-			snapshot[change.Path] = string(data)
-		}
-	}
-
-	// created records files the run introduces, including the generated CRUD
-	// protos; rollback deletes them so a failed run leaves no new files.
-	created := []string{}
+	// The app directory and the API proto directory are the rollback
+	// authority: tools (buf, wire) rewrite files no change entry tracks
+	// (wire_gen.go, *.pb.go), so the pre-run tree is what a failure restores.
+	dirs := []string{r.appDir, r.protosDir}
+	preContents := snapshotDirs(r.root, dirs)
 	fail := func(err error) error {
-		for path, content := range snapshot {
-			_ = os.WriteFile(filepath.Join(r.root, filepath.FromSlash(path)), []byte(content), 0o644)
-		}
-		for _, path := range created {
-			_ = os.Remove(filepath.Join(r.root, filepath.FromSlash(path)))
-		}
+		restoreDirs(r.root, dirs, preContents)
 		return err
 	}
 
@@ -790,13 +780,9 @@ func (r *apiRun) apply() error {
 		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 			return fail(fmt.Errorf("create directory for %s: %w", change.Path, err))
 		}
-		if snapshot[change.Path] == change.Content {
+		if string(preContents[change.Path]) == change.Content {
 			continue // byte-identical: hand-edited or already generated
 		}
-		if _, err := os.Stat(path); os.IsNotExist(err) {
-			created = append(created, change.Path)
-		}
-		r.touched[change.Path] = snapshot[change.Path]
 		if err := os.WriteFile(path, []byte(change.Content), 0o644); err != nil {
 			return fail(fmt.Errorf("write %s: %w", change.Path, err))
 		}
@@ -828,6 +814,66 @@ func (r *apiRun) apply() error {
 		fmt.Fprintf(r.opts.Stdout, "  %s: %s\n", c.Kind, c.Path)
 	}
 	return nil
+}
+
+// snapshotDirs records every file under dirs with its content, keyed by
+// project-relative slash path. It is the rollback authority for the files a
+// run writes directly plus the artifacts buf and wire rewrite.
+func snapshotDirs(root string, dirs []string) map[string][]byte {
+	snapshot := map[string][]byte{}
+	for _, dir := range dirs {
+		_ = filepath.WalkDir(filepath.Join(root, filepath.FromSlash(dir)), func(path string, entry fs.DirEntry, err error) error {
+			if err != nil || entry.IsDir() {
+				return nil
+			}
+			rel := filepath.ToSlash(strings.TrimPrefix(path, root+string(filepath.Separator)))
+			if data, err := os.ReadFile(path); err == nil {
+				snapshot[rel] = data
+			}
+			return nil
+		})
+	}
+	return snapshot
+}
+
+// restoreDirs rewrites every snapshotted file, removes files created since
+// the snapshot, and prunes the directories the run emptied.
+func restoreDirs(root string, dirs []string, snapshot map[string][]byte) {
+	for rel, data := range snapshot {
+		_ = os.WriteFile(filepath.Join(root, filepath.FromSlash(rel)), data, 0o644)
+	}
+	for _, dir := range dirs {
+		full := filepath.Join(root, filepath.FromSlash(dir))
+		_ = filepath.WalkDir(full, func(path string, entry fs.DirEntry, err error) error {
+			if err != nil || entry.IsDir() {
+				return nil
+			}
+			rel := filepath.ToSlash(strings.TrimPrefix(path, root+string(filepath.Separator)))
+			if _, ok := snapshot[rel]; !ok {
+				_ = os.Remove(path)
+			}
+			return nil
+		})
+		pruneEmptyDirs(full)
+	}
+}
+
+// pruneEmptyDirs removes directories below dir that are now empty.
+func pruneEmptyDirs(dir string) {
+	var dirs []string
+	_ = filepath.WalkDir(dir, func(path string, entry fs.DirEntry, err error) error {
+		if err != nil || !entry.IsDir() {
+			return nil
+		}
+		dirs = append(dirs, path)
+		return nil
+	})
+	sort.Sort(sort.Reverse(sort.StringSlice(dirs)))
+	for _, path := range dirs {
+		if entries, err := os.ReadDir(path); err == nil && len(entries) == 0 {
+			_ = os.Remove(path)
+		}
+	}
 }
 
 // addChange records one planned write; a byte-identical content means the

@@ -81,11 +81,10 @@ func Run(opts Options) error {
 	}
 
 	r := &genRun{
-		opts:    opts,
-		root:    opts.ProjectRoot,
-		appDir:  appDir,
-		module:  module,
-		touched: map[string]string{},
+		opts:   opts,
+		root:   opts.ProjectRoot,
+		appDir: appDir,
+		module: module,
 	}
 	if r.opts.DryRun || r.opts.Check {
 		if err := r.plan(tables); err != nil {
@@ -149,13 +148,11 @@ type genRun struct {
 	// content, so re-planning the same content is dropped (idempotency). It
 	// is not the rollback snapshot.
 	plannedContent map[string]string
-	// touched maps each file this run writes to its pre-run content, so a
-	// failed run restores exactly what it changed.
-	touched map[string]string
-	// preExisting records every file under the app directory before the run,
-	// so a failed run removes tool-created artifacts (sqlc models, wire_gen,
-	// conf.pb.go) that no change entry tracks.
-	preExisting map[string]bool
+	// preContents is the app directory's content before the run, so a failed
+	// run restores what it changed and removes every file it created —
+	// including the tool artifacts (sqlc models, wire_gen, conf.pb.go) that
+	// no change entry tracks.
+	preContents map[string][]byte
 }
 
 // tablePlan is one table's generation inputs after the migration and models
@@ -320,7 +317,7 @@ func (r *genRun) implData(p tablePlan) dataImplData {
 // sqlc code and re-runs wire (and builds, proving the generated layer
 // compiles).
 func (r *genRun) execute(tables []table) error {
-	r.preExisting = scanTree(r.root, r.appDir)
+	r.preContents = snapshotTree(r.root, r.appDir)
 	if err := r.planTables(tables, "queries"); err != nil {
 		return err
 	}
@@ -388,15 +385,11 @@ func (r *genRun) readFileOrZero(path string) string {
 	return string(data)
 }
 
-// applyAndSnapshot writes the planned files, snapshotting their pre-run
-// content for rollback. The snapshot spans every phase of one run (queries,
-// then the implementations): a path already recorded keeps its original
-// content, so a failure in the second phase still restores the tree the run
-// started from.
+// applyAndSnapshot writes the planned files. The app directory's pre-run
+// content (r.preContents) is the rollback authority: a path already recorded
+// keeps its original content, so a failure in the second phase still restores
+// the tree the run started from.
 func (r *genRun) applyAndSnapshot() error {
-	if r.touched == nil {
-		r.touched = map[string]string{}
-	}
 	for _, c := range r.changes {
 		if c.Content == "" {
 			continue
@@ -420,13 +413,6 @@ func (r *genRun) applyAndSnapshot() error {
 		if readErr == nil && string(data) == string(old) {
 			continue // byte-identical: nothing to write, nothing to roll back
 		}
-		if _, recorded := r.touched[c.Path]; !recorded {
-			if readErr == nil {
-				r.touched[c.Path] = string(old)
-			} else {
-				r.touched[c.Path] = ""
-			}
-		}
 		if err := os.WriteFile(path, data, 0o644); err != nil {
 			return fmt.Errorf("write %s: %v", c.Path, err)
 		}
@@ -434,59 +420,52 @@ func (r *genRun) applyAndSnapshot() error {
 	return nil
 }
 
-// rollback restores every file this run changed, deleting created files and
-// the tool artifacts that did not exist before the run.
+// rollback restores the app directory to its pre-run snapshot: changed files
+// get their old bytes back, created files (including tool artifacts) are
+// removed, and directories the run emptied are pruned.
 func (r *genRun) rollback() {
-	for path, old := range r.touched {
-		full := filepath.Join(r.root, filepath.FromSlash(path))
-		if old == "" {
-			_ = os.Remove(full)
-			continue
-		}
-		_ = os.WriteFile(full, []byte(old), 0o644)
-	}
-	r.removeNewFiles()
+	restoreTree(r.root, r.appDir, r.preContents)
 }
 
-// removeNewFiles deletes files under the app directory that did not exist
-// before the run and prunes directories the run emptied. Tools write
-// artifacts (sqlc models, wire_gen.go, conf.pb.go) that no touched entry
-// tracks, so the pre-run tree is the authority.
-func (r *genRun) removeNewFiles() {
-	if r.preExisting == nil || r.appDir == "" {
-		return
-	}
-	dir := filepath.Join(r.root, filepath.FromSlash(r.appDir))
-	removed := []string{}
-	_ = filepath.WalkDir(dir, func(path string, entry os.DirEntry, err error) error {
-		if err != nil || entry.IsDir() {
-			return nil
-		}
-		rel := filepath.ToSlash(strings.TrimPrefix(path, r.root+string(filepath.Separator)))
-		if !r.preExisting[rel] {
-			removed = append(removed, path)
-		}
-		return nil
-	})
-	sort.Sort(sort.Reverse(sort.StringSlice(removed)))
-	for _, path := range removed {
-		_ = os.Remove(path)
-	}
-	pruneEmptyDirs(dir)
-}
-
-// scanTree records every existing file under dir, keyed by project-relative
-// slash path.
-func scanTree(root, dir string) map[string]bool {
-	existing := map[string]bool{}
+// snapshotTree records every file under dir with its content, keyed by
+// project-relative slash path. It is the authority a failed run rolls back
+// to, including the artifacts tools rewrite outside the change list.
+func snapshotTree(root, dir string) map[string][]byte {
+	snapshot := map[string][]byte{}
 	_ = filepath.WalkDir(filepath.Join(root, filepath.FromSlash(dir)), func(path string, entry os.DirEntry, err error) error {
 		if err != nil || entry.IsDir() {
 			return nil
 		}
-		existing[filepath.ToSlash(strings.TrimPrefix(path, root+string(filepath.Separator)))] = true
+		rel := filepath.ToSlash(strings.TrimPrefix(path, root+string(filepath.Separator)))
+		if data, err := os.ReadFile(path); err == nil {
+			snapshot[rel] = data
+		}
 		return nil
 	})
-	return existing
+	return snapshot
+}
+
+// restoreTree rewrites every snapshotted file, removes files created since
+// the snapshot, and prunes directories the run emptied.
+func restoreTree(root, dir string, snapshot map[string][]byte) {
+	if snapshot == nil {
+		return
+	}
+	for rel, data := range snapshot {
+		_ = os.WriteFile(filepath.Join(root, filepath.FromSlash(rel)), data, 0o644)
+	}
+	full := filepath.Join(root, filepath.FromSlash(dir))
+	_ = filepath.WalkDir(full, func(path string, entry os.DirEntry, err error) error {
+		if err != nil || entry.IsDir() {
+			return nil
+		}
+		rel := filepath.ToSlash(strings.TrimPrefix(path, root+string(filepath.Separator)))
+		if _, ok := snapshot[rel]; !ok {
+			_ = os.Remove(path)
+		}
+		return nil
+	})
+	pruneEmptyDirs(full)
 }
 
 // pruneEmptyDirs removes directories below dir that are now empty.
@@ -587,28 +566,9 @@ func (r *genRun) loadModels() ([]modelTable, error) {
 // in the documented order: preflight, conf, api, wire, tidy, build. Any
 // failure rolls the whole run back.
 func (r *genRun) apply() error {
-	r.preExisting = scanTree(r.opts.ProjectRoot, r.appDir)
-	snapshot := map[string]string{}
-	for _, change := range r.changes {
-		path := filepath.Join(r.opts.ProjectRoot, filepath.FromSlash(change.Path))
-		if _, err := os.Stat(path); err == nil {
-			data, err := os.ReadFile(path)
-			if err != nil {
-				return fmt.Errorf("read %s: %w", change.Path, err)
-			}
-			snapshot[change.Path] = string(data)
-		}
-	}
-
-	// created records files the run introduces; rollback deletes them.
-	created := []string{}
+	r.preContents = snapshotTree(r.opts.ProjectRoot, r.appDir)
 	fail := func(err error) error {
-		for path, content := range snapshot {
-			_ = os.WriteFile(filepath.Join(r.opts.ProjectRoot, filepath.FromSlash(path)), []byte(content), 0o644)
-		}
-		for _, path := range created {
-			_ = os.Remove(filepath.Join(r.opts.ProjectRoot, filepath.FromSlash(path)))
-		}
+		r.rollback()
 		return err
 	}
 
@@ -619,9 +579,6 @@ func (r *genRun) apply() error {
 		path := filepath.Join(r.opts.ProjectRoot, filepath.FromSlash(change.Path))
 		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 			return fail(fmt.Errorf("create directory for %s: %w", change.Path, err))
-		}
-		if _, err := os.Stat(path); os.IsNotExist(err) {
-			created = append(created, change.Path)
 		}
 		if err := os.WriteFile(path, []byte(change.Content), 0o644); err != nil {
 			return fail(fmt.Errorf("write %s: %w", change.Path, err))
@@ -656,7 +613,10 @@ func (r *genRun) apply() error {
 	if err := r.opts.Runner.Tidy(req); err != nil {
 		return fail(err)
 	}
-	return r.opts.Runner.Build(req)
+	if err := r.opts.Runner.Build(req); err != nil {
+		return fail(err)
+	}
+	return nil
 }
 
 // needsConfRegeneration reports whether the plan touched a proto file, so
