@@ -52,7 +52,7 @@ func (p AppPaths) ComposeFile() string {
 	return path.Join("deploy", "compose", "services", p.Name+".yml")
 }
 
-// ComposeTemplate is the layout's Compose template for the layer.
+// ComposeTemplate is the embedded app template path for the layer's Compose fragment.
 func (p AppPaths) ComposeTemplate() string {
 	return path.Join("compose", string(p.Layer)+".yml.tmpl")
 }
@@ -60,7 +60,7 @@ func (p AppPaths) ComposeTemplate() string {
 // DockerFile is the application's Dockerfile.
 func (p AppPaths) DockerFile() string { return path.Join("deploy", "docker", p.Name+".Dockerfile") }
 
-// DockerTemplate is the layout's Dockerfile template for the layer.
+// DockerTemplate is the embedded app template path for the layer's Dockerfile.
 func (p AppPaths) DockerTemplate() string {
 	return path.Join("docker", string(p.Layer)+".Dockerfile.tmpl")
 }
@@ -101,10 +101,10 @@ func CheckAvailable(root, name string) error {
 // OutputRoots lists every path that must be absent before generating name.
 func OutputRoots(name string) []string {
 	service := NewAppPaths(Service, name)
-	other := NewAppPaths(Interface, name)
+	interfaceApp := NewAppPaths(Interface, name)
 	return []string{
 		service.AppDir(),
-		other.AppDir(),
+		interfaceApp.AppDir(),
 		service.APIDir(),
 		service.ComposeFile(),
 		service.DockerFile(),

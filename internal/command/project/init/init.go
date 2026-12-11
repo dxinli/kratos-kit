@@ -11,6 +11,7 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"github.com/dxinli/kratos-kit/internal/apppath"
 	"github.com/dxinli/kratos-kit/internal/gomod"
 	"github.com/dxinli/kratos-kit/internal/layout"
 	"github.com/dxinli/kratos-kit/internal/meta"
@@ -125,7 +126,7 @@ func projectName(module string) string {
 // or the module-last-segment fallback.
 func scanApps(root, module string) ([]meta.App, error) {
 	var apps []meta.App
-	for _, layer := range []string{"service", "interface"} {
+	for _, layer := range []string{apppath.Service, apppath.Interface} {
 		layerDir := filepath.Join(root, "app", layer)
 		entries, err := os.ReadDir(layerDir)
 		if err != nil {
