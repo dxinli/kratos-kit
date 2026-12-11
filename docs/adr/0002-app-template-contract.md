@@ -6,10 +6,10 @@
 
 下面的文件集与说明以本节为准；未提及的部分继续有效。
 
-`app new` 的模板内嵌在 kratos-kit 的 `internal/app/templates`，不随 layout 分发；layout 保持纯净，`new` 排除 `tools/kratos-kit/templates/**`。模板按四个输出根组织：
+`app new` 的模板内嵌在 kratos-kit 的 `internal/command/app/new/internal/templates`，不随 layout 分发；layout 保持纯净，`new` 排除 `tools/kratos-kit/templates/**`。模板按四个输出根组织：
 
 ```text
-internal/app/templates/
+internal/command/app/new/internal/templates/
   app/{base,service,interface}/**
   api/{{.Name}}/v1/{{.Name}}.proto.tmpl
   compose/{service,interface}.yml.tmpl
