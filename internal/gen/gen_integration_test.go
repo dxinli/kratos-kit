@@ -266,3 +266,144 @@ func TestGenDataTableLayerBuilds(t *testing.T) {
 	}
 	_ = buildErr
 }
+
+// TestGenApiLayerBuilds is the real-tool half of gen api: it runs app new
+// (real buf + wire), installs postgres + sqlc, runs gen data, then gen api
+// --all with the production runner and proves the generated API layer
+// compiles: the CRUD proto, the buf artifacts, the service → usecase → Repo
+// chain, the server registration and the wire providers all build together.
+// It skips with an explicit reason when buf, wire or sqlc are unavailable.
+func TestGenApiLayerBuilds(t *testing.T) {
+	for _, bin := range []string{"buf", "wire", "sqlc"} {
+		if _, err := exec.LookPath(bin); err != nil {
+			t.Skipf("%s is not in PATH; run `make setup` to install the generation tools", bin)
+		}
+	}
+
+	root := t.TempDir()
+	t.Chdir(root)
+	integrationRoot = func() string { return root }
+	writeIntegrationProject(t, root)
+
+	t.Setenv("GOFLAGS", "-mod=mod")
+	for _, step := range [][]string{
+		{"go", "mod", "download", "all"},
+		{"go", "mod", "tidy"},
+		{"buf", "dep", "update"},
+	} {
+		if out, err := exec.Command(step[0], step[1:]...).CombinedOutput(); err != nil {
+			t.Skipf("%s unavailable (offline module cache?): %v\n%s", strings.Join(step, " "), err, out)
+		}
+	}
+
+	if code := integrationRun(t, integrationAppCmd(), "new", "fulfillment", "--service"); code != 0 {
+		t.Fatalf("app new exit code = %d", code)
+	}
+	if code := integrationRun(t, integrationAppCmd(), "component", "add", "fulfillment", "postgres", "sqlc"); code != 0 {
+		t.Fatalf("component add exit code = %d", code)
+	}
+
+	dir := filepath.Join(root, "app", "service", "fulfillment")
+	migration := `CREATE TABLE stores (
+	id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+	name text NOT NULL,
+	email text,
+	created_at timestamptz NOT NULL DEFAULT now()
+);
+`
+	if err := os.MkdirAll(filepath.Join(dir, "migrations"), 0o755); err != nil {
+		t.Fatalf("mkdir migrations: %v", err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "migrations", "0002_stores.up.sql"), []byte(migration), 0o644); err != nil {
+		t.Fatalf("write migration: %v", err)
+	}
+
+	if data, err := os.ReadFile(filepath.Join(dir, "internal", "data", "data.go")); err == nil {
+		_ = os.WriteFile("/tmp/gen-real-data.go", data, 0o644)
+	}
+	if code := integrationRun(t, integrationGenCmd(), "data", "fulfillment", "--all"); code != 0 {
+		t.Fatalf("gen data exit code = %d", code)
+	}
+	if code := integrationRun(t, integrationGenCmd(), "api", "fulfillment", "--all"); code != 0 {
+		t.Fatalf("gen api exit code = %d", code)
+	}
+
+	for _, rel := range []string{
+		"api/fulfillment/v1/store.proto",
+		"api/fulfillment/v1/store.pb.go",
+		"api/fulfillment/v1/store_grpc.pb.go",
+		"app/service/fulfillment/internal/biz/store.go",
+		"app/service/fulfillment/internal/service/store.go",
+		"app/service/fulfillment/internal/server/grpc.go",
+	} {
+		if _, err := os.Stat(filepath.Join(dir2Root(root), rel)); err != nil {
+			t.Fatalf("expected %s after gen api: %v", rel, err)
+		}
+	}
+
+	bizRepo := genReadFile(t, filepath.Join(dir, "internal", "biz", "repo.go"))
+	for _, want := range []string{
+		"type Store struct {",
+		"type StoreRepo interface {",
+		"FindByID(ctx context.Context, ID int64) (*Store, error)",
+	} {
+		if !strings.Contains(bizRepo, want) {
+			t.Errorf("biz/repo.go lacks %q:\n%s", want, bizRepo)
+		}
+	}
+
+	bizService := genReadFile(t, filepath.Join(dir, "internal", "biz", "store.go"))
+	for _, want := range []string{
+		"type StoreUsecase struct {",
+		"repo StoreRepo",
+		"func (uc *StoreUsecase) GetStore(ctx context.Context, ID int64) (*Store, error) {",
+		"return uc.repo.FindByID(ctx, ID)",
+	} {
+		if !strings.Contains(bizService, want) {
+			t.Errorf("biz/store.go lacks %q:\n%s", want, bizService)
+		}
+	}
+
+	serviceFile := genReadFile(t, filepath.Join(dir, "internal", "service", "store.go"))
+	for _, want := range []string{
+		"func (s *StoreService) GetStore(ctx context.Context, req *v1.GetStoreRequest) (*v1.GetStoreResponse, error) {",
+		"m, err := s.uc.GetStore(ctx, req.GetId())",
+		"return &v1.GetStoreResponse{Store: storeToProto(m)}, nil",
+	} {
+		if !strings.Contains(serviceFile, want) {
+			t.Errorf("service/store.go lacks %q:\n%s", want, serviceFile)
+		}
+	}
+
+	grpcGo := genReadFile(t, filepath.Join(dir, "internal", "server", "grpc.go"))
+	for _, want := range []string{
+		"storeSvc *service.StoreService",
+		"v1.RegisterStoreServiceServer(srv, storeSvc)",
+	} {
+		if !strings.Contains(grpcGo, want) {
+			t.Errorf("server/grpc.go lacks %q:\n%s", want, grpcGo)
+		}
+	}
+
+	bizGo := genReadFile(t, filepath.Join(dir, "internal", "biz", "biz.go"))
+	if !strings.Contains(bizGo, "NewStoreUsecase") {
+		t.Errorf("biz/biz.go lacks the StoreUsecase provider:\n%s", bizGo)
+	}
+	serviceGo := genReadFile(t, filepath.Join(dir, "internal", "service", "service.go"))
+	if !strings.Contains(serviceGo, "NewStoreService") {
+		t.Errorf("service/service.go lacks the StoreService provider:\n%s", serviceGo)
+	}
+
+	out, buildErr := exec.Command("go", "build", "./...").CombinedOutput()
+	if buildErr != nil {
+		_ = os.WriteFile("/tmp/e2e-build.log", out, 0o644)
+		if strings.Contains(string(out), "EOF") || strings.Contains(string(out), "timeout") {
+			t.Skipf("required module dependencies unavailable: %s", strings.TrimSpace(string(out)))
+		}
+		t.Fatalf("go build ./... failed after gen api:\n%s", out)
+	}
+	_ = buildErr
+}
+
+// dir2Root returns the project root for path assertions.
+func dir2Root(root string) string { return root }

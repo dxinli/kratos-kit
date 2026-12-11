@@ -33,6 +33,7 @@ func NewCommandWith(runner tool.ToolRunner, catalog component.Catalog) *cobra.Co
 		},
 	}
 	cmd.AddCommand(newDataCommand(runner, catalog))
+	cmd.AddCommand(newAPICommand(runner))
 	return cmd
 }
 
