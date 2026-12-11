@@ -133,8 +133,15 @@ CREATE TABLE stores (
 // the tool-call sequence.
 func runGenWith(t *testing.T, runner tool.ToolRunner, root string, args ...string) (stdout, stderr string, code int) {
 	t.Helper()
+	return runGenWithCatalog(t, runner, &component.EmbeddedCatalog{}, root, args...)
+}
+
+// runGenWithCatalog is runGenWith with an injected component catalog, so
+// tests control what the installed components declare.
+func runGenWithCatalog(t *testing.T, runner tool.ToolRunner, catalog component.Catalog, root string, args ...string) (stdout, stderr string, code int) {
+	t.Helper()
 	var out, errOut bytes.Buffer
-	cmd := NewCommand(runner, &component.EmbeddedCatalog{})
+	cmd := NewCommand(runner, catalog)
 	if len(args) > 0 && args[0] == "data" {
 		args = args[1:]
 	}
