@@ -1,4 +1,4 @@
-package project_test
+package init_test
 
 import (
 	"bytes"
@@ -8,15 +8,17 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/dxinli/kratos-kit/internal/command/project"
+	projectinit "github.com/dxinli/kratos-kit/internal/command/project/init"
 )
 
-// runInit executes the project command group (init today), mirroring the
-// root's error handling: errors become exit code 1 and a single "Error:"
-// line on stderr.
+// runInit executes project init directly, mirroring the root's error
+// handling: errors become exit code 1 and a single "Error:" line on stderr.
 func runInit(t *testing.T, args ...string) (stdout, stderr string, code int) {
 	t.Helper()
-	cmd := project.NewProjectCommand()
+	if len(args) > 0 && args[0] == "init" {
+		args = args[1:]
+	}
+	cmd := projectinit.NewCommand()
 	cmd.SetArgs(args)
 	var out, errOut bytes.Buffer
 	cmd.SetOut(&out)

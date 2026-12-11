@@ -530,7 +530,7 @@ func appServiceDir() string {
 func runAPI(t *testing.T, args ...string) (stdout, stderr string, code int) {
 	t.Helper()
 	var out, errOut strings.Builder
-	cmd := NewCommandWith(&fakeRunner{t: t, writeArtifacts: true})
+	cmd := NewCommand(&fakeRunner{t: t, writeArtifacts: true})
 	if len(args) > 0 && args[0] == "api" {
 		args = args[1:]
 	}

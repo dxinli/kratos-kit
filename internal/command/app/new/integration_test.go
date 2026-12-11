@@ -148,7 +148,7 @@ require (
 
 tool github.com/google/wire/cmd/wire
 `)
-	// app new refuses an unregistered project; the fixture is what `new` produces.
+	// app new refuses an unregistered project; the fixture is what `project new` produces.
 	apptest.WriteFile(t, root, "kratos-kit.toml", "schema = 1\n\n[project]\nname = \"fixture\"\n")
 	// The interface proto imports google/api/annotations.proto for its HTTP
 	// rule; the service proto does not.

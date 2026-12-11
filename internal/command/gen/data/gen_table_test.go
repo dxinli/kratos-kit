@@ -134,7 +134,7 @@ CREATE TABLE stores (
 func runGenWith(t *testing.T, runner tool.ToolRunner, root string, args ...string) (stdout, stderr string, code int) {
 	t.Helper()
 	var out, errOut bytes.Buffer
-	cmd := NewCommandWith(runner, &component.EmbeddedCatalog{})
+	cmd := NewCommand(runner, &component.EmbeddedCatalog{})
 	if len(args) > 0 && args[0] == "data" {
 		args = args[1:]
 	}

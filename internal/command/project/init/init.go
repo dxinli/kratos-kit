@@ -1,4 +1,4 @@
-package project
+package init
 
 import (
 	"fmt"
@@ -12,20 +12,21 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/dxinli/kratos-kit/internal/gomod"
+	"github.com/dxinli/kratos-kit/internal/layout"
 	"github.com/dxinli/kratos-kit/internal/meta"
 	"github.com/dxinli/kratos-kit/internal/naming"
 )
 
 // initOptions carries the optional identity pins of project init. A local
 // --layout is recorded as a project-root-relative path; a git URL is recorded
-// with its resolved ref and commit, the same way new records it.
+// with its resolved ref and commit, the same way project new records it.
 type initOptions struct {
 	layout string
 	ref    string
 }
 
-// newInitCommand returns the kratos-kit project init command.
-func newInitCommand() *cobra.Command {
+// NewCommand returns the kratos-kit project init command.
+func NewCommand() *cobra.Command {
 	var opts initOptions
 	cmd := &cobra.Command{
 		Use:   "init",
@@ -91,7 +92,7 @@ func runInit(opts initOptions, stdout, stderr io.Writer) error {
 
 // initProject builds the project entry: name from the module's last segment,
 // layout/ref/commit only when the user pinned them. Git URLs resolve through
-// the same machinery new uses; a local path is stored relative to the project
+// the same machinery project new uses; a local path is stored relative to the project
 // root with forward slashes.
 func initProject(root string, module string, opts initOptions) (meta.Project, error) {
 	project := meta.Project{Name: projectName(module)}
@@ -99,51 +100,15 @@ func initProject(root string, module string, opts initOptions) (meta.Project, er
 	if opts.layout == "" {
 		return project, nil
 	}
-	if err := requireGit(); err != nil {
+	if err := layout.RequireGit(); err != nil {
 		return meta.Project{}, err
 	}
-	layout, err := resolveLayout(opts.layout, opts.ref)
+	source, err := layout.Resolve(opts.layout, opts.ref)
 	if err != nil {
 		return meta.Project{}, err
 	}
-	if layout.cleanup != nil {
-		defer func() { _ = layout.cleanup() }()
-	}
-	return layoutRecord(root, layout)
-}
-
-// layoutRecord turns a resolved layout into metadata fields, shared by new
-// (which writes metadata on success) and project init (which pins it).
-func layoutRecord(projectRoot string, layout *layout) (meta.Project, error) {
-	project := meta.Project{}
-	if layout.url != "" {
-		commit, err := resolveGitCommit(layout.root)
-		if err != nil {
-			return meta.Project{}, err
-		}
-		project.Layout = layout.url
-		if layout.ref != "" {
-			project.Ref = layout.ref
-		}
-		project.Commit = commit
-		return project, nil
-	}
-	rel, err := filepath.Rel(projectRoot, layout.root)
-	if err != nil {
-		return meta.Project{}, fmt.Errorf("layout %s: %v", layout.root, err)
-	}
-	project.Layout = filepath.ToSlash(rel)
-	return project, nil
-}
-
-// resolveGitCommit resolves the current commit of a cloned layout so git
-// URL registrations are pinned like new registrations are.
-func resolveGitCommit(root string) (string, error) {
-	out, err := gitOutput(root, "rev-parse", "--verify", "HEAD^{commit}")
-	if err != nil {
-		return "", fmt.Errorf("layout does not resolve to a commit: %v", err)
-	}
-	return strings.TrimSpace(string(out)), nil
+	defer func() { _ = source.Cleanup() }()
+	return layout.Record(root, source)
 }
 
 // projectName derives the project name from the module path's last segment.

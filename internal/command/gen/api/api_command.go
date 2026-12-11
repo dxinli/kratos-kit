@@ -27,20 +27,14 @@ type apiOptions struct {
 	check  bool
 }
 
-// NewCommand returns the kratos-kit gen api command wired to the production
-// tool runner.
-func NewCommand() *cobra.Command {
-	return NewCommandWith(tool.NewRunner())
-}
-
-// NewCommandWith returns the gen api command with an injected tool runner, the
+// NewCommand returns the gen api command with an injected tool runner, the
 // seam the gen group and tests use to observe tool calls. The command
 // generates the API layer of an application — for service apps the standard
 // CRUD protos of Repos lacking one (with // repo: annotations) plus the
 // annotation-driven service → usecase → Repo chains, and for every app the
 // TODO skeletons of unannotated RPCs — then regenerates the API artifacts
 // through buf and wire.
-func NewCommandWith(runner tool.ToolRunner) *cobra.Command {
+func NewCommand(runner tool.ToolRunner) *cobra.Command {
 	var opts apiOptions
 	cmd := &cobra.Command{
 		Use:   "api <app> (--all | --proto <path>...)",

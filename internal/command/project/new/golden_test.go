@@ -1,4 +1,4 @@
-package project_test
+package new_test
 
 import (
 	"path/filepath"
@@ -15,6 +15,6 @@ func TestNewGoldenSkeleton(t *testing.T) {
 	target := filepath.Join(t.TempDir(), "golden-project")
 	mustRunNew(t, layout, target, "github.com/example/golden-project")
 
-	got := testtree.Render(t, target, "go test ./internal/command/project -run TestNewGoldenSkeleton -update")
+	got := testtree.Render(t, target, "go test ./internal/command/project/new -run TestNewGoldenSkeleton -update")
 	testtree.Compare(t, filepath.Join("testdata", "golden", "new-skeleton.txt"), got)
 }

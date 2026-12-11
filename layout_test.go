@@ -52,6 +52,9 @@ func TestCommandPackageLayout(t *testing.T) {
 		insideCommand := rel == "internal/command" || strings.HasPrefix(rel, "internal/command/")
 		imports := packageImports(pkg)
 
+		if declaresFunc(t, dir, pkg, "NewCommandWith") {
+			t.Errorf("%s: NewCommandWith is forbidden; NewCommand takes its dependencies as parameters", rel)
+		}
 		if imports["github.com/spf13/cobra"] && !insideCommand && rel != "." {
 			t.Errorf("%s: cobra is imported outside internal/command", rel)
 		}
@@ -64,7 +67,7 @@ func TestCommandPackageLayout(t *testing.T) {
 		if !insideCommand || rel == "internal/command" || hasInternalSegment(rel) || isFixture(rel) || !hasGoFiles(pkg) {
 			continue
 		}
-		if !exportsNewCommand(t, dir, pkg) {
+		if !declaresFunc(t, dir, pkg, "NewCommand") {
 			t.Errorf("%s: command package does not export NewCommand", rel)
 		}
 	}
@@ -146,19 +149,19 @@ func hasGoFiles(pkg *build.Package) bool {
 	return len(pkg.GoFiles) > 0
 }
 
-// exportsNewCommand reports whether the package declares a top-level
-// NewCommand function in a non-test file.
-func exportsNewCommand(t *testing.T, dir string, pkg *build.Package) bool {
+// declaresFunc reports whether the package declares a top-level function with
+// the given name in a non-test file.
+func declaresFunc(t *testing.T, dir string, pkg *build.Package, name string) bool {
 	t.Helper()
 	files := token.NewFileSet()
-	for _, name := range pkg.GoFiles {
-		file, err := parser.ParseFile(files, filepath.Join(dir, name), nil, 0)
+	for _, file := range pkg.GoFiles {
+		parsed, err := parser.ParseFile(files, filepath.Join(dir, file), nil, 0)
 		if err != nil {
-			t.Fatalf("parse %s: %v", name, err)
+			t.Fatalf("parse %s: %v", file, err)
 		}
-		for _, decl := range file.Decls {
+		for _, decl := range parsed.Decls {
 			fn, ok := decl.(*ast.FuncDecl)
-			if ok && fn.Recv == nil && fn.Name.Name == "NewCommand" {
+			if ok && fn.Recv == nil && fn.Name.Name == name {
 				return true
 			}
 		}

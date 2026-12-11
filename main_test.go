@@ -4,16 +4,34 @@ import (
 	"bytes"
 	"strings"
 	"testing"
+
+	"github.com/spf13/cobra"
 )
 
-func TestRootRegistersNewCommand(t *testing.T) {
+func TestProjectRegistersNewAndInitCommands(t *testing.T) {
 	root := newRootCmd(NewDeps())
+	var project *cobra.Command
 	for _, cmd := range root.Commands() {
-		if cmd.Name() == "new" {
-			return
+		if cmd.Name() == "project" {
+			project = cmd
+			break
 		}
 	}
-	t.Fatalf("new command is not registered on the root command")
+	if project == nil {
+		t.Fatal("project command is not registered on the root command")
+	}
+	for _, name := range []string{"new", "init"} {
+		found := false
+		for _, cmd := range project.Commands() {
+			if cmd.Name() == name {
+				found = true
+				break
+			}
+		}
+		if !found {
+			t.Errorf("project command does not register %q", name)
+		}
+	}
 }
 
 func TestRootRegistersAppCommand(t *testing.T) {
@@ -31,18 +49,30 @@ func TestExecuteHelp(t *testing.T) {
 	if code := execute([]string{"--help"}, &stdout, &stderr); code != 0 {
 		t.Fatalf("execute --help exit code = %d, want 0; stderr:\n%s", code, stderr.String())
 	}
-	if !strings.Contains(stdout.String(), "new") {
-		t.Errorf("help output does not list new:\n%s", stdout.String())
+	if !strings.Contains(stdout.String(), "project") {
+		t.Errorf("help output does not list project:\n%s", stdout.String())
 	}
 }
 
-func TestExecuteNewHelp(t *testing.T) {
+func TestExecuteProjectHelp(t *testing.T) {
 	var stdout, stderr bytes.Buffer
-	if code := execute([]string{"new", "--help"}, &stdout, &stderr); code != 0 {
-		t.Fatalf("execute new --help exit code = %d, want 0; stderr:\n%s", code, stderr.String())
+	if code := execute([]string{"project", "--help"}, &stdout, &stderr); code != 0 {
+		t.Fatalf("execute project --help exit code = %d, want 0; stderr:\n%s", code, stderr.String())
+	}
+	for _, name := range []string{"new", "init"} {
+		if !strings.Contains(stdout.String(), name) {
+			t.Errorf("project help output does not list %s:\n%s", name, stdout.String())
+		}
+	}
+}
+
+func TestExecuteProjectNewHelp(t *testing.T) {
+	var stdout, stderr bytes.Buffer
+	if code := execute([]string{"project", "new", "--help"}, &stdout, &stderr); code != 0 {
+		t.Fatalf("execute project new --help exit code = %d, want 0; stderr:\n%s", code, stderr.String())
 	}
 	if !strings.Contains(stdout.String(), "--layout") {
-		t.Errorf("new help output does not list --layout:\n%s", stdout.String())
+		t.Errorf("project new help output does not list --layout:\n%s", stdout.String())
 	}
 }
 

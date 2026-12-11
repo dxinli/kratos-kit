@@ -410,7 +410,7 @@ func assertContains2(t *testing.T, haystack, needle string) {
 func run(t *testing.T, args ...string) (stdout, stderr string, code int) {
 	t.Helper()
 	var out, errOut bytes.Buffer
-	cmd := NewCommandWith(&fakeRunner{t: t}, downstreamCatalog{})
+	cmd := NewCommand(&fakeRunner{t: t}, downstreamCatalog{})
 	if len(args) > 0 && args[0] == "data" {
 		args = args[1:]
 	}

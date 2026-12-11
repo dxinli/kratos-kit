@@ -1,0 +1,34 @@
+package new
+
+import (
+	"strings"
+
+	"github.com/dxinli/kratos-kit/internal/meta"
+)
+
+// isExcluded reports whether a layout-relative path is dropped from the
+// generated skeleton: generated output, application and API examples, Compose
+// service fragments, embedded app templates, protobuf/TypeScript/OpenAPI
+// artefacts, local build directories, and the layout's own registry (project
+// new always writes its own kratos-kit.toml).
+func isExcluded(path string) bool {
+	for _, prefix := range []string{
+		".git/",
+		"_output/",
+		".tmp/",
+		"app/",
+		"api/",
+		"deploy/compose/services/",
+		"tools/kratos-kit/templates/",
+		"clients/packages/types/src/gen/",
+		meta.FileName,
+	} {
+		if strings.HasPrefix(path, prefix) {
+			return true
+		}
+	}
+	if strings.HasSuffix(path, ".pb.go") {
+		return true
+	}
+	return path == "docs/openapi/openapi.yaml"
+}

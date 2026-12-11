@@ -52,15 +52,15 @@ Kratos transport middleware，如 `recovery`、`validation`、tracing、metrics�
 
 ## 项目骨架
 
-`new` 生成的工程：layout 仓库的 tracked 文件经模块路径、项目名、环境变量前缀改写后的产物；`api/`、`app/`、`deploy/compose/services/` 为空目录；写项目**元数据**。**避免**：模板项目、初始项目、最小 layout。
+`project new` 生成的工程：layout 仓库的 tracked 文件经模块路径、项目名、环境变量前缀改写后的产物；`api/`、`app/`、`deploy/compose/services/` 为空目录；写项目**元数据**。**避免**：模板项目、初始项目、最小 layout。
 
 ## layout
 
-`--layout` 指向的输入模板仓库；`new` 只复制其 tracked 文件；不携带应用模板。**避免**：模板项目、骨架。
+`--layout` 指向的输入模板仓库；`project new` 只复制其 tracked 文件；不携带应用模板。**避免**：模板项目、骨架。
 
 ## Compose 片段
 
-`deploy/compose/services/<name>.yml`；由 `app new` 生成，含镜像、端口、healthcheck 与 `build:`；`new` 不复制，data/api 不修改。
+`deploy/compose/services/<name>.yml`；由 `app new` 生成，含镜像、端口、healthcheck 与 `build:`；`project new` 不复制，data/api 不修改。
 
 ## 叶子文件
 

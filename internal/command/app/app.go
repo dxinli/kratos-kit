@@ -12,16 +12,10 @@ import (
 	"github.com/dxinli/kratos-kit/internal/tool"
 )
 
-// NewCommand returns the kratos-kit app command group wired to the production
-// tool runner and component catalog.
-func NewCommand() *cobra.Command {
-	return NewCommandWith(tool.NewRunner(), &component.EmbeddedCatalog{})
-}
-
-// NewCommandWith returns the app command group with injected dependencies,
+// NewCommand returns the app command group with injected dependencies,
 // the seams the root command and tests use to observe tool calls and
 // component lookups.
-func NewCommandWith(runner tool.ToolRunner, catalog component.Catalog) *cobra.Command {
+func NewCommand(runner tool.ToolRunner, catalog component.Catalog) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "app",
 		Short: "Generate application skeletons",
@@ -30,8 +24,8 @@ func NewCommandWith(runner tool.ToolRunner, catalog component.Catalog) *cobra.Co
 			return cmd.Help()
 		},
 	}
-	cmd.AddCommand(appnew.NewCommandWith(runner))
-	cmd.AddCommand(applist.NewCommandWith(catalog))
-	cmd.AddCommand(appcomponent.NewCommandWith(runner, catalog))
+	cmd.AddCommand(appnew.NewCommand(runner))
+	cmd.AddCommand(applist.NewCommand(catalog))
+	cmd.AddCommand(appcomponent.NewCommand(runner, catalog))
 	return cmd
 }

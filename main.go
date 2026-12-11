@@ -57,7 +57,8 @@ func executeWith(args []string, stdout, stderr io.Writer, deps Deps) int {
 }
 
 // newRootCmd builds the command tree with the given dependencies. Subcommands
-// are added here as they are implemented: app new, gen data and gen api.
+// are added here as they are implemented: project new/init, app new and the
+// gen generators.
 func newRootCmd(deps Deps) *cobra.Command {
 	root := &cobra.Command{
 		Use:           "kratos-kit",
@@ -65,8 +66,7 @@ func newRootCmd(deps Deps) *cobra.Command {
 		SilenceErrors: true,
 	}
 	root.AddCommand(project.NewCommand())
-	root.AddCommand(project.NewProjectCommand())
-	root.AddCommand(app.NewCommandWith(deps.ToolRunner, deps.Catalog))
-	root.AddCommand(gen.NewCommandWith(deps.ToolRunner, deps.Catalog))
+	root.AddCommand(app.NewCommand(deps.ToolRunner, deps.Catalog))
+	root.AddCommand(gen.NewCommand(deps.ToolRunner, deps.Catalog))
 	return root
 }

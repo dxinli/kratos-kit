@@ -1,4 +1,4 @@
-package project
+package layout
 
 import (
 	"bytes"

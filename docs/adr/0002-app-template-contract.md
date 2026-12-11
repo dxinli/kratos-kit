@@ -6,7 +6,7 @@
 
 下面的文件集与说明以本节为准；未提及的部分继续有效。
 
-`app new` 的模板内嵌在 kratos-kit 的 `internal/command/app/new/internal/templates`，不随 layout 分发；layout 保持纯净，`new` 排除 `tools/kratos-kit/templates/**`。模板按四个输出根组织：
+`app new` 的模板内嵌在 kratos-kit 的 `internal/command/app/new/internal/templates`，不随 layout 分发；layout 保持纯净，`project new` 排除 `tools/kratos-kit/templates/**`。模板按四个输出根组织：
 
 ```text
 internal/command/app/new/internal/templates/
@@ -56,7 +56,7 @@ internal/command/app/new/internal/templates/
 
 ## Considered Options
 
-- **layout 携带模板**：`new` 复制、`app new` 读取 layout 的 `tools/kratos-kit/templates/`；可逐项目定制，但 layout 不再纯净，模板版本与 CLI 脱节。
+- **layout 携带模板**：`project new` 复制、`app new` 读取 layout 的 `tools/kratos-kit/templates/`；可逐项目定制，但 layout 不再纯净，模板版本与 CLI 脱节。
 - **manifest 驱动模板**：`templates/app.yaml` 声明 `src → dst`；灵活，但多一套格式、排序与校验，v1 不需要。
 - **两套完整 service/interface 目录**：无叠加规则，但公共文件复制两份。
 - **单目录 + 模板内条件**：无法优雅表达“某文件只在该层生成”，只能渲染空文件再删除。
@@ -70,4 +70,4 @@ internal/command/app/new/internal/templates/
 - `app new` 不再生成 Data/DB/sqlc/migrations；这些由组件安装，`app list` / `app component` 依赖 `kratos-kit.toml`。
 - 应用名全局唯一；`gen data <app>` / `gen api <app>` 直接按名字定位。
 - layout 侧需要把 TS/OpenAPI 拆到 `buf.gen.client.yaml`，`make gen` 按 `app/interface/*` 生成 `--path` 列表；否则新 interface app 不会进入客户端产物。
-- `new` 的 golden 必须覆盖 `tools/kratos-kit/templates/**` 与 layout 自带的 `kratos-kit.toml` 不复制。
+- `project new` 的 golden 必须覆盖 `tools/kratos-kit/templates/**` 与 layout 自带的 `kratos-kit.toml` 不复制。

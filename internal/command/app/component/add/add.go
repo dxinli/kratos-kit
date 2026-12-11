@@ -9,12 +9,6 @@ import (
 	"github.com/dxinli/kratos-kit/internal/tool"
 )
 
-// NewCommand returns the kratos-kit app component add command wired to the
-// production tool runner and component catalog.
-func NewCommand() *cobra.Command {
-	return NewCommandWith(tool.NewRunner(), &component.EmbeddedCatalog{})
-}
-
 // componentAddOptions carries the write flags of app component add.
 type componentAddOptions struct {
 	adopt  bool
@@ -22,9 +16,9 @@ type componentAddOptions struct {
 	check  bool
 }
 
-// NewCommandWith returns the app component add command with injected
+// NewCommand returns the app component add command with injected
 // dependencies, the seam the app component group and tests use.
-func NewCommandWith(runner tool.ToolRunner, catalog component.Catalog) *cobra.Command {
+func NewCommand(runner tool.ToolRunner, catalog component.Catalog) *cobra.Command {
 	var opts componentAddOptions
 	cmd := &cobra.Command{
 		Use:   "add <app> <component>...",

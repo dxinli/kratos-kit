@@ -26,15 +26,9 @@ type listOptions struct {
 	check      bool
 }
 
-// NewCommand returns the kratos-kit app list command wired to the embedded
-// component catalog.
-func NewCommand() *cobra.Command {
-	return NewCommandWith(&component.EmbeddedCatalog{})
-}
-
-// NewCommandWith returns the app list command with the component catalog
+// NewCommand returns the app list command with the component catalog
 // injected so --check can validate recorded components.
-func NewCommandWith(catalog component.Catalog) *cobra.Command {
+func NewCommand(catalog component.Catalog) *cobra.Command {
 	var opts listOptions
 	cmd := &cobra.Command{
 		Use:   "list",
