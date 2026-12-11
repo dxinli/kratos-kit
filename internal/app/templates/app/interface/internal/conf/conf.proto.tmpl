@@ -2,6 +2,7 @@ syntax = "proto3";
 
 package {{.ProtoPkg}}.conf.v1;
 
+// kratos-kit:conf-imports
 import "buf/validate/validate.proto";
 
 option go_package = "{{.Module}}/app/{{.Layer}}/{{.Name}}/internal/conf;conf";
@@ -9,6 +10,8 @@ option go_package = "{{.Module}}/app/{{.Layer}}/{{.Name}}/internal/conf;conf";
 // Bootstrap 是 configs/config.yaml 的根，结构由本文件生成，默认值留在 YAML。
 message Bootstrap {
   Server server = 1 [(buf.validate.field).required = true];
+  Data data = 2 [(buf.validate.field).required = true];
+  // kratos-kit:bootstrap-fields
 }
 
 message Server {
@@ -20,4 +23,11 @@ message ServerHTTP {
   string address = 2 [(buf.validate.field).string.min_len = 1];
   // 字符串承载时长（"1s"），由 conf.HTTPTimeout 解析。
   string timeout = 3;
+}
+
+// Data 是骨架期的空消息：组件（如 redis）在 conf-fields 标记处追加字段；
+// 接入层下游 client 由 grpc-client 组件在 bootstrap-fields 标记处追加
+// Clients 字段，config.yaml 仍是根级 clients:。
+message Data {
+  // kratos-kit:conf-fields
 }

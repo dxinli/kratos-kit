@@ -5,6 +5,8 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+
+	"github.com/dxinli/kratos-kit/internal/tool"
 )
 
 // workspaceWriter writes a plan under a project root, tracking exactly which
@@ -20,13 +22,8 @@ func newWorkspaceWriter(root string) *workspaceWriter {
 	return &workspaceWriter{root: root}
 }
 
-// writePlan creates the plan's empty directories and files in sorted order.
+// writePlan writes the plan's files in sorted order.
 func (w *workspaceWriter) writePlan(plan *outputPlan) error {
-	for _, dir := range plan.emptyDirs {
-		if err := w.ensureDir(dir); err != nil {
-			return err
-		}
-	}
 	for _, file := range plan.files {
 		if err := w.writeFile(file); err != nil {
 			return err
@@ -91,7 +88,7 @@ func (w *workspaceWriter) writeFile(file outputFile) error {
 // existed, so everything below them (including compile artifacts the runner
 // wrote) belongs to this run. The writer then removes the remaining tracked
 // files and prunes empty parent directories.
-func (w *workspaceWriter) rollbackRun(req RunRequest) {
+func (w *workspaceWriter) rollbackRun(req tool.Request) {
 	w.removeTree(req.AppDir)
 	w.removeTree(path.Dir(req.APIPath))
 	w.rollback()

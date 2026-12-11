@@ -69,3 +69,50 @@ func PascalName(name string) string {
 func ProtoPkg(name string) string {
 	return strings.ReplaceAll(name, "-", "_")
 }
+
+// SnakeName converts a hyphen-separated name to snake_case,
+// e.g. "order-api" -> "order_api".
+func SnakeName(name string) string {
+	return strings.ReplaceAll(name, "-", "_")
+}
+
+// GoFieldName converts one proto field name in snake_case to its Go field
+// name, e.g. "store_id" -> "storeID", "store_name" -> "storeName".
+// Common initialisms keep their acronym: id -> ID, api -> API, url -> URL.
+func GoFieldName(name string) string {
+	upper := map[string]string{
+		"id":   "ID",
+		"api":  "API",
+		"url":  "URL",
+		"uri":  "URI",
+		"http": "HTTP",
+		"grpc": "GRPC",
+	}
+	var b strings.Builder
+	for _, part := range strings.Split(name, "_") {
+		if part == "" {
+			continue
+		}
+		if acronym, ok := upper[strings.ToLower(part)]; ok {
+			b.WriteString(acronym)
+			continue
+		}
+		b.WriteString(strings.ToUpper(part[:1]))
+		b.WriteString(part[1:])
+	}
+	return b.String()
+}
+
+// GoGetterName derives the protobuf Go getter name of one snake_case field,
+// e.g. "store_id" -> "GetStoreId".
+func GoGetterName(name string) string {
+	var b strings.Builder
+	for _, part := range strings.Split(strings.ReplaceAll(name, "-", "_"), "_") {
+		if part == "" {
+			continue
+		}
+		b.WriteString(strings.ToUpper(part[:1]))
+		b.WriteString(part[1:])
+	}
+	return "Get" + b.String()
+}

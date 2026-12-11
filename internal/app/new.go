@@ -6,7 +6,9 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"github.com/dxinli/kratos-kit/internal/meta"
 	"github.com/dxinli/kratos-kit/internal/naming"
+	"github.com/dxinli/kratos-kit/internal/tool"
 )
 
 // newOptions holds the flags of `app new`.
@@ -18,7 +20,7 @@ type newOptions struct {
 	imagePrefix string
 }
 
-func newNewCommand(runner Runner) *cobra.Command {
+func newNewCommand(runner tool.ToolRunner) *cobra.Command {
 	var opts newOptions
 	cmd := &cobra.Command{
 		Use:   "new <name>",
@@ -39,7 +41,17 @@ func newNewCommand(runner Runner) *cobra.Command {
 	return cmd
 }
 
-func runNew(cmd *cobra.Command, name string, opts newOptions, runner Runner) error {
+// newRunRequest derives the tool runner request for one rendered application.
+func newRunRequest(projectRoot string, data templateData) tool.Request {
+	return tool.Request{
+		ProjectRoot: projectRoot,
+		AppDir:      data.paths.appDir(),
+		ConfPath:    data.paths.confPath(),
+		APIPath:     data.paths.apiPath(),
+	}
+}
+
+func runNew(cmd *cobra.Command, name string, opts newOptions, runner tool.ToolRunner) error {
 	l, err := selectedLayer(opts)
 	if err != nil {
 		return err
@@ -63,6 +75,12 @@ func runNew(cmd *cobra.Command, name string, opts newOptions, runner Runner) err
 	if err != nil {
 		return err
 	}
+	// The registry is the project's identity for every app command; app new
+	// refuses an unregistered project instead of guessing (read-before-write).
+	rec, err := meta.Load(meta.ProjectRoot(root))
+	if err != nil {
+		return err
+	}
 	if err := checkAvailable(root, name); err != nil {
 		return err
 	}
@@ -71,7 +89,11 @@ func runNew(cmd *cobra.Command, name string, opts newOptions, runner Runner) err
 	if imagePrefix == "" {
 		imagePrefix = moduleImagePrefix(module)
 	}
-	data := newTemplateData(name, module, l, imagePrefix, opts.grpcPort, opts.httpPort)
+	goVersion, err := readGoVersion(root)
+	if err != nil {
+		return err
+	}
+	data := newTemplateData(name, module, l, imagePrefix, opts.grpcPort, opts.httpPort, goVersion)
 	req := newRunRequest(root, data)
 
 	// Preflight before writing so a missing tool leaves the project untouched.
@@ -91,17 +113,31 @@ func runNew(cmd *cobra.Command, name string, opts newOptions, runner Runner) err
 		return err
 	}
 
+	// Metadata is written last: the registry gains the app entry only once the
+	// tree and the compile artifacts are in place, so a failed run leaves the
+	// registry untouched.
+	rec = registerApp(rec, meta.App{
+		Name:  name,
+		Layer: string(l),
+		Port:  data.port(),
+		Image: imagePrefix + "/" + name,
+	})
+	if err := meta.WriteFile(meta.ProjectRoot(root), rec); err != nil {
+		writer.rollbackRun(req)
+		return err
+	}
+
 	printSummary(cmd.OutOrStdout(), summary{
 		data:        data,
 		projectRoot: root,
-		artifacts:   compileArtifacts(root, req),
+		artifacts:   compileArtifacts(root, req, data.Name),
 	})
 	return nil
 }
 
 // generateArtifacts runs the runner's generation steps in dependency order:
 // conf first, then the API package, then wire over both.
-func generateArtifacts(runner Runner, req RunRequest) error {
+func generateArtifacts(runner tool.ToolRunner, req tool.Request) error {
 	if err := runner.GenerateConf(req); err != nil {
 		return err
 	}

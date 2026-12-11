@@ -1,0 +1,12 @@
+{{/* sqlc.yaml — the data backend config gen data and users run sqlc against. */}}
+version: "2"
+sql:
+  - schema: migrations
+    queries: data/queries
+    engine: postgresql
+    gen:
+      go:
+        package: sqlcgen
+        out: data/sqlcgen
+        sql_package: pgx/v5
+        emit_pointers_for_null_types: true

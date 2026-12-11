@@ -24,6 +24,7 @@ dir deploy/compose/services
 dir docs
 file 0644 docs/overview.md "# Overview\n\nThis Kratos layout is built with kratos-layout and go-project-layout.\n"
 file 0644 go.mod "module github.com/example/golden-project\n\ngo 1.22\n"
+file 0644 kratos-kit.toml "schema = 1\n\n[project]\nname = \"golden-project\"\nlayout = \"../../001/layout\"\n"
 dir pkg
 dir pkg/greet
 file 0644 pkg/greet/greet.go "package greet\n\nimport \"github.com/example/golden-project/pkg/hello\"\n\n// Message returns a greeting from the hello package.\nfunc Message() string {\n\treturn hello.Greeting()\n}\n"

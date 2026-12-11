@@ -1,0 +1,5 @@
+	for _, conn := range d.clients {
+		if conn != nil {
+			_ = conn.Close()
+		}
+	}

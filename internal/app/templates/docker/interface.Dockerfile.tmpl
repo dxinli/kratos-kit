@@ -1,0 +1,16 @@
+# {{.Name}} 接入层镜像（Kratos layout 形态：golang 构建 + alpine 运行）。
+# 构建上下文是项目根：compose 的 build: 指向本文件。
+FROM golang:{{.GoVersion}} AS build
+WORKDIR /src
+COPY go.mod go.sum ./
+RUN go mod download
+COPY . .
+RUN CGO_ENABLED=0 go build -trimpath -ldflags "-s -w" -o /out/{{.Name}} ./app/{{.Layer}}/{{.Name}}/cmd
+
+FROM alpine:3.20
+# ca-certificates 供出站 TLS；curl 驱动 compose 健康检查。
+RUN apk add --no-cache ca-certificates curl
+COPY --from=build /out/{{.Name}} /usr/local/bin/{{.Name}}
+USER 65532:65532
+EXPOSE {{.HTTPPort}}
+ENTRYPOINT ["/usr/local/bin/{{.Name}}", "-conf", "/conf/config.yaml"]

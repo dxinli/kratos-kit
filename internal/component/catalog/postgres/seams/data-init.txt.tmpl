@@ -1,0 +1,7 @@
+	if dataCfg.Database != nil && dataCfg.Database.Source != "" {
+		pool, err := newDatabasePool(dataCfg.Database)
+		if err != nil {
+			return nil, nil, err
+		}
+		d.db = pool
+	}

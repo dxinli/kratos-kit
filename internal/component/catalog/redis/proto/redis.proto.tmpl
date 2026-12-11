@@ -1,0 +1,11 @@
+// Redis 是 redis 组件的缓存配置：连接池参数，结构由 config.yaml 的
+// data.redis 提供；addr 由环境变量覆盖（{{.EnvPrefix}}_DATA_REDIS_ADDR）。
+message Redis {
+  string addr = 1 [(buf.validate.field).string.min_len = 1];
+  int32 db = 2 [(buf.validate.field).int32.gte = 0];
+  string dial_timeout = 3;
+  string read_timeout = 4;
+  string write_timeout = 5;
+  int32 pool_size = 6 [(buf.validate.field).int32.gte = 1];
+  int32 min_idle_conns = 7 [(buf.validate.field).int32.gte = 0];
+}

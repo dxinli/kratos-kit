@@ -8,7 +8,7 @@ kratos-kit 的代码生成术语。
 
 ## 数据单元
 
-由 `gen data` 从一张表或一个下游 RPC 服务生成的一组文件：`biz/repo.go` 中的结构体与接口、`data/<resource>.go`、queries、`data/data.go` 的 ProviderSet 条目；数据相关 conf/config 由**组件**安装。**避免**：资源单元、模型单元。
+由 `gen data` 从一张表或一个下游 RPC 服务生成的一组文件：`biz/repo.go` 中的结构体与接口、`internal/data/<resource>.go`、queries、`internal/data/data.go` 的 ProviderSet 条目；数据相关 conf/config 由**组件**安装。**避免**：资源单元、模型单元。
 
 ## API 单元
 
@@ -48,7 +48,7 @@ Kratos transport middleware，如 `recovery`、`validation`、tracing、metrics�
 
 ## 装配缝
 
-应用骨架文件中用 `kratos-kit:` 注释标记出的插入点（如 providers、data-fields、conf-imports、conf-fields、clients-fields、config-data）；**组件**只允许在标记处追加，标记之外不改。**避免**：扩展点、hook。
+应用骨架文件中用 `kratos-kit:` 注释标记出的插入点：`providers`、`data-fields`、`data-params`、`data-init`、`data-close`、`wire-params`、`composition-root`、`conf-imports`、`conf-fields`、`bootstrap-fields`、`clients-fields`、`data-downstreams`、`config-data`；**组件**只允许在标记处追加，标记之外不改。所有标记都是**插入**语义：标记位于它扩展的构造内部（结构体、参数列表、`wire.NewSet`、`wireApp` 调用、YAML 根键），片段行插在标记行之后。`config-data` 在根键不存在时创建根键与根内标记（`data:` 默认；`// kratos-kit:config-data-root <key>` 选择 `clients` 等根），已有根键但无标记视为手改、报错（旧项目豁免）。`bootstrap-fields` 把字段插进 `Bootstrap`，`data-downstreams` 标记留在 `Data` 结构体内供 `gen data --downstream` 追加适配器字段，`config-data-root` 是片段指令而非标记。片段可用 `// kratos-kit:import <path>` 行声明 Go 导入，由写入器并入目标导入块。幂等规则：片段的每个非指令、非空行都已出现（空白归一化）即视为已应用，不重复写入；重跑与 `gen data` 之后的状态不漂移，手改文件不被覆盖。**旧项目**（v1，无任何标记）的 `--adopt` 只登记已有安装：无标记的装配缝一律跳过，不补文件、不改 conf/config，`app list --check` 同样豁免其组件文件/装配缝检查。**避免**：扩展点、hook。
 
 ## 项目骨架
 
@@ -64,7 +64,7 @@ Kratos transport middleware，如 `recovery`、`validation`、tracing、metrics�
 
 ## 叶子文件
 
-数据单元中按表、下游或组件拆分的实现文件，如 `data/<table>.go`、`data/<downstream>.go`、`data/<component>.go`。**避免**：adapter（接入层的 adapter 是另一个概念）。
+数据单元中按表、下游或组件拆分的实现文件，如 `internal/data/<table>.go`、`internal/data/<downstream>.go`、`internal/data/<component>.go`（表实现与 data.go 同包，wire 的 ProviderSet 同包引用）。**避免**：adapter（接入层的 adapter 是另一个概念）。
 
 ## 领域结构体
 

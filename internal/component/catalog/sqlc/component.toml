@@ -1,0 +1,23 @@
+# sqlc — 代码生成组件：数据后端（generator = "data"），依赖 postgres。
+# migrations / sqlc.yaml / data/queries 由本组件创建（表迁移由人编写）；
+# gen data 读取 migrations 并生成 sqlc 代码，kit 本身不运行 sqlc。
+schema = 1
+name = "sqlc"
+category = "codegen"
+layers = ["service"]
+requires = ["postgres"]
+description = "sqlc data backend: migrations, queries and generated models for gen data."
+generator = "data"
+modules = []
+tools = [
+  { name = "sqlc", manager = "mise", default = "v1.31.1", min = "v1.27.0" },
+]
+files = [
+  { src = "files/sqlc.yaml.tmpl", dst = "sqlc.yaml" },
+  { src = "files/migrations/0001_init.up.sql.tmpl", dst = "migrations/0001_init.up.sql" },
+  { src = "files/migrations/0001_init.down.sql.tmpl", dst = "migrations/0001_init.down.sql" },
+  { src = "files/data/queries/dummy.sql.tmpl", dst = "data/queries/dummy.sql" },
+]
+proto_files = []
+proto_fields = []
+seams = []

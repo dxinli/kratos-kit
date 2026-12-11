@@ -31,9 +31,12 @@ func (p appPaths) composeFile() string {
 	return path.Join("deploy", "compose", "services", p.name+".yml")
 }
 func (p appPaths) composeTemplate() string { return path.Join("compose", string(p.layer)+".yml.tmpl") }
-func (p appPaths) migrationsDir() string   { return path.Join(p.appDir(), "migrations") }
-func (p appPaths) isService() bool         { return p.layer == layerService }
-func (p appPaths) isInterface() bool       { return p.layer == layerInterface }
+func (p appPaths) dockerFile() string      { return path.Join("deploy", "docker", p.name+".Dockerfile") }
+func (p appPaths) dockerTemplate() string {
+	return path.Join("docker", string(p.layer)+".Dockerfile.tmpl")
+}
+func (p appPaths) isService() bool   { return p.layer == layerService }
+func (p appPaths) isInterface() bool { return p.layer == layerInterface }
 
 func (p appPaths) port(grpcPort, httpPort int) int {
 	if p.isService() {

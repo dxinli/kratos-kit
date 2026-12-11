@@ -8,20 +8,23 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/dxinli/kratos-kit/internal/component"
+	"github.com/dxinli/kratos-kit/internal/tool"
 )
 
-// fakeRunner records the compile-artifact steps and can fail at a named step.
-// It writes plausible artifacts on success so tests can assert both the
-// runner contract and the files a successful run leaves behind.
-type fakeRunner struct {
+// fakeToolRunner records every tool step a command performs and can fail at a
+// named step. It writes plausible artifacts on success so tests can assert
+// both the tool-call contract and the files a successful run leaves behind.
+type fakeToolRunner struct {
 	t              *testing.T
 	failAt         string
 	writeArtifacts bool
 	steps          []string
-	requests       []RunRequest
+	requests       []tool.Request
 }
 
-func (f *fakeRunner) record(step string, req RunRequest) error {
+func (f *fakeToolRunner) run(step string, req tool.Request) error {
 	f.steps = append(f.steps, step)
 	f.requests = append(f.requests, req)
 	if f.failAt == step {
@@ -33,15 +36,21 @@ func (f *fakeRunner) record(step string, req RunRequest) error {
 	return nil
 }
 
-func (f *fakeRunner) Preflight(req RunRequest) error { return f.record("preflight", req) }
+func (f *fakeToolRunner) Preflight(req tool.Request) error { return f.run("preflight", req) }
 
-func (f *fakeRunner) GenerateConf(req RunRequest) error { return f.record("conf", req) }
+func (f *fakeToolRunner) GenerateConf(req tool.Request) error { return f.run("conf", req) }
 
-func (f *fakeRunner) GenerateAPI(req RunRequest) error { return f.record("api", req) }
+func (f *fakeToolRunner) GenerateAPI(req tool.Request) error { return f.run("api", req) }
 
-func (f *fakeRunner) GenerateWire(req RunRequest) error { return f.record("wire", req) }
+func (f *fakeToolRunner) GenerateWire(req tool.Request) error { return f.run("wire", req) }
 
-func (f *fakeRunner) writeArtifact(step string, req RunRequest) {
+func (f *fakeToolRunner) GenerateSchema(req tool.Request) error { return f.run("schema", req) }
+
+func (f *fakeToolRunner) Tidy(req tool.Request) error { return f.run("tidy", req) }
+
+func (f *fakeToolRunner) Build(req tool.Request) error { return f.run("build", req) }
+
+func (f *fakeToolRunner) writeArtifact(step string, req tool.Request) {
 	f.t.Helper()
 	var files [][2]string
 	switch step {
@@ -49,12 +58,12 @@ func (f *fakeRunner) writeArtifact(step string, req RunRequest) {
 		files = [][2]string{{path.Join(req.AppDir, "internal", "conf", "conf.pb.go"), "// conf\n"}}
 	case "api":
 		transport := "_grpc"
-		if req.Layer == layerInterface {
+		if strings.HasPrefix(req.AppDir, "app/interface") {
 			transport = "_http"
 		}
 		files = [][2]string{
-			{path.Join(req.APIPath, req.Name+".pb.go"), "// api\n"},
-			{path.Join(req.APIPath, req.Name+transport+".pb.go"), "// " + strings.TrimPrefix(transport, "_") + "\n"},
+			{path.Join(req.APIPath, "demo.pb.go"), "// api\n"},
+			{path.Join(req.APIPath, "demo"+transport+".pb.go"), "// " + strings.TrimPrefix(transport, "_") + "\n"},
 		}
 	case "wire":
 		files = [][2]string{{path.Join(req.AppDir, "cmd", "wire_gen.go"), "// wire\n"}}
@@ -68,15 +77,22 @@ func (f *fakeRunner) writeArtifact(step string, req RunRequest) {
 // error handling: errors become exit code 1 and a single "Error:" line.
 func run(t *testing.T, args ...string) (stdout, stderr string, code int) {
 	t.Helper()
-	return runWith(t, &fakeRunner{t: t}, args...)
+	return runWith(t, &fakeToolRunner{t: t}, args...)
 }
 
-// runWith executes the app command group with the given compile-artifact
-// runner, so same-package tests can observe the runner contract.
-func runWith(t *testing.T, runner Runner, args ...string) (stdout, stderr string, code int) {
+// runWith executes the app command group with the given tool runner, so
+// same-package tests can observe the tool-call contract.
+func runWith(t *testing.T, runner tool.ToolRunner, args ...string) (stdout, stderr string, code int) {
+	t.Helper()
+	return runWithCatalog(t, runner, fakeAppCatalog{}, args...)
+}
+
+// runWithCatalog executes the app command group with an injected catalog
+// too, so same-package tests can observe the component-lookup contract.
+func runWithCatalog(t *testing.T, runner tool.ToolRunner, catalog component.Catalog, args ...string) (stdout, stderr string, code int) {
 	t.Helper()
 	var out, errOut bytes.Buffer
-	cmd := newAppCommand(runner)
+	cmd := newAppCommand(runner, catalog)
 	cmd.SetArgs(args)
 	cmd.SetOut(&out)
 	cmd.SetErr(&errOut)
@@ -88,12 +104,16 @@ func runWith(t *testing.T, runner Runner, args ...string) (stdout, stderr string
 	return out.String(), errOut.String(), code
 }
 
-// newTestProject creates a temporary project with a go.mod and changes the
-// working directory to its root. Tests using it must not call t.Parallel.
+// newTestProject creates a temporary project with a go.mod, the project
+// registry `new` would have written, and changes the working directory to its
+// root. Tests using it must not call t.Parallel.
 func newTestProject(t *testing.T, module string) string {
 	t.Helper()
 	root := t.TempDir()
 	writeFile(t, root, "go.mod", "module "+module+"\n\ngo 1.27.4\n")
+	// app new loads the registry before writing anything, so the project must
+	// be registered exactly like one created by `new`.
+	writeFile(t, root, "kratos-kit.toml", "schema = 1\n\n[project]\nname = \"demo-project\"\n")
 	t.Chdir(root)
 	return root
 }
@@ -142,21 +162,6 @@ func assertMissing(t *testing.T, root, rel string) {
 		t.Errorf("%s exists, want it absent", rel)
 	} else if !os.IsNotExist(err) {
 		t.Errorf("stat %s: %v", rel, err)
-	}
-}
-
-func assertEmptyDir(t *testing.T, root, rel string) {
-	t.Helper()
-	entries, err := os.ReadDir(filepath.Join(root, filepath.FromSlash(rel)))
-	if err != nil {
-		t.Fatalf("read dir %s: %v", rel, err)
-	}
-	if len(entries) != 0 {
-		names := make([]string, 0, len(entries))
-		for _, entry := range entries {
-			names = append(names, entry.Name())
-		}
-		t.Errorf("%s is not empty: %s", rel, strings.Join(names, ", "))
 	}
 }
 

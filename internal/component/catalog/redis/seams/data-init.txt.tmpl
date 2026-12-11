@@ -1,0 +1,7 @@
+	if dataCfg.Redis != nil && dataCfg.Redis.Addr != "" {
+		client, err := newRedisClient(dataCfg.Redis)
+		if err != nil {
+			return nil, nil, err
+		}
+		d.rdb = client
+	}

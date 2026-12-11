@@ -35,7 +35,9 @@ func TestNewInterfaceGeneratesSkeleton(t *testing.T) {
 
 	main := mustRead(t, filepath.Join(root, "app", "interface", "demo", "cmd", "main.go"))
 	assertContains(t, main, `env.NewSource("DEMO_")`)
-	assertContains(t, main, "wireApp(bc.Server, logger)")
+	assertContains(t, main, "wireApp(")
+	assertContains(t, main, "// kratos-kit:composition-root")
+	assertContains(t, main, "bc.Server, logger")
 	assertContains(t, main, "bc.Validate()")
 	assertNotContains(t, main, "bootstrap.Data")
 
@@ -49,8 +51,10 @@ func TestNewInterfaceGeneratesSkeleton(t *testing.T) {
 	confProto := mustRead(t, filepath.Join(root, "app", "interface", "demo", "internal", "conf", "conf.proto"))
 	assertContains(t, confProto, "ServerHTTP http = 1 [(buf.validate.field).required = true];")
 	assertContains(t, confProto, "package demo.conf.v1;")
-	assertNotContains(t, confProto, "Data")
-	assertNotContains(t, confProto, "Clients")
+	assertContains(t, confProto, "Data data = 2 [(buf.validate.field).required = true];")
+	assertContains(t, confProto, "// kratos-kit:conf-fields")
+	assertNotContains(t, confProto, "message Clients")
+	assertNotContains(t, confProto, "Clients clients = ")
 	assertNotContains(t, confProto, "GRPC")
 
 	httpServer := mustRead(t, filepath.Join(root, "app", "interface", "demo", "internal", "server", "http.go"))
