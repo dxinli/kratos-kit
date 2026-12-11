@@ -336,6 +336,13 @@ message Store {
   string city_id = 2;
   string name = 3;
   string status = 4;
+  google.protobuf.Timestamp expected_resume_at = 5;
+  StoreBusinessStatus business_status = 6;
+}
+
+enum StoreBusinessStatus {
+  STORE_BUSINESS_STATUS_UNSPECIFIED = 0;
+  STORE_BUSINESS_STATUS_OPEN = 1;
 }
 `)
 	writeGenTestFile(t, root, filepath.Join("api", "fulfillment", "v1", "fulfillment.proto"), `syntax = "proto3";

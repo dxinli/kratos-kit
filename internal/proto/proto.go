@@ -43,12 +43,21 @@ type DownstreamService struct {
 	// message of the first response; empty when the response carries no
 	// single message field.
 	ViewFields []Field
+	// ViewMessage is the message whose fields populate the view; empty when
+	// the service has no single-message wrapper to model.
+	ViewMessage string
+	// Enums holds the enum type names declared in the scanned files, so
+	// generators can map an enum field to the domain string type.
+	Enums map[string]bool
 }
 
 // wrapperField is one toBiz conversion line: the Go view field and its
 // protobuf getter.
 type wrapperField struct {
-	Name       string
+	Name string
+	// Type is the field's proto type, so the generator can map it onto the
+	// biz view's Go type.
+	Type       string
 	GoName     string
 	GetterName string
 	// KeyName is the protobuf Go field name for struct literals,
@@ -100,6 +109,7 @@ func ScanService(dir, serviceName string) (DownstreamService, error) {
 
 	var rpcs []RPC
 	messages := map[string]*message{}
+	enums := map[string]bool{}
 
 	for _, file := range files {
 		if err := scanFile(file, serviceName, func(kind string, name string, fields []Field, rpc RPC) {
@@ -109,6 +119,8 @@ func ScanService(dir, serviceName string) (DownstreamService, error) {
 					return
 				}
 				messages[name] = &message{Name: name, Fields: fields}
+			case "enum":
+				enums[name] = true
 			case "rpc":
 				rpcs = append(rpcs, rpc)
 			}
@@ -116,6 +128,7 @@ func ScanService(dir, serviceName string) (DownstreamService, error) {
 			return DownstreamService{}, err
 		}
 	}
+	service.Enums = enums
 	if len(rpcs) == 0 {
 		return DownstreamService{}, fmt.Errorf("service %q not found under %s", serviceName, dir)
 	}
@@ -152,6 +165,7 @@ func ScanService(dir, serviceName string) (DownstreamService, error) {
 				for _, field := range wrapper.Fields {
 					method.WrapperFields = append(method.WrapperFields, wrapperField{
 						Name:       field.Name,
+						Type:       field.Type,
 						GoName:     naming.GoFieldName(field.Name),
 						GetterName: naming.GoGetterName(field.Name),
 						KeyName:    naming.GoGetterName(field.Name)[3:],
@@ -172,6 +186,7 @@ func ScanService(dir, serviceName string) (DownstreamService, error) {
 			service.ViewName = view
 			if wrapper := wrapperMessage(messages, service.RespMessages[0]); wrapper != nil {
 				service.ViewFields = wrapper.Fields
+				service.ViewMessage = wrapper.Name
 			}
 		}
 	}
@@ -265,6 +280,9 @@ func scanFile(path, serviceName string, visit func(kind, name string, fields []F
 		case strings.HasPrefix(line, "message "):
 			name := strings.TrimSuffix(strings.TrimPrefix(line, "message "), "{")
 			inBody, bodyKind, bodyName, depth, pending = true, "message", strings.TrimSpace(name), 1, nil
+		case !inBody && strings.HasPrefix(line, "enum "):
+			name := strings.TrimSuffix(strings.TrimPrefix(line, "enum "), "{")
+			inBody, bodyKind, bodyName, depth, pending = true, "enum", strings.TrimSpace(name), 1, nil
 		case strings.HasPrefix(line, "service "):
 			name := strings.TrimSuffix(strings.TrimPrefix(line, "service "), "{")
 			if strings.TrimSpace(name) != serviceName {
@@ -283,6 +301,9 @@ func scanFile(path, serviceName string, visit func(kind, name string, fields []F
 			if depth == 0 {
 				if bodyKind == "message" {
 					visit("message", bodyName, pending, RPC{})
+				}
+				if bodyKind == "enum" {
+					visit("enum", bodyName, nil, RPC{})
 				}
 				inBody = false
 			}

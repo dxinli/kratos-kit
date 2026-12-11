@@ -267,7 +267,8 @@ data 生成按组件分派：
 - 输入：`<app>`、`--downstream <app>.<RpcService>...`；需要已安装 `grpc-client`。
 - 输出，按下游 RPC 服务：
   - `biz/repo.go`：视图结构体 + 下游 Repo 接口
-  - `internal/data/<downstream>.go`：gRPC client/conn、方法实现、`toBiz` 转换
+  - 视图字段类型：标量直传；`google.protobuf.Timestamp` → `*time.Time`；enum → `string`；其他 message → `any`（复杂字段手写补齐），保证骨架可编译
+  - `internal/data/<downstream>.go`：gRPC client/conn、方法实现、`toBiz` 转换；无注解/复杂 RPC 的 TODO 骨架签名与 Repo 接口一致
   - `data/data.go`：数据自身的 ProviderSet 条目
   - `internal/conf/conf_grpc_client.proto`：在 `Clients` 的 `kratos-kit:clients-fields` 标记处追加强类型 message + 字段（字段号取当前最大号 +1）；`Clients` 本身由 `grpc-client` 组件作为 `Bootstrap` 字段 3 添加
   - `configs/config.yaml`：对应 endpoint

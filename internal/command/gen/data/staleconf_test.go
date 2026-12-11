@@ -51,3 +51,31 @@ func TestGenDataCheckDetectsStaleConf(t *testing.T) {
 		t.Errorf("check rewrote conf.pb.go:\n%s", got)
 	}
 }
+
+// TestGenDataDownstreamCheckDetectsStaleConf proves downstream mode checks
+// the interface app's conf directory, not the project root: a hand-edited
+// conf.pb.go fails --check without writing.
+func TestGenDataDownstreamCheckDetectsStaleConf(t *testing.T) {
+	root := newDownstreamProject(t)
+	if _, _, code := runGenWith(t, &fakeRunner{t: t}, root, "data", staffApp, "--downstream", "fulfillment.StoreService"); code != 0 {
+		t.Fatalf("gen data --downstream failed")
+	}
+	confPB := filepath.Join(root, "app", "interface", staffApp, "internal", "conf", "conf.pb.go")
+	if err := os.MkdirAll(filepath.Dir(confPB), 0o755); err != nil {
+		t.Fatalf("mkdir conf: %v", err)
+	}
+	if err := os.WriteFile(confPB, []byte("// hand-edited\n"), 0o644); err != nil {
+		t.Fatalf("write conf.pb.go: %v", err)
+	}
+
+	stdout, _, code := runGenWith(t, &genConfRegenRunner{genFakeRunner: &genFakeRunner{t: t}, content: "// canonical\n"}, root, "data", staffApp, "--downstream", "fulfillment.StoreService", "--check")
+	if code == 0 {
+		t.Fatal("downstream --check passed with a stale conf.pb.go, want failure")
+	}
+	if !strings.Contains(stdout, "conf.pb.go is stale") {
+		t.Errorf("check output lacks the stale-conf drift:\n%s", stdout)
+	}
+	if got := genReadFile(t, confPB); got != "// hand-edited\n" {
+		t.Errorf("check rewrote conf.pb.go:\n%s", got)
+	}
+}

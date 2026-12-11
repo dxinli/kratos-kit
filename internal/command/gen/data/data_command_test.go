@@ -59,10 +59,24 @@ func TestGenDataDownstreamGeneratesAdapter(t *testing.T) {
 	for _, want := range []string{
 		"// Store 是 fulfillment.StoreService 的视图：适配器返回的领域结构。",
 		"type Store struct {",
+		"ExpectedResumeAt *time.Time",
+		"BusinessStatus string",
 		"type StoreRepo interface {",
 		"GetStore(ctx context.Context, storeID string) (*Store, error)",
+		`"time"`,
 	} {
 		assertContains2(t, bizRepo, want)
+	}
+
+	// The converter maps timestamps to *time.Time, enums to string, and
+	// passes scalars through.
+	for _, want := range []string{
+		"out.StoreID = s.GetStoreId()",
+		"if ts := s.GetExpectedResumeAt(); ts != nil {",
+		"out.ExpectedResumeAt = &t",
+		"out.BusinessStatus = s.GetBusinessStatus().String()",
+	} {
+		assertContains2(t, adapter, want)
 	}
 
 	// data.go assembles the adapter: field, init, close, providers.

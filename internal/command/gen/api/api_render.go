@@ -709,8 +709,9 @@ func renderBizSkeleton(s apiServicePlan) (string, error) {
 	fmt.Fprintf(&b, "func New%sUsecase() *%sUsecase { return &%sUsecase{} }\n\n", s.Base, s.Base, s.Base)
 	for _, rpc := range s.RPCs {
 		b.WriteString("// " + rpc.Name + " TODO 手写业务。\n")
-		fmt.Fprintf(&b, "func (uc *%sUsecase) %s(ctx context.Context%s) (%s) {\n", s.Base, rpc.Name, skeletonArgs(s.Messages[rpc.Request]), skeletonResult(s.Messages[rpc.Response]))
-		b.WriteString("\t// TODO 手写业务。\n\treturn nil, nil\n")
+		results := skeletonResultTypes(s.Messages[rpc.Response])
+		fmt.Fprintf(&b, "func (uc *%sUsecase) %s(ctx context.Context%s) (%s) {\n", s.Base, rpc.Name, skeletonArgs(s.Messages[rpc.Request]), skeletonResult(results))
+		b.WriteString("\t// TODO 手写业务。\n\treturn " + skeletonReturn(results) + "\n")
 		b.WriteString("}\n\n")
 	}
 	return b.String(), nil
@@ -720,24 +721,62 @@ func renderBizSkeleton(s apiServicePlan) (string, error) {
 func skeletonArgs(req []proto.Field) string {
 	args := []string{}
 	for _, field := range req {
-		switch field.Type {
+		typ := strings.TrimPrefix(field.Type, "optional ")
+		switch typ {
 		case "string", "int32", "int64", "bool":
-			args = append(args, fmt.Sprintf(", %s %s", naming.LowerFirst(naming.GoFieldName(field.Name)), field.Type))
+			args = append(args, fmt.Sprintf(", %s %s", naming.LowerFirst(naming.GoFieldName(field.Name)), typ))
 		}
 	}
 	return strings.Join(args, "")
 }
 
-// skeletonResult derives one skeleton method's results from its response.
-func skeletonResult(resp []proto.Field) string {
-	if len(resp) == 0 {
+// skeletonResultTypes maps one response message onto the usecase's Go result
+// types. Scalars keep their type; bytes becomes []byte; every other shape
+// (message, enum, repeated) becomes any so the TODO skeleton compiles and the
+// business slice types it by hand.
+func skeletonResultTypes(resp []proto.Field) []string {
+	types := make([]string, 0, len(resp))
+	for _, field := range resp {
+		typ := strings.TrimPrefix(field.Type, "optional ")
+		switch typ {
+		case "string", "bool", "int32", "int64", "uint32", "uint64", "float", "double":
+			types = append(types, typ)
+		case "bytes":
+			types = append(types, "[]byte")
+		default:
+			types = append(types, "any")
+		}
+	}
+	return types
+}
+
+// skeletonResult renders the result tuple of one skeleton method.
+func skeletonResult(types []string) string {
+	if len(types) == 0 {
 		return "error"
 	}
-	types := []string{}
-	for _, field := range resp {
-		types = append(types, field.Type)
-	}
 	return strings.Join(types, ", ") + ", error"
+}
+
+// skeletonReturn renders the zero return of one skeleton method.
+func skeletonReturn(types []string) string {
+	if len(types) == 0 {
+		return "nil"
+	}
+	zeros := make([]string, 0, len(types)+1)
+	for _, typ := range types {
+		switch typ {
+		case "string":
+			zeros = append(zeros, `""`)
+		case "bool":
+			zeros = append(zeros, "false")
+		case "[]byte", "any":
+			zeros = append(zeros, "nil")
+		default:
+			zeros = append(zeros, "0")
+		}
+	}
+	return strings.Join(zeros, ", ") + ", nil"
 }
 
 // namesOf renders "A, B" from proto field names converted to Go names.
@@ -771,30 +810,13 @@ func renderServiceSkeleton(s apiServicePlan) (string, error) {
 	fmt.Fprintf(&b, "\treturn &%s{uc: uc}\n", s.Service)
 	b.WriteString("}\n\n")
 	for _, rpc := range s.RPCs {
-		resp := s.Messages[rpc.Response]
 		b.WriteString("// " + rpc.Name + " TODO 手写业务。\n")
 		fmt.Fprintf(&b, "func (s *%s) %s(ctx context.Context, req *v1.%s) (*v1.%s, error) {\n", s.Service, rpc.Name, rpc.Request, rpc.Response)
 		b.WriteString("\t// TODO 手写业务：调用 biz." + s.Base + "Usecase。" + rpc.Name + "。\n")
-		if len(resp) == 1 {
-			fmt.Fprintf(&b, "\treturn &v1.%s{ %s: %s }, nil\n", rpc.Response, naming.GoFieldName(resp[0].Name), zeroValue(resp[0].Type))
-		} else {
-			b.WriteString("\treturn &v1." + rpc.Response + "{}, nil\n")
-		}
+		fmt.Fprintf(&b, "\treturn &v1.%s{}, nil\n", rpc.Response)
 		b.WriteString("}\n\n")
 	}
 	return b.String(), nil
-}
-
-// zeroValue renders the zero literal of one proto type for skeleton returns.
-func zeroValue(protoType string) string {
-	switch protoType {
-	case "string":
-		return `""`
-	case "bool":
-		return "false"
-	default:
-		return "0"
-	}
 }
 
 // renderUpdateMaskApplier renders the update_mask applier of one entity: the
