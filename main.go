@@ -5,10 +5,10 @@ import (
 	"io"
 	"os"
 
-	"github.com/dxinli/kratos-kit/internal/app"
+	"github.com/dxinli/kratos-kit/internal/command/app"
+	"github.com/dxinli/kratos-kit/internal/command/gen"
+	"github.com/dxinli/kratos-kit/internal/command/project"
 	"github.com/dxinli/kratos-kit/internal/component"
-	"github.com/dxinli/kratos-kit/internal/gen"
-	"github.com/dxinli/kratos-kit/internal/project"
 	"github.com/dxinli/kratos-kit/internal/tool"
 	"github.com/spf13/cobra"
 )
