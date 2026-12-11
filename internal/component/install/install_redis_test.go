@@ -139,8 +139,13 @@ func TestInstallRedisFresh(t *testing.T) {
 
 	// config.yaml gains the data root key with the env-prefixed addr.
 	config := mustRead(t, root, "app/service/fulfillment/configs/config.yaml")
-	if !strings.Contains(config, "FULFILLMENT_DATA_REDIS_ADDR") {
-		t.Errorf("config.yaml lacks the env-prefixed data section:\n%s", config)
+	for _, want := range []string{
+		"  # kratos-kit:config-data",
+		`"${FULFILLMENT_DATA_REDIS_ADDR:127.0.0.1:6379}"`,
+	} {
+		if !strings.Contains(config, want) {
+			t.Errorf("config.yaml lacks %q:\n%s", want, config)
+		}
 	}
 
 	// Metadata records the component, written last.

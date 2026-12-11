@@ -54,3 +54,49 @@ func TestInstallCheckDetectsStaleConf(t *testing.T) {
 		t.Errorf("conf.pb.go disappeared: %v", statErr)
 	}
 }
+
+// TestStaleConfCopiesBufModuleFiles proves the temp regeneration tree carries
+// the project's buf module files: conf protos import buf.validate, which only
+// resolves through the project-level buf.yaml deps + buf.lock.
+func TestStaleConfCopiesBufModuleFiles(t *testing.T) {
+	root := newFixtureApp(t, "fulfillment")
+	if err := Run(installOptions(root, "fulfillment", &recordingRunner{t: t}, "postgres")); err != nil {
+		t.Fatalf("install: %v", err)
+	}
+	writeFixtureFile(t, root, "buf.yaml", "version: v2\ndeps:\n  - buf.build/bufbuild/protovalidate\n")
+	writeFixtureFile(t, root, "buf.lock", "version: v2\ndeps: []\n")
+	writeFixtureFile(t, root, "app/service/fulfillment/internal/conf/conf.pb.go", "// canonical\n")
+
+	runner := &bufAwareRunner{recordingRunner: &recordingRunner{t: t}, content: "// canonical\n"}
+	opts := installOptions(root, "fulfillment", runner, "postgres")
+	opts.Check = true
+	if err := Run(opts); err != nil {
+		t.Fatalf("check with module files: %v", err)
+	}
+	if !runner.sawBufYAML || !runner.sawBufLock {
+		t.Errorf("temp tree missed buf module files: buf.yaml=%v buf.lock=%v", runner.sawBufYAML, runner.sawBufLock)
+	}
+}
+
+// bufAwareRunner records whether the regeneration tree carries buf.yaml and
+// buf.lock.
+type bufAwareRunner struct {
+	*recordingRunner
+	content    string
+	sawBufYAML bool
+	sawBufLock bool
+}
+
+func (f *bufAwareRunner) GenerateConf(req tool.Request) error {
+	if _, err := os.Stat(filepath.Join(req.ProjectRoot, "buf.yaml")); err == nil {
+		f.sawBufYAML = true
+	}
+	if _, err := os.Stat(filepath.Join(req.ProjectRoot, "buf.lock")); err == nil {
+		f.sawBufLock = true
+	}
+	path := filepath.Join(req.ProjectRoot, filepath.FromSlash(filepath.Join(req.AppDir, "internal", "conf", "conf.pb.go")))
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		return err
+	}
+	return os.WriteFile(path, []byte(f.content), 0o644)
+}

@@ -29,8 +29,15 @@ func StaleConf(req Request, runner ToolRunner) (bool, error) {
 	if err := copyTree(filepath.Join(req.ProjectRoot, filepath.FromSlash(confRel)), filepath.Join(tmp, filepath.FromSlash(confRel))); err != nil {
 		return false, err
 	}
-	if data, err := os.ReadFile(filepath.Join(req.ProjectRoot, "buf.gen.config.yaml")); err == nil {
-		_ = os.WriteFile(filepath.Join(tmp, "buf.gen.config.yaml"), data, 0o644)
+	// The project-level buf module files carry the remote deps (buf.validate,
+	// googleapis) the conf protos import; without them buf.generate in the
+	// temp tree cannot resolve those imports. go.mod/go.sum carry the `tool`
+	// directives the buf templates invoke (`go tool protoc-gen-go`), so the
+	// regeneration resolves the same plugin versions as the project.
+	for _, name := range []string{"buf.yaml", "buf.lock", "buf.gen.config.yaml", "go.mod", "go.sum"} {
+		if data, err := os.ReadFile(filepath.Join(req.ProjectRoot, name)); err == nil {
+			_ = os.WriteFile(filepath.Join(tmp, name), data, 0o644)
+		}
 	}
 	tempReq := req
 	tempReq.ProjectRoot = tmp

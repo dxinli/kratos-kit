@@ -100,7 +100,7 @@ func renderSeams(target string, content string, changes []change, legacy bool) (
 			if len(lines) > 0 {
 				lines = append(lines, "")
 			}
-			lines = append(lines, rootKey+":", "  "+marker)
+			lines = append(lines, rootKey+":", "  # "+marker)
 			lines = append(lines, fragmentBodyLines(entry.Fragment)...)
 			applied = append(applied, entry)
 			continue

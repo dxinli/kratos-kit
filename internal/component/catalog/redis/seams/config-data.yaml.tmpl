@@ -1,5 +1,5 @@
   redis:
-    addr: "${{.EnvPrefix}}_DATA_REDIS_ADDR:127.0.0.1:6379"  # 首个业务切片接入缓存时由环境变量覆盖
+    addr: "{{"${"}}{{.EnvPrefix}}_DATA_REDIS_ADDR:127.0.0.1:6379}"  # 首个业务切片接入缓存时由环境变量覆盖
     db: 0
     dial_timeout: 5s
     read_timeout: 200ms
