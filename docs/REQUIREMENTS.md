@@ -6,7 +6,7 @@
 
 提供四类能力：
 
-- 新项目 / 新应用骨架：`new`、`app new`。
+- 新项目 / 新应用骨架：`project new`、`app new`。
 - 项目登记与组件：`project init`、`app list`、`app component list/add`。
 - 数据层与 API 层代码生成：`gen data`、`gen api`。
 - 组件以模板形式随 kit 发布；外部组件协议保留，v1 不启用。
@@ -29,7 +29,7 @@
 ### 3.0 命令语法
 
 ```text
-kratos-kit new <dir> --layout <path|url> [--ref <ref>] --module <path> [--name <project>] [--env-prefix <PREFIX>]
+kratos-kit project new <dir> --layout <path|url> [--ref <ref>] --module <path> [--name <project>] [--env-prefix <PREFIX>]
 kratos-kit project init [--layout <path|url>] [--ref <ref>]
 kratos-kit app new <name> --service|--interface [--grpc-port 9000|--http-port 8080] [--image-prefix <prefix>]
 kratos-kit app list [--json] [--check]
@@ -89,12 +89,12 @@ kratos-kit gen api <app> \
 - 不写时间戳；`components` 是表数组，v1 只写 `source = "embedded"`，为外部组件保留 `source` / `ref` / `commit`。
 - 不记录组件版本与依赖版本；版本以 `go.mod` / `mise.toml` 为准。
 - 不单独记录中间件：`recovery` / `validation` 是核心固定项，其他中间件由组件代表。
-- 写入时机：`new` 成功后写项目元数据；`app new` / `app component add` 成功后追加或更新；失败回滚，元数据最后写。
-- `new` 排除 layout 自带的 `kratos-kit.toml`，始终写自己的一份。
-- 除 `new` 与 `project init` 外，读写 app 的命令（`app new`、`app list`、`app component`、`gen data`、`gen api`）在元数据缺失时报错并提示先运行 `project init`；这些命令不自动创建元数据。
+- 写入时机：`project new` 成功后写项目元数据；`app new` / `app component add` 成功后追加或更新；失败回滚，元数据最后写。
+- `project new` 排除 layout 自带的 `kratos-kit.toml`，始终写自己的一份。
+- 除 `project new` 与 `project init` 外，读写 app 的命令（`app new`、`app list`、`app component`、`gen data`、`gen api`）在元数据缺失时报错并提示先运行 `project init`；这些命令不自动创建元数据。
 - `app list --check` 的漂移定义见 3.5。
 
-### 3.2 `new`
+### 3.2 project new
 
 - 输入：`--layout`（必填；本地路径或 git URL + `--ref`）、`--module`（必填）、`--name`（默认目标目录名）、`--env-prefix`（默认 name 大写）。
 - 输出：复制 layout 模板仓库的 tracked 文件，并改写模块路径、项目名、环境前缀；写 `kratos-kit.toml`。
@@ -117,7 +117,7 @@ kratos-kit gen api <app> \
 - 行为：从 cwd 向上最近的 `go.mod` 找项目根；扫描 `app/service/*`、`app/interface/*` 与各 `configs/config.yaml`，写 `kratos-kit.toml`。
 - 端口：从 `configs/config.yaml` 的 `server.grpc.address` / `server.http.address` 取最后一段；缺失时 service 用 9000、interface 用 8080。
 - image：从 `deploy/compose/services/<name>.yml` 的 `image:` 取；缺失时用 `<module 最后一段>/<name>`。
-- `layout` 只有显式给出才记录；解析与 `new` 相同。
+- `layout` 只有显式给出才记录；解析与 `project new` 相同。
 - 组件先留空；用户之后用 `app component add --adopt` 登记已有安装。
 - 不修改代码、不跑 buf / wire。
 - 元数据已存在时报错。
@@ -392,7 +392,7 @@ v1 不启用外部组件安装：不暴露 `--from`，只读内置组件目录�
 ## 8. 测试
 
 - 单元：名称校验、注解解析、文件归属、追加式 AST、主键/类型映射、Compose 片段、命令解析；元数据读写与规范化、组件清单校验、装配缝插入、proto 文件头/import/字段号合并、安装状态、版本策略、路径逃逸、`app list --check` 漂移、Dockerfile 渲染。
-- golden：`new` 项目骨架（排除、改写、`tools/kratos-kit/templates/**` 不复制、layout 元数据不复制、`kratos-kit.toml`）；`app new` service/interface 核心树（含 Dockerfile、Compose、最小 `data.go`、conf 标记）；`project init`；`app component add` 四个 v1 组件；`app list` 表格与 JSON；`gen data`（fixture `models.go` + 约定）；`gen api`（有/无注解、keyset、update_mask、自动补 CRUD proto）。
+- golden：`project new` 项目骨架（排除、改写、`tools/kratos-kit/templates/**` 不复制、layout 元数据不复制、`kratos-kit.toml`）；`app new` service/interface 核心树（含 Dockerfile、Compose、最小 `data.go`、conf 标记）；`project init`；`app component add` 四个 v1 组件；`app list` 表格与 JSON；`gen data`（fixture `models.go` + 约定）；`gen api`（有/无注解、keyset、update_mask、自动补 CRUD proto）。
 - 集成：生成到临时目录，`go build ./...`（或 `go vet`），二次执行幂等，`--check` 通过/漂移失败，`--dry-run` 不写；模拟 buf/wire 失败验证回滚；验证 stale `conf.pb.go` 能被 `--check` 发现。
 - `app new` 后在生成项目里执行 `go build ./...`；`make gen && make build` 作为 layout 侧验收。
 - sqlc 依赖：单元测试用 fixture `models.go`；需要 sqlc 的集成测试在 sqlc 缺失时跳过。
@@ -400,7 +400,7 @@ v1 不启用外部组件安装：不暴露 `--from`，只读内置组件目录�
 
 ## 9. 验收场景
 
-1. `new --layout` 生成项目骨架：`api/`、`app/`、`deploy/compose/services/` 为空；`tools/kratos-kit/templates/` 不存在；layout 自带的 `kratos-kit.toml` 不复制；写出的元数据含 project 与 layout。
+1. `project new --layout` 生成项目骨架：`api/`、`app/`、`deploy/compose/services/` 为空；`tools/kratos-kit/templates/` 不存在；layout 自带的 `kratos-kit.toml` 不复制；写出的元数据含 project 与 layout。
 2. `app new <name> --service` / `--interface` 生成核心骨架、conf/config、Compose 片段、Dockerfile、最小 `data.go`、本单元编译产物与元数据条目；在生成项目里 `go build ./...` 通过。
 3. `project init` 在已有 layout 项目写出元数据；`app list` 能列出应用；`app list --check` 在目录缺失或组件缺文件时非零退出。
 4. `app component add <app> postgres sqlc`：自动带 postgres；生成 `conf_postgres.proto`、`data/postgres.go`、`Data.Database`、`data.database`、`sqlc.yaml`、`migrations/`、`queries/`；`go build ./...` 通过；重复执行幂等；元数据记录组件。

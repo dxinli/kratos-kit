@@ -96,7 +96,7 @@ func RunWith(t *testing.T, runner tool.ToolRunner, args ...string) (stdout, stde
 func RunWithCatalog(t *testing.T, runner tool.ToolRunner, catalog component.Catalog, args ...string) (stdout, stderr string, code int) {
 	t.Helper()
 	var out, errOut bytes.Buffer
-	cmd := app.NewCommandWith(runner, catalog)
+	cmd := app.NewCommand(runner, catalog)
 	cmd.SetArgs(args)
 	cmd.SetOut(&out)
 	cmd.SetErr(&errOut)
@@ -109,14 +109,14 @@ func RunWithCatalog(t *testing.T, runner tool.ToolRunner, catalog component.Cata
 }
 
 // NewTestProject creates a temporary project with a go.mod, the project
-// registry `new` would have written, and changes the working directory to its
+// registry `project new` would have written, and changes the working directory to its
 // root. Tests using it must not call t.Parallel.
 func NewTestProject(t *testing.T, module string) string {
 	t.Helper()
 	root := t.TempDir()
 	WriteFile(t, root, "go.mod", "module "+module+"\n\ngo 1.27.4\n")
 	// app new loads the registry before writing anything, so the project must
-	// be registered exactly like one created by `new`.
+	// be registered exactly like one created by `project new`.
 	WriteFile(t, root, "kratos-kit.toml", "schema = 1\n\n[project]\nname = \"demo-project\"\n")
 	t.Chdir(root)
 	return root

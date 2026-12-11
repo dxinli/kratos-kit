@@ -14,12 +14,6 @@ import (
 	"github.com/dxinli/kratos-kit/internal/tool"
 )
 
-// NewCommand returns the kratos-kit app new command wired to the production
-// tool runner.
-func NewCommand() *cobra.Command {
-	return NewCommandWith(tool.NewRunner())
-}
-
 // newOptions holds the flags of `app new`.
 type newOptions struct {
 	service     bool
@@ -29,9 +23,9 @@ type newOptions struct {
 	imagePrefix string
 }
 
-// NewCommandWith returns the app new command with an injected tool runner, the
+// NewCommand returns the app new command with an injected tool runner, the
 // seam the app group and tests use to observe tool calls.
-func NewCommandWith(runner tool.ToolRunner) *cobra.Command {
+func NewCommand(runner tool.ToolRunner) *cobra.Command {
 	var opts newOptions
 	cmd := &cobra.Command{
 		Use:   "new <name>",

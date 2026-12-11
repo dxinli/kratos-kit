@@ -18,15 +18,9 @@ type componentListOptions struct {
 	jsonOutput bool
 }
 
-// NewCommand returns the kratos-kit app component list command wired to the
-// embedded component catalog.
-func NewCommand() *cobra.Command {
-	return NewCommandWith(&component.EmbeddedCatalog{})
-}
-
-// NewCommandWith returns the app component list command with the catalog
+// NewCommand returns the app component list command with the catalog
 // injected.
-func NewCommandWith(catalog component.Catalog) *cobra.Command {
+func NewCommand(catalog component.Catalog) *cobra.Command {
 	var opts componentListOptions
 	cmd := &cobra.Command{
 		Use:   "list [<app>]",

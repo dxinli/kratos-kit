@@ -1,35 +1,37 @@
-package project
+package new
 
 import (
 	"fmt"
 	"os"
 	"path/filepath"
+
+	"github.com/dxinli/kratos-kit/internal/layout"
 )
 
 // copyEntries writes every entry to the target and returns the number of text
 // files whose content was rewritten. Symlinks are recreated without following
 // them and binary content is copied byte-for-byte.
-func copyEntries(layoutRoot, target string, entries []layoutEntry, rewriter *identityRewriter) (int, error) {
+func copyEntries(layoutRoot, target string, entries []layout.Entry, rewriter *identityRewriter) (int, error) {
 	rewritten := 0
 	for _, entry := range entries {
-		src := filepath.Join(layoutRoot, filepath.FromSlash(entry.path))
-		dst := filepath.Join(target, filepath.FromSlash(entry.path))
+		src := filepath.Join(layoutRoot, filepath.FromSlash(entry.Path))
+		dst := filepath.Join(target, filepath.FromSlash(entry.Path))
 		if err := os.MkdirAll(filepath.Dir(dst), 0o755); err != nil {
-			return rewritten, fmt.Errorf("create directory for %s: %v", entry.path, err)
+			return rewritten, fmt.Errorf("create directory for %s: %v", entry.Path, err)
 		}
-		if entry.kind.symlink() {
+		if entry.Kind.Symlink() {
 			linkTarget, err := os.Readlink(src)
 			if err != nil {
-				return rewritten, fmt.Errorf("read symlink %s: %v", entry.path, err)
+				return rewritten, fmt.Errorf("read symlink %s: %v", entry.Path, err)
 			}
 			if err := os.Symlink(linkTarget, dst); err != nil {
-				return rewritten, fmt.Errorf("create symlink %s: %v", entry.path, err)
+				return rewritten, fmt.Errorf("create symlink %s: %v", entry.Path, err)
 			}
 			continue
 		}
 		data, err := os.ReadFile(src)
 		if err != nil {
-			return rewritten, fmt.Errorf("read %s: %v", entry.path, err)
+			return rewritten, fmt.Errorf("read %s: %v", entry.Path, err)
 		}
 		if rewriter != nil && !isBinaryContent(data) {
 			rewrittenData, changed := rewriter.rewrite(data)
@@ -39,15 +41,15 @@ func copyEntries(layoutRoot, target string, entries []layoutEntry, rewriter *ide
 			}
 		}
 		perm := os.FileMode(0o644)
-		if entry.kind.executable() {
+		if entry.Kind.Executable() {
 			perm = 0o755
 		}
 		if err := os.WriteFile(dst, data, perm); err != nil {
-			return rewritten, fmt.Errorf("write %s: %v", entry.path, err)
+			return rewritten, fmt.Errorf("write %s: %v", entry.Path, err)
 		}
-		if entry.kind.executable() {
+		if entry.Kind.Executable() {
 			if err := os.Chmod(dst, 0o755); err != nil {
-				return rewritten, fmt.Errorf("set executable mode on %s: %v", entry.path, err)
+				return rewritten, fmt.Errorf("set executable mode on %s: %v", entry.Path, err)
 			}
 		}
 	}

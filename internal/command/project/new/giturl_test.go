@@ -1,4 +1,4 @@
-package project_test
+package new_test
 
 import (
 	"os"

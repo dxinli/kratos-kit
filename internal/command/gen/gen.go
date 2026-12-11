@@ -11,16 +11,10 @@ import (
 	"github.com/dxinli/kratos-kit/internal/tool"
 )
 
-// NewCommand returns the kratos-kit gen command group wired to the production
-// tool runner and component catalog.
-func NewCommand() *cobra.Command {
-	return NewCommandWith(tool.NewRunner(), &component.EmbeddedCatalog{})
-}
-
-// NewCommandWith returns the gen command group with injected dependencies,
+// NewCommand returns the gen command group with injected dependencies,
 // the seam the root command and tests use to observe tool calls and catalog
 // lookups.
-func NewCommandWith(runner tool.ToolRunner, catalog component.Catalog) *cobra.Command {
+func NewCommand(runner tool.ToolRunner, catalog component.Catalog) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "gen",
 		Short: "Generate data and API layer code",
@@ -29,7 +23,7 @@ func NewCommandWith(runner tool.ToolRunner, catalog component.Catalog) *cobra.Co
 			return cmd.Help()
 		},
 	}
-	cmd.AddCommand(data.NewCommandWith(runner, catalog))
-	cmd.AddCommand(api.NewCommandWith(runner))
+	cmd.AddCommand(data.NewCommand(runner, catalog))
+	cmd.AddCommand(api.NewCommand(runner))
 	return cmd
 }

@@ -34,16 +34,16 @@ source = "embedded"
 - 不记录组件版本与依赖版本；版本以 `go.mod` / `mise.toml` 为准。
 - 不单独记录中间件：`recovery` / `validation` 是核心固定项，其他中间件由组件代表。
 
-写入时机：`new` 成功后写项目元数据；`app new` / `app component add` 成功后追加或更新；失败回滚，元数据最后写。`new` 排除 layout 自带的 `kratos-kit.toml`，始终写自己的一份。
+写入时机：`project new` 成功后写项目元数据；`app new` / `app component add` 成功后追加或更新；失败回滚，元数据最后写。`project new` 排除 layout 自带的 `kratos-kit.toml`，始终写自己的一份。
 
 `project init` 扫描 `go.mod`、`app/service/*`、`app/interface/*` 与 `configs/config.yaml` 写出元数据；`--layout` 可选，组件先留空，之后用 `app component add --adopt` 登记已有安装。
 
-除 `new` 与 `project init` 外，读写 app 的命令（`app new`、`app list`、`app component`、`gen data`、`gen api`）在元数据缺失时报错并提示先运行 `project init`；这些命令不自动创建元数据。
+除 `project new` 与 `project init` 外，读写 app 的命令（`app new`、`app list`、`app component`、`gen data`、`gen api`）在元数据缺失时报错并提示先运行 `project init`；这些命令不自动创建元数据。
 
 ## 命令面
 
 ```text
-kratos-kit new <dir> --layout <path|url> [--ref <ref>] --module <path> ...
+kratos-kit project new <dir> --layout <path|url> [--ref <ref>] --module <path> ...
 kratos-kit project init [--layout <path|url>] [--ref <ref>]
 kratos-kit app new <name> --service|--interface ...
 kratos-kit app list [--json] [--check]

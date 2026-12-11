@@ -52,6 +52,9 @@ func TestCommandPackageLayout(t *testing.T) {
 		insideCommand := rel == "internal/command" || strings.HasPrefix(rel, "internal/command/")
 		imports := packageImports(pkg)
 
+		if countFunc(t, dir, allGoFiles(pkg), "NewCommandWith") > 0 {
+			t.Errorf("%s: NewCommandWith is forbidden; NewCommand takes its dependencies as parameters", rel)
+		}
 		if imports["github.com/spf13/cobra"] && !insideCommand && rel != "." {
 			t.Errorf("%s: cobra is imported outside internal/command", rel)
 		}
@@ -64,8 +67,8 @@ func TestCommandPackageLayout(t *testing.T) {
 		if !insideCommand || rel == "internal/command" || hasInternalSegment(rel) || isFixture(rel) || !hasGoFiles(pkg) {
 			continue
 		}
-		if !exportsNewCommand(t, dir, pkg) {
-			t.Errorf("%s: command package does not export NewCommand", rel)
+		if countFunc(t, dir, pkg.GoFiles, "NewCommand") != 1 {
+			t.Errorf("%s: command package must export exactly one NewCommand", rel)
 		}
 	}
 }
@@ -146,24 +149,32 @@ func hasGoFiles(pkg *build.Package) bool {
 	return len(pkg.GoFiles) > 0
 }
 
-// exportsNewCommand reports whether the package declares a top-level
-// NewCommand function in a non-test file.
-func exportsNewCommand(t *testing.T, dir string, pkg *build.Package) bool {
+// allGoFiles returns every Go file of the package, including tests.
+func allGoFiles(pkg *build.Package) []string {
+	files := append([]string{}, pkg.GoFiles...)
+	files = append(files, pkg.TestGoFiles...)
+	files = append(files, pkg.XTestGoFiles...)
+	return files
+}
+
+// countFunc counts top-level functions with the given name across files.
+func countFunc(t *testing.T, dir string, files []string, name string) int {
 	t.Helper()
-	files := token.NewFileSet()
-	for _, name := range pkg.GoFiles {
-		file, err := parser.ParseFile(files, filepath.Join(dir, name), nil, 0)
+	count := 0
+	tokens := token.NewFileSet()
+	for _, file := range files {
+		parsed, err := parser.ParseFile(tokens, filepath.Join(dir, file), nil, 0)
 		if err != nil {
-			t.Fatalf("parse %s: %v", name, err)
+			t.Fatalf("parse %s: %v", file, err)
 		}
-		for _, decl := range file.Decls {
+		for _, decl := range parsed.Decls {
 			fn, ok := decl.(*ast.FuncDecl)
-			if ok && fn.Recv == nil && fn.Name.Name == "NewCommand" {
-				return true
+			if ok && fn.Recv == nil && fn.Name.Name == name {
+				count++
 			}
 		}
 	}
-	return false
+	return count
 }
 
 func relSlash(t *testing.T, root, dir string) string {

@@ -1,4 +1,8 @@
-package project
+// Package layout resolves the --layout source: a local git work tree or a
+// temporary clone of a git URL. It owns the layout's identity, ref/commit
+// pinning, tracked entries and the metadata record, so project new and
+// project init share one implementation.
+package layout
 
 import (
 	"fmt"
@@ -8,31 +12,43 @@ import (
 	"strings"
 )
 
-// layout is the resolved source of a new project: either a local git work tree
-// or a temporary clone of a git URL.
-type layout struct {
+// Source is the resolved source of a project skeleton: either a local git
+// work tree or a temporary clone of a git URL.
+type Source struct {
 	root    string
 	url     string
 	ref     string
 	cleanup func() error
 }
 
-// describe returns the summary label for the layout source, naming the git ref
+// Root returns the layout work tree root.
+func (s *Source) Root() string { return s.root }
+
+// Describe returns the summary label for the layout source, naming the git ref
 // when the layout came from a URL.
-func (l *layout) describe() string {
-	if l.url != "" {
-		ref := l.ref
+func (s *Source) Describe() string {
+	if s.url != "" {
+		ref := s.ref
 		if ref == "" {
 			ref = "default HEAD"
 		}
-		return fmt.Sprintf("git %s (ref: %s)", l.url, ref)
+		return fmt.Sprintf("git %s (ref: %s)", s.url, ref)
 	}
-	return fmt.Sprintf("local (%s)", l.root)
+	return fmt.Sprintf("local (%s)", s.root)
 }
 
-// resolveLayout turns a --layout value into a layout root. Git URLs are cloned
-// into a system temporary directory; callers must invoke cleanup when done.
-func resolveLayout(spec, ref string) (*layout, error) {
+// Cleanup removes a temporary clone. It is safe to call on a local layout or a
+// nil source.
+func (s *Source) Cleanup() error {
+	if s == nil || s.cleanup == nil {
+		return nil
+	}
+	return s.cleanup()
+}
+
+// Resolve turns a --layout value into a Source. Git URLs are cloned into a
+// system temporary directory; callers must invoke Cleanup when done.
+func Resolve(spec, ref string) (*Source, error) {
 	if looksLikeGitURL(spec) {
 		return cloneGitLayout(spec, ref)
 	}
@@ -46,13 +62,13 @@ func resolveLayout(spec, ref string) (*layout, error) {
 // is set, checks out that branch, tag or commit and verifies it resolves to a
 // commit. The temporary clone is removed on every failure path; the caller owns
 // cleanup on success.
-func cloneGitLayout(url, ref string) (*layout, error) {
+func cloneGitLayout(url, ref string) (*Source, error) {
 	tmp, err := os.MkdirTemp("", "kratos-kit-layout-*")
 	if err != nil {
 		return nil, fmt.Errorf("create temporary directory for layout %s: %v", url, err)
 	}
 	cleanup := func() error { return os.RemoveAll(tmp) }
-	fail := func(err error) (*layout, error) {
+	fail := func(err error) (*Source, error) {
 		_ = cleanup()
 		return nil, err
 	}
@@ -72,7 +88,7 @@ func cloneGitLayout(url, ref string) (*layout, error) {
 	if _, err := gitOutput(tmp, "rev-parse", "--verify", "HEAD^{commit}"); err != nil {
 		return fail(fmt.Errorf("layout %s does not resolve to a commit: %v", url, err))
 	}
-	return &layout{root: canonicalPath(tmp), url: url, ref: ref, cleanup: cleanup}, nil
+	return &Source{root: canonicalPath(tmp), url: url, ref: ref, cleanup: cleanup}, nil
 }
 
 // resolveGitRef maps a user-supplied branch, tag or commit in a fresh clone to
@@ -92,18 +108,18 @@ func resolveGitRef(root, url, ref string) (string, error) {
 	return "", fmt.Errorf("--ref %q not found in layout %s", ref, url)
 }
 
-// requireGit fails early with an actionable error when the git executable is
+// RequireGit fails early with an actionable error when the git executable is
 // missing, before any target directory is created.
-func requireGit() error {
+func RequireGit() error {
 	if _, err := exec.LookPath("git"); err != nil {
-		return fmt.Errorf("git executable not found in PATH; kratos-kit new requires git")
+		return fmt.Errorf("git executable not found in PATH; kratos-kit project commands require git")
 	}
 	return nil
 }
 
 // loadLocalLayout validates that path is the root of a git work tree and
 // records its canonical root.
-func loadLocalLayout(path string) (*layout, error) {
+func loadLocalLayout(path string) (*Source, error) {
 	abs, err := filepath.Abs(path)
 	if err != nil {
 		return nil, fmt.Errorf("invalid --layout %q: %v", path, err)
@@ -124,5 +140,5 @@ func loadLocalLayout(path string) (*layout, error) {
 	if canonicalPath(topAbs) != canonicalPath(abs) {
 		return nil, fmt.Errorf("layout %s is not a git work tree root (repository root is %s)", path, topAbs)
 	}
-	return &layout{root: canonicalPath(abs)}, nil
+	return &Source{root: canonicalPath(abs)}, nil
 }

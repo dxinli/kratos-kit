@@ -26,15 +26,9 @@ type listOptions struct {
 	check      bool
 }
 
-// NewCommand returns the kratos-kit app list command wired to the embedded
-// component catalog.
-func NewCommand() *cobra.Command {
-	return NewCommandWith(&component.EmbeddedCatalog{})
-}
-
-// NewCommandWith returns the app list command with the component catalog
+// NewCommand returns the app list command with the component catalog
 // injected so --check can validate recorded components.
-func NewCommandWith(catalog component.Catalog) *cobra.Command {
+func NewCommand(catalog component.Catalog) *cobra.Command {
 	var opts listOptions
 	cmd := &cobra.Command{
 		Use:   "list",
@@ -220,7 +214,7 @@ func checkRegistry(rec meta.Record, root string, catalog component.Catalog, stde
 	// A directory under a layer that the registry does not describe is
 	// drift even when its name is registered under the other layer: the
 	// path must agree, not just the name.
-	for _, layer := range []string{"service", "interface"} {
+	for _, layer := range []string{apppath.Service, apppath.Interface} {
 		dir := filepath.Join(root, "app", layer)
 		entries, err := os.ReadDir(dir)
 		if err != nil {

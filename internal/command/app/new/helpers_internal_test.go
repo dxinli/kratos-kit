@@ -73,7 +73,7 @@ func (f *fakeToolRunner) writeArtifact(step string, req tool.Request) {
 }
 
 // newTestProject creates a temporary project with a go.mod, the project
-// registry `new` would have written, and changes the working directory to its
+// registry `project new` would have written, and changes the working directory to its
 // root.
 func newTestProject(t *testing.T, module string) string {
 	t.Helper()
@@ -103,7 +103,7 @@ func runWith(t *testing.T, runner tool.ToolRunner, args ...string) (stdout, stde
 		args = args[1:]
 	}
 	var out, errOut bytes.Buffer
-	cmd := NewCommandWith(runner)
+	cmd := NewCommand(runner)
 	cmd.SetArgs(args)
 	cmd.SetOut(&out)
 	cmd.SetErr(&errOut)

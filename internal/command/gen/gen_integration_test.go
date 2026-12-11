@@ -137,12 +137,12 @@ func Middleware() middleware.Middleware {
 
 // integrationAppCmd returns the app command group with production deps.
 func integrationAppCmd() *cobra.Command {
-	return app.NewCommandWith(tool.NewRunner(), &component.EmbeddedCatalog{})
+	return app.NewCommand(tool.NewRunner(), &component.EmbeddedCatalog{})
 }
 
 // integrationGenCmd returns the gen command group with production deps.
 func integrationGenCmd() *cobra.Command {
-	return NewCommandWith(tool.NewRunner(), &component.EmbeddedCatalog{})
+	return NewCommand(tool.NewRunner(), &component.EmbeddedCatalog{})
 }
 
 // integrationRun executes one command group in the project root, mirroring

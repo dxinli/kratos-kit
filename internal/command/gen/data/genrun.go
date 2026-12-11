@@ -328,7 +328,7 @@ type downstreamAdapterData struct {
 	Methods []proto.DownstreamMethod
 }
 
-//go:embed templates/downstream_adapter.go.tmpl
+//go:embed internal/templates/downstream_adapter.go.tmpl
 var downstreamAdapterTemplate string
 
 // renderDownstreamAdapter renders data/<downstream>.go: the typed client,
