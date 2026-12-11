@@ -57,3 +57,5 @@ internal/
 与 kratos 参考的差别只剩一处：kratos 的 `project` 是多组命令所以平铺（`new.go` / `add.go`），我们的 `project` 只有 `init` 一个子命令，不构成“多子命令组”，保持平铺；若将来 `project` 的子命令增多，再按同一规则拆。
 
 命令行为不变，这是纯包边界与导入调整；`Deps` 注入点（`ToolRunner` / `Catalog`）经由各叶子包的 `NewCommandWith` 继续下传。
+
+实现补充：测试随被测实现移动（白盒测试与实现同包，如 `internal/gen/data`、`internal/gen/api`、`internal/app/new`）；跨包共享的黑盒 helper 放测试专用包 `internal/app/apptest`，只被单个测试包使用的白盒 helper 在该包内复制。应用路径、输出根与全局唯一性检查下沉到 `internal/layout`（`AppPaths`、`CheckAvailable`）；`findProjectRoot`、module 路径与 go 版本读取复用 `internal/gomod`，不在命令包里保留重复实现。

@@ -16,6 +16,8 @@ import (
 	"strings"
 
 	"github.com/BurntSushi/toml"
+
+	"github.com/dxinli/kratos-kit/internal/gomod"
 )
 
 // FileName is the project-root metadata file name.
@@ -265,4 +267,23 @@ func Load(path string) (Record, error) {
 // ProjectRoot returns the path of the registry file for a project root.
 func ProjectRoot(projectRoot string) string {
 	return filepath.Join(projectRoot, FileName)
+}
+
+// LoadApp locates the project root from the current directory, loads the
+// registry and returns the named application. A missing registry keeps Load's
+// project-init hint; an unknown app reports the standard app-list hint.
+func LoadApp(name string) (root string, app *App, err error) {
+	root, err = gomod.FindProjectRoot(".")
+	if err != nil {
+		return "", nil, err
+	}
+	rec, err := Load(ProjectRoot(root))
+	if err != nil {
+		return "", nil, err
+	}
+	app = rec.AppByName(name)
+	if app == nil {
+		return "", nil, fmt.Errorf("app %q is not registered in %s; run `kratos-kit app list` to see registered apps", name, FileName)
+	}
+	return root, app, nil
 }
