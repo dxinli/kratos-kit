@@ -149,14 +149,10 @@ func integrationGenCmd() *cobra.Command {
 // the root's error contract.
 func integrationRun(t *testing.T, cmd *cobra.Command, args ...string) int {
 	t.Helper()
-	prev, _ := os.Getwd()
-	if err := os.Chdir(integrationRoot()); err != nil {
-		t.Fatalf("chdir: %v", err)
-	}
+	t.Chdir(integrationRoot())
 	cmd.SetArgs(args)
 	cmd.SilenceErrors = true
 	err := cmd.Execute()
-	_ = os.Chdir(prev)
 	if err != nil {
 		_ = os.WriteFile("/tmp/e2e-stderr.log", []byte(err.Error()), 0o644)
 		fmt.Fprintf(os.Stderr, "Error: %v\n", err)

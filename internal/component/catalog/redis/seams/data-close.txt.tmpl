@@ -1,5 +1,3 @@
-func (d *Data) Close() {
 	if d.rdb != nil {
-		d.rdb.Close()
+		_ = d.rdb.Close()
 	}
-}

@@ -7,6 +7,88 @@ import (
 	"testing"
 )
 
+// genServiceDataGo is the app-new service data.go skeleton: additive seam
+// markers inside the construct each component extends.
+const genServiceDataGo = `// Package data 是骨架期的数据装配层。
+package data
+
+import "github.com/google/wire"
+
+// ProviderSet 登记 data 的构造器。
+var ProviderSet = wire.NewSet(
+	NewData,
+	// kratos-kit:providers
+)
+
+type Data struct {
+	// kratos-kit:data-fields
+}
+
+func NewData(
+	// kratos-kit:data-params
+) (*Data, func(), error) {
+	d := &Data{}
+	// kratos-kit:data-init
+	return d, d.Close, nil
+}
+
+func (d *Data) Close() {
+	if d == nil {
+		return
+	}
+	// kratos-kit:data-close
+}
+`
+
+// genInterfaceDataGo is the app-new interface data.go skeleton carrying the
+// grpc-client install (clients field + data-downstreams marker).
+const genInterfaceDataGo = `package data
+
+import (
+	"errors"
+
+	"github.com/google/wire"
+	"google.golang.org/grpc"
+
+	"` + genModule + `/app/interface/staff/internal/conf"
+)
+
+var ProviderSet = wire.NewSet(
+	NewData,
+	// kratos-kit:providers
+)
+
+type Data struct {
+	// kratos-kit:data-fields
+	clients map[string]*grpc.ClientConn
+	// kratos-kit:data-downstreams
+}
+
+func NewData(
+	// kratos-kit:data-params
+	clientsCfg *conf.Clients,
+) (*Data, func(), error) {
+	if clientsCfg == nil {
+		return nil, nil, errors.New("data: clients 未配置")
+	}
+	d := &Data{}
+	// kratos-kit:data-init
+	return d, d.Close, nil
+}
+
+func (d *Data) Close() {
+	if d == nil {
+		return
+	}
+	// kratos-kit:data-close
+	for _, conn := range d.clients {
+		if conn != nil {
+			_ = conn.Close()
+		}
+	}
+}
+`
+
 // genWriteFile writes a fixture file, creating parent directories.
 func genWriteFile(t *testing.T, root, rel, content string) {
 	t.Helper()

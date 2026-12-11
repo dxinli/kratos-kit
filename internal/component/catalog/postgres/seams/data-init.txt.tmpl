@@ -1,5 +1,5 @@
-	if cfg.Database != nil && cfg.Database.Source != "" {
-		pool, err := newDatabasePool(cfg.Database)
+	if dataCfg.Database != nil && dataCfg.Database.Source != "" {
+		pool, err := newDatabasePool(dataCfg.Database)
 		if err != nil {
 			return nil, nil, err
 		}

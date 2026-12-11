@@ -52,9 +52,9 @@ func (f *fakeRunner) writeArtifact(step string, req tool.Request) {
 	f.t.Helper()
 	switch step {
 	case "conf":
-		writeFile2(f.t, req.ProjectRoot, filepath.Join(req.AppDir, "internal", "conf", "conf.pb.go"), "// conf\n")
+		writeGenTestFile(f.t, req.ProjectRoot, filepath.Join(req.AppDir, "internal", "conf", "conf.pb.go"), "// conf\n")
 	case "wire":
-		writeFile2(f.t, req.ProjectRoot, filepath.Join(req.AppDir, "cmd", "wire_gen.go"), "// wire\n")
+		writeGenTestFile(f.t, req.ProjectRoot, filepath.Join(req.AppDir, "cmd", "wire_gen.go"), "// wire\n")
 	}
 }
 
@@ -95,22 +95,22 @@ func newDownstreamProject(t *testing.T) string {
 	t.Helper()
 	root := t.TempDir()
 	t.Chdir(root)
-	writeFile2(t, root, "go.mod", "module "+genModule+"\n\ngo 1.27.4\n")
-	writeFile2(t, root, "kratos-kit.toml", "schema = 1\n\n[project]\nname = \"demo\"\n\n[[app]]\nname = \"staff\"\nlayer = \"interface\"\nport = 8080\nimage = \"demo/staff\"\n\n[[app.component]]\nname = \"grpc-client\"\nsource = \"embedded\"\n")
-	writeFile2(t, root, "buf.yaml", `version: v2
+	writeGenTestFile(t, root, "go.mod", "module "+genModule+"\n\ngo 1.27.4\n")
+	writeGenTestFile(t, root, "kratos-kit.toml", "schema = 1\n\n[project]\nname = \"demo\"\n\n[[app]]\nname = \"staff\"\nlayer = \"interface\"\nport = 8080\nimage = \"demo/staff\"\n\n[[app.component]]\nname = \"grpc-client\"\nsource = \"embedded\"\n")
+	writeGenTestFile(t, root, "buf.yaml", `version: v2
 modules:
   - path: .
 deps:
   - buf.build/bufbuild/protovalidate
   - buf.build/googleapis/googleapis
 `)
-	writeFile2(t, root, "buf.gen.config.yaml", `version: v2
+	writeGenTestFile(t, root, "buf.gen.config.yaml", `version: v2
 plugins:
   - local: protoc-gen-go
     out: .
     opt: paths=source_relative
 `)
-	writeFile2(t, root, "buf.gen.yaml", `version: v2
+	writeGenTestFile(t, root, "buf.gen.yaml", `version: v2
 plugins:
   - local: protoc-gen-go
     out: .
@@ -119,7 +119,7 @@ plugins:
     out: .
     opt: paths=source_relative
 `)
-	writeFile2(t, root, "pkg/validation/validation.go", `// Package validation wires protovalidate into the Kratos validation middleware.
+	writeGenTestFile(t, root, "pkg/validation/validation.go", `// Package validation wires protovalidate into the Kratos validation middleware.
 package validation
 
 import (
@@ -141,17 +141,17 @@ func Middleware() middleware.Middleware {
 `)
 	// The interface app skeleton: same shape app new generates, wire params
 	// already carrying *conf.Clients from the grpc-client install.
-	writeFile2(t, root, filepath.Join("app", "interface", staffApp, "cmd", "main.go"), mainGoFixture)
-	writeFile2(t, root, filepath.Join("app", "interface", staffApp, "cmd", "wire.go"), wireGoFixture)
-	writeFile2(t, root, filepath.Join("app", "interface", staffApp, "configs", "config.yaml"), configYAMLFixture)
-	writeFile2(t, root, filepath.Join("app", "interface", staffApp, "internal", "conf", "conf.proto"), confProtoFixture)
-	writeFile2(t, root, filepath.Join("app", "interface", staffApp, "internal", "conf", "conf_grpc_client.proto"), confGrpcClientFixture)
-	writeFile2(t, root, filepath.Join("app", "interface", staffApp, "internal", "conf", "helpers.go"), helpersFixture)
-	writeFile2(t, root, filepath.Join("app", "interface", staffApp, "internal", "data", "data.go"), dataGoFixture)
-	writeFile2(t, root, filepath.Join("app", "interface", staffApp, "internal", "server", "http.go"), httpServerFixture)
+	writeGenTestFile(t, root, filepath.Join("app", "interface", staffApp, "cmd", "main.go"), mainGoFixture)
+	writeGenTestFile(t, root, filepath.Join("app", "interface", staffApp, "cmd", "wire.go"), wireGoFixture)
+	writeGenTestFile(t, root, filepath.Join("app", "interface", staffApp, "configs", "config.yaml"), configYAMLFixture)
+	writeGenTestFile(t, root, filepath.Join("app", "interface", staffApp, "internal", "conf", "conf.proto"), confProtoFixture)
+	writeGenTestFile(t, root, filepath.Join("app", "interface", staffApp, "internal", "conf", "conf_grpc_client.proto"), confGrpcClientFixture)
+	writeGenTestFile(t, root, filepath.Join("app", "interface", staffApp, "internal", "conf", "helpers.go"), helpersFixture)
+	writeGenTestFile(t, root, filepath.Join("app", "interface", staffApp, "internal", "data", "data.go"), dataGoFixture)
+	writeGenTestFile(t, root, filepath.Join("app", "interface", staffApp, "internal", "server", "http.go"), httpServerFixture)
 	// The downstream contract: fulfillment's interface API proto.
-	writeFile2(t, root, filepath.Join("api", "fulfillment", "v1", "store.proto"), fulfillmentStoreProto)
-	writeFile2(t, root, filepath.Join("api", "fulfillment", "v1", "fulfillment.proto"), fulfillmentProtoFixture)
+	writeGenTestFile(t, root, filepath.Join("api", "fulfillment", "v1", "store.proto"), fulfillmentStoreProto)
+	writeGenTestFile(t, root, filepath.Join("api", "fulfillment", "v1", "fulfillment.proto"), fulfillmentProtoFixture)
 	return root
 }
 
@@ -299,38 +299,7 @@ func HTTPTimeout(s *Server) time.Duration {
 }
 `
 
-const dataGoFixture = `package data
-
-import (
-	"errors"
-
-	"github.com/google/wire"
-
-	"` + genModule + `/app/interface/staff/internal/conf"
-)
-
-// kratos-kit:providers
-var ProviderSet = wire.NewSet(NewData)
-
-// kratos-kit:data-fields
-type Data struct {
-	// kratos-kit:data-downstreams
-}
-
-// kratos-kit:data-params
-func NewData(cfg *conf.Clients) (*Data, func(), error) {
-	if cfg == nil {
-		return nil, nil, errors.New("data: clients 未配置")
-	}
-	d := &Data{}
-	// kratos-kit:data-init
-	return d, d.Close, nil
-}
-
-// kratos-kit:data-close
-func (d *Data) Close() {
-}
-`
+const dataGoFixture = genInterfaceDataGo
 
 const httpServerFixture = `package server
 
@@ -403,7 +372,7 @@ message PingResponse {
 }
 `
 
-func writeFile2(t *testing.T, root, rel, content string) {
+func writeGenTestFile(t *testing.T, root, rel, content string) {
 	t.Helper()
 	path := filepath.Join(root, filepath.FromSlash(rel))
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {

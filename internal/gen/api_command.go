@@ -181,6 +181,9 @@ type apiRun struct {
 	// touched maps each file this run writes to its new content, so a failed
 	// run restores exactly what it changed.
 	touched map[string]string
+	// snapshot maps each file this run writes to its pre-run content (empty
+	// when the file did not exist), spanning plan and apply phases.
+	snapshot map[string]string
 }
 
 // apiServicePlan is one proto service's generation: its RPCs with their
@@ -310,12 +313,17 @@ func (r *apiRun) plan() error {
 }
 
 // scanRepos parses biz/repo.go for the Repo interfaces and their entity
-// structs: the file-level ownership of gen data, read-only here.
+// structs: the file-level ownership of gen data, read-only here. A service app
+// needs it (CRUD protos come from its Repos); an interface app may not have
+// one, because its protos are hand-written and it has no table Repos.
 func (r *apiRun) scanRepos() ([]apiRepoInterface, error) {
 	repoPath := filepath.ToSlash(filepath.Join(r.appDir, "internal", "biz", "repo.go"))
 	data, err := os.ReadFile(filepath.Join(r.root, filepath.FromSlash(repoPath)))
 	if err != nil {
 		if os.IsNotExist(err) {
+			if r.opts.App.Layer == "interface" {
+				return nil, nil
+			}
 			return nil, fmt.Errorf("%s is missing; gen data populates biz/repo.go first", repoPath)
 		}
 		return nil, fmt.Errorf("read %s: %w", repoPath, err)
@@ -324,7 +332,7 @@ func (r *apiRun) scanRepos() ([]apiRepoInterface, error) {
 	if err != nil {
 		return nil, err
 	}
-	if len(repos) == 0 {
+	if len(repos) == 0 && r.opts.App.Layer != "interface" {
 		return nil, fmt.Errorf("%s declares no Repo interface; gen data populates biz/repo.go first", repoPath)
 	}
 	return repos, nil
@@ -333,8 +341,9 @@ func (r *apiRun) scanRepos() ([]apiRepoInterface, error) {
 // planCrudProtos generates the standard CRUD proto of every Repo that has
 // no proto file yet: entity message from the biz struct, the five CRUD
 // RPCs each annotated to the Repo method of the same verb. The generated
-// file is written now so the service scan processes it; a later failure
-// leaves the file behind like any other failed run.
+// file stays a planned change; plan() scans its content from memory, so a
+// dry-run / check never writes and a failed apply removes it with the rest of
+// the run's created files.
 func (r *apiRun) planCrudProtos(repos []apiRepoInterface) error {
 	for _, repo := range repos {
 		if repo.Entity == "" || repo.EntityFields == nil {
@@ -354,13 +363,6 @@ func (r *apiRun) planCrudProtos(repos []apiRepoInterface) error {
 			Create:  true,
 			Kind:    "crud proto",
 		})
-		if !r.opts.DryRun && !r.opts.Check {
-			// Written now so the service scan processes it like any other
-			// proto file; --dry-run and --check only report the plan.
-			if err := os.WriteFile(filepath.Join(r.root, filepath.FromSlash(path)), []byte(content), 0o644); err != nil {
-				return fmt.Errorf("write %s: %w", path, err)
-			}
-		}
 	}
 	return nil
 }
@@ -430,6 +432,7 @@ func (r *apiRun) planService(s apiServicePlan) error {
 	if !fileExistsProject(r.root, servicePath) && serviceContent == "" {
 		serviceContent = mustRenderSkeletonService(s)
 	}
+
 	if bizContent != "" {
 		r.addChange(bizPath, bizContent, "biz usecase")
 	}
@@ -739,7 +742,11 @@ func (r *apiRun) check() error {
 			drifted = true
 		}
 	}
-	if stale, err := r.staleConf(); err != nil {
+	if stale, err := tool.StaleConf(tool.Request{
+		ProjectRoot: r.root,
+		AppDir:      r.appDir,
+		ConfPath:    filepath.ToSlash(filepath.Join(r.appDir, "internal", "conf")),
+	}, r.opts.Runner); err != nil {
 		fmt.Fprintf(r.opts.Stdout, "drift: %v\n", err)
 		drifted = true
 	} else if stale {
@@ -751,68 +758,6 @@ func (r *apiRun) check() error {
 	}
 	fmt.Fprintf(r.opts.Stdout, "gen api %s: api layer passed\n", r.opts.App.Name)
 	return nil
-}
-
-// staleConf regenerates the app's conf artifacts in a temp dir and compares
-// the result with the checked-in conf.pb.go: differing bytes mean drift.
-func (r *apiRun) staleConf() (bool, error) {
-	confPB := filepath.Join(r.root, filepath.FromSlash(filepath.Join(r.appDir, "internal", "conf", "conf.pb.go")))
-	if _, err := os.Stat(confPB); err != nil {
-		return false, nil // no artifact yet: nothing to be stale about
-	}
-	tmp, err := os.MkdirTemp("", "kratos-kit-conf-")
-	if err != nil {
-		return false, err
-	}
-	defer os.RemoveAll(tmp)
-	if err := copyDir(filepath.Join(r.root, filepath.FromSlash(filepath.Join(r.appDir, "internal", "conf"))), filepath.Join(tmp, filepath.FromSlash(filepath.Join(r.appDir, "internal", "conf")))); err != nil {
-		return false, err
-	}
-	if data, err := os.ReadFile(filepath.Join(r.root, "buf.gen.config.yaml")); err == nil {
-		_ = os.WriteFile(filepath.Join(tmp, "buf.gen.config.yaml"), data, 0o644)
-	}
-	req := tool.Request{
-		ProjectRoot: tmp,
-		AppDir:      r.appDir,
-		ConfPath:    filepath.ToSlash(filepath.Join(r.appDir, "internal", "conf")),
-	}
-	if err := r.opts.Runner.GenerateConf(req); err != nil {
-		return false, fmt.Errorf("regenerate conf in temp dir: %w", err)
-	}
-	regenerated, err := os.ReadFile(filepath.Join(tmp, filepath.FromSlash(filepath.Join(r.appDir, "internal", "conf", "conf.pb.go"))))
-	if err != nil {
-		return false, fmt.Errorf("read regenerated conf.pb.go: %w", err)
-	}
-	checkedIn, err := os.ReadFile(confPB)
-	if err != nil {
-		return false, fmt.Errorf("read %s: %w", confPB, err)
-	}
-	return string(checkedIn) != string(regenerated), nil
-}
-
-// copyDir copies one directory tree; missing sources are not an error.
-func copyDir(src, dst string) error {
-	if _, err := os.Stat(src); err != nil {
-		return nil
-	}
-	return filepath.WalkDir(src, func(path string, d os.DirEntry, err error) error {
-		if err != nil {
-			return err
-		}
-		rel, err := filepath.Rel(src, path)
-		if err != nil {
-			return err
-		}
-		target := filepath.Join(dst, rel)
-		if d.IsDir() {
-			return os.MkdirAll(target, 0o755)
-		}
-		data, err := os.ReadFile(path)
-		if err != nil {
-			return err
-		}
-		return os.WriteFile(target, data, 0o644)
-	})
 }
 
 // apply writes the planned files and regenerates the compile artifacts in the
@@ -827,9 +772,15 @@ func (r *apiRun) apply() error {
 		}
 	}
 
+	// created records files the run introduces, including the generated CRUD
+	// protos; rollback deletes them so a failed run leaves no new files.
+	created := []string{}
 	fail := func(err error) error {
 		for path, content := range snapshot {
 			_ = os.WriteFile(filepath.Join(r.root, filepath.FromSlash(path)), []byte(content), 0o644)
+		}
+		for _, path := range created {
+			_ = os.Remove(filepath.Join(r.root, filepath.FromSlash(path)))
 		}
 		return err
 	}
@@ -845,6 +796,9 @@ func (r *apiRun) apply() error {
 		}
 		if snapshot[change.Path] == change.Content {
 			continue // byte-identical: hand-edited or already generated
+		}
+		if _, err := os.Stat(path); os.IsNotExist(err) {
+			created = append(created, change.Path)
 		}
 		r.touched[change.Path] = snapshot[change.Path]
 		if err := os.WriteFile(path, []byte(change.Content), 0o644); err != nil {
@@ -889,7 +843,17 @@ func (r *apiRun) addChange(path, content, kind string) {
 	if r.touched[path] == content {
 		return
 	}
-	r.changes = append(r.changes, genChange{Path: path, Content: content, Create: true, Kind: kind})
+	if r.snapshot == nil {
+		r.snapshot = map[string]string{}
+	}
+	if _, ok := r.snapshot[path]; !ok {
+		if data, err := os.ReadFile(filepath.Join(r.root, filepath.FromSlash(path))); err == nil {
+			r.snapshot[path] = string(data)
+		} else {
+			r.snapshot[path] = ""
+		}
+	}
+	r.changes = append(r.changes, genChange{Path: path, Content: content, Create: r.snapshot[path] == "", Kind: kind})
 	r.touched[path] = content
 }
 

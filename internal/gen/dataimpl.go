@@ -182,22 +182,6 @@ func (p tablePlan) colsTypes() string {
 	return strings.Join(types, " ")
 }
 
-// goFieldName converts a snake_case column name to its Go field name:
-// created_at -> CreatedAt, id -> ID.
-func goFieldName(column string) string {
-	if column == "id" {
-		return "ID"
-	}
-	parts := strings.Split(column, "_")
-	for i, p := range parts {
-		if p == "" {
-			continue
-		}
-		parts[i] = strings.ToUpper(p[:1]) + p[1:]
-	}
-	return strings.Join(parts, "")
-}
-
 // conversionExpr renders the toBiz expression of one column given its sqlc
 // type: timestamps become *time.Time, UUID / Numeric become strings, and
 // pgtype nullable types deconstruct through .Valid.

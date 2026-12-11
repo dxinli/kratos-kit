@@ -2,6 +2,7 @@ package gen
 
 import (
 	"fmt"
+	"github.com/dxinli/kratos-kit/internal/naming"
 	"go/format"
 	"io"
 	"os"
@@ -143,9 +144,17 @@ type genRun struct {
 	planned []tablePlan
 	// changes holds the materialized file writes in order.
 	changes []genChange
+	// plannedContent maps each file this run plans to write to its planned
+	// content, so re-planning the same content is dropped (idempotency). It
+	// is not the rollback snapshot.
+	plannedContent map[string]string
 	// touched maps each file this run writes to its pre-run content, so a
 	// failed run restores exactly what it changed.
 	touched map[string]string
+	// preExisting records every file under the app directory before the run,
+	// so a failed run removes tool-created artifacts (sqlc models, wire_gen,
+	// conf.pb.go) that no change entry tracks.
+	preExisting map[string]bool
 }
 
 // tablePlan is one table's generation inputs after the migration and models
@@ -289,12 +298,12 @@ func (r *genRun) implData(p tablePlan) dataImplData {
 		Table:      p.td.Table,
 		StructName: p.td.Pascal,
 		ImplName:   lowerFirst(p.td.Pascal),
-		PkArg:      goFieldName(p.pk),
+		PkArg:      naming.GoFieldName(p.pk),
 		PkType:     domainType(p.pkType),
 	}
 	d.ImportBlock = stdImportBlock(p)
 	d.PgxImport = pgxImportFor(p)
-	d.ListPkField = goFieldName(p.pk)
+	d.ListPkField = naming.GoFieldName(p.pk)
 	createArgs, createCall := renderCreate(p)
 	_, updateCall := renderUpdate(p)
 	d.CreateArgs = createArgs
@@ -310,6 +319,7 @@ func (r *genRun) implData(p tablePlan) dataImplData {
 // sqlc code and re-runs wire (and builds, proving the generated layer
 // compiles).
 func (r *genRun) execute(tables []table) error {
+	r.preExisting = scanTree(r.root, r.appDir)
 	if err := r.planTables(tables, "queries"); err != nil {
 		return err
 	}
@@ -346,14 +356,17 @@ func (r *genRun) execute(tables []table) error {
 	return nil
 }
 
-// addChange records one planned write; a byte-identical content means the
+// addChange records one planned write; a byte-identical scenario means the
 // file is unchanged and the change is dropped (idempotency).
 func (r *genRun) addChange(path, content, kind string) {
-	if r.touched[path] == content {
+	if r.plannedContent == nil {
+		r.plannedContent = map[string]string{}
+	}
+	if r.plannedContent[path] == content {
 		return
 	}
+	r.plannedContent[path] = content
 	r.changes = append(r.changes, genChange{Path: path, Content: content, Create: kind == "queries" || kind == "data impl" || kind == "biz repo", Kind: kind})
-	r.touched[path] = content
 }
 
 // readOwned reads one owned file; ok is false when it does not exist.
@@ -374,10 +387,15 @@ func (r *genRun) readFileOrZero(path string) string {
 	return string(data)
 }
 
-// applyAndSnapshot writes the planned files, snapshotting their previous
-// content for rollback.
+// applyAndSnapshot writes the planned files, snapshotting their pre-run
+// content for rollback. The snapshot spans every phase of one run (queries,
+// then the implementations): a path already recorded keeps its original
+// content, so a failure in the second phase still restores the tree the run
+// started from.
 func (r *genRun) applyAndSnapshot() error {
-	r.touched = map[string]string{}
+	if r.touched == nil {
+		r.touched = map[string]string{}
+	}
 	for _, c := range r.changes {
 		if c.Content == "" {
 			continue
@@ -390,7 +408,6 @@ func (r *genRun) applyAndSnapshot() error {
 		if strings.HasSuffix(c.Path, ".go") {
 			formatted, err := format.Source(data)
 			if err != nil {
-				os.Stderr.WriteString("GOFMTFAIL " + c.Path + "\n" + c.Content + "\n")
 				return fmt.Errorf("gofmt %s: %v", c.Path, err)
 			}
 			data = formatted
@@ -402,10 +419,12 @@ func (r *genRun) applyAndSnapshot() error {
 		if readErr == nil && string(data) == string(old) {
 			continue // byte-identical: nothing to write, nothing to roll back
 		}
-		if readErr == nil {
-			r.touched[c.Path] = string(old)
-		} else {
-			r.touched[c.Path] = ""
+		if _, recorded := r.touched[c.Path]; !recorded {
+			if readErr == nil {
+				r.touched[c.Path] = string(old)
+			} else {
+				r.touched[c.Path] = ""
+			}
 		}
 		if err := os.WriteFile(path, data, 0o644); err != nil {
 			return fmt.Errorf("write %s: %v", c.Path, err)
@@ -414,7 +433,8 @@ func (r *genRun) applyAndSnapshot() error {
 	return nil
 }
 
-// rollback restores every file this run changed, deleting created files.
+// rollback restores every file this run changed, deleting created files and
+// the tool artifacts that did not exist before the run.
 func (r *genRun) rollback() {
 	for path, old := range r.touched {
 		full := filepath.Join(r.root, filepath.FromSlash(path))
@@ -423,6 +443,67 @@ func (r *genRun) rollback() {
 			continue
 		}
 		_ = os.WriteFile(full, []byte(old), 0o644)
+	}
+	r.removeNewFiles()
+}
+
+// removeNewFiles deletes files under the app directory that did not exist
+// before the run and prunes directories the run emptied. Tools write
+// artifacts (sqlc models, wire_gen.go, conf.pb.go) that no touched entry
+// tracks, so the pre-run tree is the authority.
+func (r *genRun) removeNewFiles() {
+	if r.preExisting == nil || r.appDir == "" {
+		return
+	}
+	dir := filepath.Join(r.root, filepath.FromSlash(r.appDir))
+	removed := []string{}
+	_ = filepath.WalkDir(dir, func(path string, entry os.DirEntry, err error) error {
+		if err != nil || entry.IsDir() {
+			return nil
+		}
+		rel := filepath.ToSlash(strings.TrimPrefix(path, r.root+string(filepath.Separator)))
+		if !r.preExisting[rel] {
+			removed = append(removed, path)
+		}
+		return nil
+	})
+	sort.Sort(sort.Reverse(sort.StringSlice(removed)))
+	for _, path := range removed {
+		_ = os.Remove(path)
+	}
+	pruneEmptyDirs(dir)
+}
+
+// scanTree records every existing file under dir, keyed by project-relative
+// slash path.
+func scanTree(root, dir string) map[string]bool {
+	existing := map[string]bool{}
+	_ = filepath.WalkDir(filepath.Join(root, filepath.FromSlash(dir)), func(path string, entry os.DirEntry, err error) error {
+		if err != nil || entry.IsDir() {
+			return nil
+		}
+		existing[filepath.ToSlash(strings.TrimPrefix(path, root+string(filepath.Separator)))] = true
+		return nil
+	})
+	return existing
+}
+
+// pruneEmptyDirs removes directories below dir that are now empty.
+func pruneEmptyDirs(dir string) {
+	var dirs []string
+	_ = filepath.WalkDir(dir, func(path string, entry os.DirEntry, err error) error {
+		if err != nil || !entry.IsDir() {
+			return nil
+		}
+		dirs = append(dirs, path)
+		return nil
+	})
+	sort.Sort(sort.Reverse(sort.StringSlice(dirs)))
+	for _, path := range dirs {
+		entries, err := os.ReadDir(path)
+		if err == nil && len(entries) == 0 {
+			_ = os.Remove(path)
+		}
 	}
 }
 
@@ -462,6 +543,17 @@ func (r *genRun) check() error {
 		}
 	}
 	if drifted {
+		return fmt.Errorf("gen data %s: drift detected; run gen data to regenerate", r.opts.App.Name)
+	}
+	if stale, err := tool.StaleConf(tool.Request{
+		ProjectRoot: r.root,
+		AppDir:      r.appDir,
+		ConfPath:    filepath.ToSlash(filepath.Join(r.appDir, "internal", "conf")),
+	}, r.opts.Runner); err != nil {
+		fmt.Fprintf(r.opts.Stdout, "drift: %v\n", err)
+		return fmt.Errorf("gen data %s: drift detected; run gen data to regenerate", r.opts.App.Name)
+	} else if stale {
+		fmt.Fprintf(r.opts.Stdout, "drift: internal/conf/conf.pb.go is stale; run gen data to regenerate it\n")
 		return fmt.Errorf("gen data %s: drift detected; run gen data to regenerate", r.opts.App.Name)
 	}
 	mode := "table"
@@ -504,6 +596,7 @@ func lowerFirst(name string) string {
 // in the documented order: preflight, conf, api, wire, tidy, build. Any
 // failure rolls the whole run back.
 func (r *genRun) apply() error {
+	r.preExisting = scanTree(r.opts.ProjectRoot, r.appDir)
 	snapshot := map[string]string{}
 	for _, change := range r.changes {
 		path := filepath.Join(r.opts.ProjectRoot, filepath.FromSlash(change.Path))
@@ -516,9 +609,14 @@ func (r *genRun) apply() error {
 		}
 	}
 
+	// created records files the run introduces; rollback deletes them.
+	created := []string{}
 	fail := func(err error) error {
 		for path, content := range snapshot {
 			_ = os.WriteFile(filepath.Join(r.opts.ProjectRoot, filepath.FromSlash(path)), []byte(content), 0o644)
+		}
+		for _, path := range created {
+			_ = os.Remove(filepath.Join(r.opts.ProjectRoot, filepath.FromSlash(path)))
 		}
 		return err
 	}
@@ -530,6 +628,9 @@ func (r *genRun) apply() error {
 		path := filepath.Join(r.opts.ProjectRoot, filepath.FromSlash(change.Path))
 		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 			return fail(fmt.Errorf("create directory for %s: %w", change.Path, err))
+		}
+		if _, err := os.Stat(path); os.IsNotExist(err) {
+			created = append(created, change.Path)
 		}
 		if err := os.WriteFile(path, []byte(change.Content), 0o644); err != nil {
 			return fail(fmt.Errorf("write %s: %w", change.Path, err))

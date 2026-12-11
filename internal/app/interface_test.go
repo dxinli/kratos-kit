@@ -35,7 +35,9 @@ func TestNewInterfaceGeneratesSkeleton(t *testing.T) {
 
 	main := mustRead(t, filepath.Join(root, "app", "interface", "demo", "cmd", "main.go"))
 	assertContains(t, main, `env.NewSource("DEMO_")`)
-	assertContains(t, main, "wireApp(bc.Server, logger)")
+	assertContains(t, main, "wireApp(")
+	assertContains(t, main, "// kratos-kit:composition-root")
+	assertContains(t, main, "bc.Server, logger")
 	assertContains(t, main, "bc.Validate()")
 	assertNotContains(t, main, "bootstrap.Data")
 

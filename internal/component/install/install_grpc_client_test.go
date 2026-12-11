@@ -45,19 +45,26 @@ func TestInstallGrpcClientIntoInterfaceApp(t *testing.T) {
 	data := mustRead(t, root, "app/interface/staff/internal/data/data.go")
 	for _, want := range []string{
 		"type Data struct {",
-		"func NewData(cfg *conf.Clients) (*Data, func(), error) {",
+		"clients map[string]*grpc.ClientConn",
+		"// kratos-kit:data-downstreams",
+		"clientsCfg *conf.Clients,",
+		"if clientsCfg == nil {",
 	} {
 		if !strings.Contains(data, want) {
 			t.Errorf("data.go lacks %q:\n%s", want, data)
 		}
 	}
 	wire := mustRead(t, root, "app/interface/staff/cmd/wire.go")
-	if !strings.Contains(wire, "func wireApp(*conf.Server, *conf.Clients, *slog.Logger)") {
-		t.Errorf("wire.go signature unchanged:\n%s", wire)
+	for _, want := range []string{"func wireApp(", "clientsCfg *conf.Clients,", "cfg *conf.Server"} {
+		if !strings.Contains(wire, want) {
+			t.Errorf("wire.go lacks %q:\n%s", want, wire)
+		}
 	}
 	main := mustRead(t, root, "app/interface/staff/cmd/main.go")
-	if !strings.Contains(main, "wireApp(bc.Server, bc.Clients, logger)") {
-		t.Errorf("main.go composition root unchanged:\n%s", main)
+	for _, want := range []string{"wireApp(", "bc.Clients,", "bc.Server, logger"} {
+		if !strings.Contains(main, want) {
+			t.Errorf("main.go lacks %q:\n%s", want, main)
+		}
 	}
 	config := mustRead(t, root, "app/interface/staff/configs/config.yaml")
 	if !strings.Contains(config, "clients:") {

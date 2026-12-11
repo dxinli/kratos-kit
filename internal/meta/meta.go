@@ -43,6 +43,9 @@ type Project struct {
 type Component struct {
 	Name   string
 	Source string
+	// Ref and Commit are reserved for external components: v1 omits them.
+	Ref    string
+	Commit string
 }
 
 // App records one application: its layer, port, container image and the
@@ -202,6 +205,12 @@ func Marshal(rec Record) ([]byte, error) {
 		for _, c := range comps {
 			fmt.Fprintf(&b, "\n[[app.component]]\nname = %s\nsource = %s\n",
 				tomlString(c.Name), tomlString(c.Source))
+			if c.Ref != "" {
+				fmt.Fprintf(&b, "ref = %s\n", tomlString(c.Ref))
+			}
+			if c.Commit != "" {
+				fmt.Fprintf(&b, "commit = %s\n", tomlString(c.Commit))
+			}
 		}
 	}
 	return []byte(b.String()), nil

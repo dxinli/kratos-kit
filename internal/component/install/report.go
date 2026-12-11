@@ -8,6 +8,7 @@ import (
 
 	"github.com/dxinli/kratos-kit/internal/component"
 	"github.com/dxinli/kratos-kit/internal/meta"
+	"github.com/dxinli/kratos-kit/internal/tool"
 )
 
 // report handles the read-only modes: --dry-run prints the plan of the run
@@ -63,6 +64,7 @@ func (r *run) check(changes *changes, manifests []component.Manifest) error {
 	var drifts []string
 	for _, manifest := range manifests {
 		if !r.hasComponent(manifest.Name) {
+			drifts = append(drifts, fmt.Sprintf("component %q is not installed", manifest.Name))
 			if len(r.missingFiles(manifest)) < len(manifest.Files) {
 				drifts = append(drifts, fmt.Sprintf("component files for %q exist but %s does not record it", manifest.Name, meta.FileName))
 			}
@@ -86,6 +88,13 @@ func (r *run) check(changes *changes, manifests []component.Manifest) error {
 		if entry.kind == changeFile && entry.Create && r.hasComponent(entry.Component) {
 			drifts = append(drifts, fmt.Sprintf("component %q file %s is missing though metadata records the component", entry.Component, entry.Target))
 		}
+	}
+	// The checked-in conf.pb.go must match its proto: a hand-edited conf.proto
+	// without regeneration is drift even when every component file is present.
+	if stale, err := tool.StaleConf(r.toolRequest(), r.opts.Runner); err != nil {
+		drifts = append(drifts, fmt.Sprintf("conf artifacts: %v", err))
+	} else if stale {
+		drifts = append(drifts, "internal/conf/conf.pb.go is stale; run app component add to regenerate it")
 	}
 	if len(drifts) > 0 {
 		sort.Strings(drifts)

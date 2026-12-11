@@ -36,6 +36,20 @@ func (f fakeAppCatalog) Open(name string) (fs.FS, error) {
 }
 
 func (f fakeAppCatalog) Manifest(name string) (component.Manifest, error) {
+	if f.known[name] && name == "postgres" {
+		return component.Manifest{
+			Name: "postgres",
+			Files: []component.File{
+				{Dst: "internal/data/postgres.go"},
+			},
+			ProtoFiles: []component.ProtoFile{
+				{Dst: "internal/conf/conf_postgres.proto"},
+			},
+			Seams: []component.Seam{
+				{Target: "internal/data/data.go", Marker: "data-fields"},
+			},
+		}, nil
+	}
 	return component.Manifest{}, fs.ErrNotExist
 }
 
@@ -222,6 +236,72 @@ func TestListCheckIgnoresPortAndImageDrift(t *testing.T) {
 	if _, _, code := runWith(t, &fakeToolRunner{t: t}, "list", "--check"); code != 0 {
 		t.Fatal("app list --check failed on port/image value drift, want it ignored")
 	}
+}
+
+// TestListCheckDerivesFromManifest proves the check follows each component
+// manifest: a fully installed project agrees, then a missing manifest file and
+// a missing manifest seam each drift. The embedded catalog is the authority,
+// so no hardcoded component file list is involved.
+func TestListCheckDerivesFromManifest(t *testing.T) {
+	t.Run("fully installed agrees", func(t *testing.T) {
+		newTestProject(t, "github.com/example/demo-project")
+		if _, stderr, code := run(t, "new", "demo", "--service"); code != 0 {
+			t.Fatalf("app new exit code = %d; stderr:\n%s", code, stderr)
+		}
+		if _, stderr, code := runWithCatalog(t, &fakeToolRunner{t: t, writeArtifacts: true}, &component.EmbeddedCatalog{}, "component", "add", "demo", "postgres"); code != 0 {
+			t.Fatalf("component add exit code = %d; stderr:\n%s", code, stderr)
+		}
+		stdout, stderr, code := runWithCatalog(t, &fakeToolRunner{t: t}, &component.EmbeddedCatalog{}, "list", "--check")
+		if code != 0 {
+			t.Fatalf("app list --check = %d, want 0; stdout:\n%s\nstderr:\n%s", code, stdout, stderr)
+		}
+	})
+
+	t.Run("missing manifest file drifts", func(t *testing.T) {
+		root := newTestProject(t, "github.com/example/demo-project")
+		if _, stderr, code := run(t, "new", "demo", "--service"); code != 0 {
+			t.Fatalf("app new exit code = %d; stderr:\n%s", code, stderr)
+		}
+		if _, stderr, code := runWithCatalog(t, &fakeToolRunner{t: t, writeArtifacts: true}, &component.EmbeddedCatalog{}, "component", "add", "demo", "postgres"); code != 0 {
+			t.Fatalf("component add exit code = %d; stderr:\n%s", code, stderr)
+		}
+		if err := os.Remove(filepath.Join(root, "app", "service", "demo", "internal", "data", "postgres.go")); err != nil {
+			t.Fatalf("remove postgres.go: %v", err)
+		}
+		_, stderr, code := runWithCatalog(t, &fakeToolRunner{t: t}, &component.EmbeddedCatalog{}, "list", "--check")
+		if code == 0 {
+			t.Fatal("app list --check passed with a missing manifest file")
+		}
+		if !strings.Contains(stderr, "postgres.go") {
+			t.Errorf("stderr lacks the missing file:\n%s", stderr)
+		}
+	})
+
+	t.Run("missing manifest seam drifts", func(t *testing.T) {
+		root := newTestProject(t, "github.com/example/demo-project")
+		if _, stderr, code := run(t, "new", "demo", "--service"); code != 0 {
+			t.Fatalf("app new exit code = %d; stderr:\n%s", code, stderr)
+		}
+		if _, stderr, code := runWithCatalog(t, &fakeToolRunner{t: t, writeArtifacts: true}, &component.EmbeddedCatalog{}, "component", "add", "demo", "postgres"); code != 0 {
+			t.Fatalf("component add exit code = %d; stderr:\n%s", code, stderr)
+		}
+		dataPath := filepath.Join(root, "app", "service", "demo", "internal", "data", "data.go")
+		data, err := os.ReadFile(dataPath)
+		if err != nil {
+			t.Fatalf("read data.go: %v", err)
+		}
+		edited := strings.Replace(string(data), "// kratos-kit:data-fields", "// marker removed", 1)
+		if err := os.WriteFile(dataPath, []byte(edited), 0o644); err != nil {
+			t.Fatalf("write data.go: %v", err)
+		}
+		_, stderr, code := runWithCatalog(t, &fakeToolRunner{t: t}, &component.EmbeddedCatalog{}, "list", "--check")
+		if code == 0 {
+			t.Fatal("app list --check passed with a missing manifest seam")
+		}
+		if !strings.Contains(stderr, "kratos-kit:data-fields") {
+			t.Errorf("stderr lacks the missing seam marker:\n%s", stderr)
+		}
+	})
 }
 
 func registryFixture2(t *testing.T) string {

@@ -15,9 +15,7 @@ func TestExecuteWithProjectInitDrivesRegistry(t *testing.T) {
 	writeMainFixture(t, root, "go.mod", "module example.com/xianke\n\ngo 1.27.4\n")
 	writeMainFixture(t, root, "app/service/fulfillment/configs/config.yaml", "server:\n  grpc:\n    address: \"127.0.0.1:9004\"\n")
 	writeMainFixture(t, root, "deploy/compose/services/fulfillment.yml", "image: layout/fulfillment\n")
-	if err := os.Chdir(root); err != nil {
-		t.Fatalf("chdir: %v", err)
-	}
+	t.Chdir(root)
 
 	var stdout, stderr strings.Builder
 	code := executeWith([]string{"project", "init"}, &stdout, &stderr, NewDeps())
@@ -53,9 +51,7 @@ func TestExecuteWithProjectInitRefusesExistingRegistry(t *testing.T) {
 	root := t.TempDir()
 	writeMainFixture(t, root, "go.mod", "module example.com/xianke\n\ngo 1.27.4\n")
 	writeMainFixture(t, root, "app/service/fulfillment/configs/config.yaml", "server:\n  grpc:\n    address: \"127.0.0.1:9004\"\n")
-	if err := os.Chdir(root); err != nil {
-		t.Fatalf("chdir: %v", err)
-	}
+	t.Chdir(root)
 
 	for i := 0; i < 2; i++ {
 		var stdout, stderr strings.Builder
@@ -87,9 +83,7 @@ func TestExecuteWithAppListAfterProjectInit(t *testing.T) {
 	writeMainFixture(t, root, "app/service/fulfillment/configs/config.yaml", "server:\n  grpc:\n    address: \"127.0.0.1:9004\"\n")
 	writeMainFixture(t, root, "deploy/compose/services/fulfillment.yml", "image: layout/fulfillment\n")
 	writeMainFixture(t, root, "app/interface/staff/configs/config.yaml", "server:\n  http:\n    address: \"127.0.0.1:8081\"\n")
-	if err := os.Chdir(root); err != nil {
-		t.Fatalf("chdir: %v", err)
-	}
+	t.Chdir(root)
 
 	var initStdout, initStderr strings.Builder
 	if code := executeWith([]string{"project", "init"}, &initStdout, &initStderr, NewDeps()); code != 0 {
@@ -118,9 +112,7 @@ func TestExecuteWithAppListAfterProjectInit(t *testing.T) {
 func TestExecuteWithAppListWithoutMetadataHintsProjectInit(t *testing.T) {
 	root := t.TempDir()
 	writeMainFixture(t, root, "go.mod", "module example.com/xianke\n\ngo 1.27.4\n")
-	if err := os.Chdir(root); err != nil {
-		t.Fatalf("chdir: %v", err)
-	}
+	t.Chdir(root)
 
 	var stdout, stderr strings.Builder
 	code := executeWith([]string{"app", "list"}, &stdout, &stderr, NewDeps())

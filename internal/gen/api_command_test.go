@@ -15,26 +15,26 @@ func newAPIServiceProject(t *testing.T) string {
 	t.Helper()
 	root := t.TempDir()
 	t.Chdir(root)
-	writeFile2(t, root, "go.mod", "module "+genModule+"\n\ngo 1.27.4\n")
-	writeFile2(t, root, "kratos-kit.toml", "schema = 1\n\n[project]\nname = \"demo\"\n\n[[app]]\nname = \"fulfillment\"\nlayer = \"service\"\nport = 9004\nimage = \"demo/fulfillment\"\n")
-	writeFile2(t, root, "buf.yaml", "version: v2\nmodules:\n  - path: .\ndeps:\n  - buf.build/bufbuild/protovalidate\n  - buf.build/googleapis/googleapis\n")
-	writeFile2(t, root, "buf.gen.yaml", "version: v2\nplugins:\n  - local: protoc-gen-go\n    out: .\n    opt: paths=source_relative\n  - local: protoc-gen-go-grpc\n    out: .\n    opt: paths=source_relative\n")
-	writeFile2(t, root, "buf.gen.config.yaml", "version: v2\nplugins:\n  - local: protoc-gen-go\n    out: .\n    opt: paths=source_relative\n")
-	writeFile2(t, root, "pkg/validation/validation.go", "// Package validation wires protovalidate into the Kratos validation middleware.\npackage validation\n\nimport (\n\t\"buf.build/go/protovalidate\"\n\t\"github.com/go-kratos/kratos/v3/middleware\"\n\t\"github.com/go-kratos/kratos/v3/middleware/validate\"\n\t\"google.golang.org/protobuf/proto\"\n)\n\n// Middleware runs the buf.validate CEL rules declared in the proto.\nfunc Middleware() middleware.Middleware {\n\treturn validate.Validator(func(v any) error {\n\t\tif msg, ok := v.(proto.Message); ok {\n\t\t\treturn protovalidate.Validate(msg)\n\t\t}\n\t\treturn nil\n\t})\n}\n")
+	writeGenTestFile(t, root, "go.mod", "module "+genModule+"\n\ngo 1.27.4\n")
+	writeGenTestFile(t, root, "kratos-kit.toml", "schema = 1\n\n[project]\nname = \"demo\"\n\n[[app]]\nname = \"fulfillment\"\nlayer = \"service\"\nport = 9004\nimage = \"demo/fulfillment\"\n")
+	writeGenTestFile(t, root, "buf.yaml", "version: v2\nmodules:\n  - path: .\ndeps:\n  - buf.build/bufbuild/protovalidate\n  - buf.build/googleapis/googleapis\n")
+	writeGenTestFile(t, root, "buf.gen.yaml", "version: v2\nplugins:\n  - local: protoc-gen-go\n    out: .\n    opt: paths=source_relative\n  - local: protoc-gen-go-grpc\n    out: .\n    opt: paths=source_relative\n")
+	writeGenTestFile(t, root, "buf.gen.config.yaml", "version: v2\nplugins:\n  - local: protoc-gen-go\n    out: .\n    opt: paths=source_relative\n")
+	writeGenTestFile(t, root, "pkg/validation/validation.go", "// Package validation wires protovalidate into the Kratos validation middleware.\npackage validation\n\nimport (\n\t\"buf.build/go/protovalidate\"\n\t\"github.com/go-kratos/kratos/v3/middleware\"\n\t\"github.com/go-kratos/kratos/v3/middleware/validate\"\n\t\"google.golang.org/protobuf/proto\"\n)\n\n// Middleware runs the buf.validate CEL rules declared in the proto.\nfunc Middleware() middleware.Middleware {\n\treturn validate.Validator(func(v any) error {\n\t\tif msg, ok := v.(proto.Message); ok {\n\t\t\treturn protovalidate.Validate(msg)\n\t\t}\n\t\treturn nil\n\t})\n}\n")
 	appDir := filepath.Join("app", "service", "fulfillment")
-	writeFile2(t, root, filepath.Join(appDir, "cmd", "main.go"), apiMainFixture)
-	writeFile2(t, root, filepath.Join(appDir, "cmd", "wire.go"), apiWireFixture)
-	writeFile2(t, root, filepath.Join(appDir, "configs", "config.yaml"), apiConfigFixture)
-	writeFile2(t, root, filepath.Join(appDir, "internal", "conf", "conf.proto"), apiConfProtoFixture)
-	writeFile2(t, root, filepath.Join(appDir, "internal", "data", "data.go"), apiDataGoFixture)
-	writeFile2(t, root, filepath.Join(appDir, "internal", "server", "grpc.go"), apiGRPCFixture)
-	writeFile2(t, root, filepath.Join(appDir, "internal", "server", "server.go"), apiServerFixture)
-	writeFile2(t, root, filepath.Join(appDir, "internal", "biz", "biz.go"), apiBizGoFixture)
-	writeFile2(t, root, filepath.Join(appDir, "internal", "biz", "fulfillment.go"), apiBizServiceFixture)
-	writeFile2(t, root, filepath.Join(appDir, "internal", "biz", "repo.go"), apiRepoFixture)
-	writeFile2(t, root, filepath.Join(appDir, "internal", "service", "service.go"), apiServiceGoFixture)
-	writeFile2(t, root, filepath.Join(appDir, "internal", "service", "fulfillment.go"), apiServiceImplFixture)
-	writeFile2(t, root, filepath.Join("api", "fulfillment", "v1", "fulfillment.proto"), apiPlaceholderProtoFixture)
+	writeGenTestFile(t, root, filepath.Join(appDir, "cmd", "main.go"), apiMainFixture)
+	writeGenTestFile(t, root, filepath.Join(appDir, "cmd", "wire.go"), apiWireFixture)
+	writeGenTestFile(t, root, filepath.Join(appDir, "configs", "config.yaml"), apiConfigFixture)
+	writeGenTestFile(t, root, filepath.Join(appDir, "internal", "conf", "conf.proto"), apiConfProtoFixture)
+	writeGenTestFile(t, root, filepath.Join(appDir, "internal", "data", "data.go"), apiDataGoFixture)
+	writeGenTestFile(t, root, filepath.Join(appDir, "internal", "server", "grpc.go"), apiGRPCFixture)
+	writeGenTestFile(t, root, filepath.Join(appDir, "internal", "server", "server.go"), apiServerFixture)
+	writeGenTestFile(t, root, filepath.Join(appDir, "internal", "biz", "biz.go"), apiBizGoFixture)
+	writeGenTestFile(t, root, filepath.Join(appDir, "internal", "biz", "fulfillment.go"), apiBizServiceFixture)
+	writeGenTestFile(t, root, filepath.Join(appDir, "internal", "biz", "repo.go"), apiRepoFixture)
+	writeGenTestFile(t, root, filepath.Join(appDir, "internal", "service", "service.go"), apiServiceGoFixture)
+	writeGenTestFile(t, root, filepath.Join(appDir, "internal", "service", "fulfillment.go"), apiServiceImplFixture)
+	writeGenTestFile(t, root, filepath.Join("api", "fulfillment", "v1", "fulfillment.proto"), apiPlaceholderProtoFixture)
 	return root
 }
 
@@ -44,20 +44,20 @@ func newAPIServiceProject(t *testing.T) string {
 func newAPIInterfaceProject(t *testing.T) string {
 	t.Helper()
 	root := newAPIServiceProject(t)
-	writeFile2(t, root, "kratos-kit.toml", "schema = 1\n\n[project]\nname = \"demo\"\n\n[[app]]\nname = \"staff\"\nlayer = \"interface\"\nport = 8080\nimage = \"demo/staff\"\n")
-	writeFile2(t, root, filepath.Join("app", "interface", "staff", "cmd", "main.go"), apiInterfaceMainFixture)
-	writeFile2(t, root, filepath.Join("app", "interface", "staff", "cmd", "wire.go"), apiInterfaceWireFixture)
-	writeFile2(t, root, filepath.Join("app", "interface", "staff", "configs", "config.yaml"), apiConfigFixture)
-	writeFile2(t, root, filepath.Join("app", "interface", "staff", "internal", "conf", "conf.proto"), apiConfProtoFixture)
-	writeFile2(t, root, filepath.Join("app", "interface", "staff", "internal", "data", "data.go"), apiInterfaceDataGoFixture)
-	writeFile2(t, root, filepath.Join("app", "interface", "staff", "internal", "server", "http.go"), apiHTTPFixture)
-	writeFile2(t, root, filepath.Join("app", "interface", "staff", "internal", "server", "server.go"), apiServerFixture)
-	writeFile2(t, root, filepath.Join("app", "interface", "staff", "internal", "biz", "biz.go"), apiBizGoFixture)
-	writeFile2(t, root, filepath.Join("app", "interface", "staff", "internal", "biz", "staff.go"), apiBizServiceFixture)
-	writeFile2(t, root, filepath.Join("app", "interface", "staff", "internal", "biz", "repo.go"), apiDownstreamRepoFixture)
-	writeFile2(t, root, filepath.Join("app", "interface", "staff", "internal", "service", "service.go"), apiServiceGoFixture)
-	writeFile2(t, root, filepath.Join("app", "interface", "staff", "internal", "service", "staff.go"), apiStaffServiceFixture)
-	writeFile2(t, root, filepath.Join("api", "staff", "v1", "staff.proto"), apiStaffProtoFixture)
+	writeGenTestFile(t, root, "kratos-kit.toml", "schema = 1\n\n[project]\nname = \"demo\"\n\n[[app]]\nname = \"staff\"\nlayer = \"interface\"\nport = 8080\nimage = \"demo/staff\"\n")
+	writeGenTestFile(t, root, filepath.Join("app", "interface", "staff", "cmd", "main.go"), apiInterfaceMainFixture)
+	writeGenTestFile(t, root, filepath.Join("app", "interface", "staff", "cmd", "wire.go"), apiInterfaceWireFixture)
+	writeGenTestFile(t, root, filepath.Join("app", "interface", "staff", "configs", "config.yaml"), apiConfigFixture)
+	writeGenTestFile(t, root, filepath.Join("app", "interface", "staff", "internal", "conf", "conf.proto"), apiConfProtoFixture)
+	writeGenTestFile(t, root, filepath.Join("app", "interface", "staff", "internal", "data", "data.go"), apiInterfaceDataGoFixture)
+	writeGenTestFile(t, root, filepath.Join("app", "interface", "staff", "internal", "server", "http.go"), apiHTTPFixture)
+	writeGenTestFile(t, root, filepath.Join("app", "interface", "staff", "internal", "server", "server.go"), apiServerFixture)
+	writeGenTestFile(t, root, filepath.Join("app", "interface", "staff", "internal", "biz", "biz.go"), apiBizGoFixture)
+	writeGenTestFile(t, root, filepath.Join("app", "interface", "staff", "internal", "biz", "staff.go"), apiBizServiceFixture)
+	writeGenTestFile(t, root, filepath.Join("app", "interface", "staff", "internal", "biz", "repo.go"), apiDownstreamRepoFixture)
+	writeGenTestFile(t, root, filepath.Join("app", "interface", "staff", "internal", "service", "service.go"), apiServiceGoFixture)
+	writeGenTestFile(t, root, filepath.Join("app", "interface", "staff", "internal", "service", "staff.go"), apiStaffServiceFixture)
+	writeGenTestFile(t, root, filepath.Join("api", "staff", "v1", "staff.proto"), apiStaffProtoFixture)
 	return root
 }
 
@@ -666,7 +666,7 @@ func TestGenApiHandEditedBodiesSurvive(t *testing.T) {
 	bizPath := filepath.Join(appServiceDir(), "internal", "biz", "store.go")
 	orig := mustRead2(t, bizPath)
 	handEdited := strings.Replace(orig, "return uc.repo.FindByID(ctx, ID)", "// 手写覆盖：业务定制\n\treturn uc.repo.FindByID(ctx, ID*2) //nolint", 1)
-	writeFile2(t, ".", bizPath, handEdited)
+	writeGenTestFile(t, ".", bizPath, handEdited)
 	if _, _, code := runAPI(t, "api", apiApp, "--all"); code != 0 {
 		t.Fatalf("second run failed")
 	}
@@ -715,9 +715,9 @@ func TestGenApiCheckDetectsStaleConf(t *testing.T) {
 		t.Fatalf("generate failed")
 	}
 	confPB := filepath.Join(appServiceDir(), "internal", "conf", "conf.pb.go")
-	writeFile2(t, ".", confPB, "// Code generated by protoc-gen-go. DO NOT EDIT.\n")
+	writeGenTestFile(t, ".", confPB, "// Code generated by protoc-gen-go. DO NOT EDIT.\n")
 	stale := strings.Replace(mustRead2(t, confPB), "type Bootstrap struct", "// hand-edited drift", 1)
-	writeFile2(t, ".", confPB, stale)
+	writeGenTestFile(t, ".", confPB, stale)
 
 	_, stderr, code := runAPI(t, "api", apiApp, "--all", "--check")
 	if code == 0 {
@@ -751,7 +751,7 @@ func TestGenApiCheckDetectsMissingImpl(t *testing.T) {
 // a Repo interface or method that does not exist in biz/repo.go errors out.
 func TestGenApiAnnotationTargetMissing(t *testing.T) {
 	root := newAPIServiceProject(t)
-	writeFile2(t, root, filepath.Join("api", apiApp, "v1", "handwritten.proto"), `syntax = "proto3";
+	writeGenTestFile(t, root, filepath.Join("api", apiApp, "v1", "handwritten.proto"), `syntax = "proto3";
 
 package fulfillment.v1;
 
@@ -771,7 +771,7 @@ message GetOrderResponse {
   string order_id = 1;
 }
 `)
-	writeFile2(t, root, filepath.Join("api", apiApp, "v1", "store.proto"), "package placeholder\n")
+	writeGenTestFile(t, root, filepath.Join("api", apiApp, "v1", "store.proto"), "package placeholder\n")
 	_, stderr, code := runAPI(t, "api", apiApp, "--proto", "api/fulfillment/v1/handwritten.proto")
 	if code == 0 {
 		t.Fatalf("annotation to a missing repo method succeeded; want the refusal")
@@ -785,7 +785,7 @@ message GetOrderResponse {
 // TODO skeleton with no Repo call.
 func TestGenApiUnannotatedTodoSkeleton(t *testing.T) {
 	root := newAPIServiceProject(t)
-	writeFile2(t, root, filepath.Join("api", apiApp, "v1", "inventory.proto"), `syntax = "proto3";
+	writeGenTestFile(t, root, filepath.Join("api", apiApp, "v1", "inventory.proto"), `syntax = "proto3";
 
 package fulfillment.v1;
 
@@ -892,5 +892,53 @@ func TestGenApiNeedsProjectInit(t *testing.T) {
 	}
 	if !strings.Contains(stderr, "project init") {
 		t.Errorf("stderr = %q, want the project init hint", stderr)
+	}
+}
+
+// TestGenApiInterfaceWithoutRepoFile allows an interface app whose API layer is
+// TODO-only: no biz/repo.go is required, no CRUD proto is generated, and the
+// hand-written proto gets compilable skeletons.
+func TestGenApiInterfaceWithoutRepoFile(t *testing.T) {
+	root := newAPIInterfaceProject(t)
+	// Hand-written, annotation-free proto: complex business, TODO skeleton.
+	writeGenTestFile(t, root, filepath.Join("api", "staff", "v1", "staff.proto"), `syntax = "proto3";
+
+package staff.v1;
+
+option go_package = "`+genModule+`/api/staff/v1;v1";
+
+service Staff {
+  rpc Ping(PingRequest) returns (PingResponse);
+}
+
+message PingRequest {
+  string msg = 1;
+}
+
+message PingResponse {
+  string msg = 1;
+}
+`)
+	appDir := filepath.Join("app", "interface", "staff")
+	for _, rel := range []string{"internal/biz/repo.go", "internal/biz/staff.go", "internal/service/staff.go"} {
+		if err := os.Remove(filepath.Join(root, filepath.FromSlash(filepath.Join(appDir, rel)))); err != nil {
+			t.Fatalf("remove %s: %v", rel, err)
+		}
+	}
+
+	stdout, stderr, code := runAPI(t, "api", "staff", "--all")
+	if code != 0 {
+		t.Fatalf("gen api interface without repo.go exit code = %d; stdout:\n%s\nstderr:\n%s", code, stdout, stderr)
+	}
+	biz := mustRead2(t, filepath.Join(root, appDir, "internal", "biz", "staff.go"))
+	if !strings.Contains(biz, "TODO") {
+		t.Errorf("biz skeleton lacks TODO:\n%s", biz)
+	}
+	svc := mustRead2(t, filepath.Join(root, appDir, "internal", "service", "staff.go"))
+	if !strings.Contains(svc, "TODO") {
+		t.Errorf("service skeleton lacks TODO:\n%s", svc)
+	}
+	if _, err := os.Stat(filepath.Join(root, "api", "staff", "v1", "store.proto")); err == nil {
+		t.Errorf("gen api generated a CRUD proto for an interface app")
 	}
 }

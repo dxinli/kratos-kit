@@ -9,10 +9,12 @@ RUN CGO_ENABLED=0 go build -trimpath -ldflags "-s -w" -o /out/{{.Name}} ./app/{{
 
 FROM alpine:3.20
 # ca-certificates 供出站 TLS；grpc-health-probe 驱动 compose 健康检查
-# （alpine 3.20 没有该包，从官方 release 取二进制）。
+# （alpine 3.20 没有该包，从官方 release 取二进制）。归档名跟随构建架构，
+# 默认 amd64 以兼容不走 buildx 的经典构建。
+ARG TARGETARCH=amd64
 RUN apk add --no-cache ca-certificates wget \
  && wget -q -O /usr/local/bin/grpc_health_probe \
-    https://github.com/grpc-ecosystem/grpc-health-probe/releases/download/v0.4.30/grpc_health_probe-linux-amd64 \
+    https://github.com/grpc-ecosystem/grpc-health-probe/releases/download/v0.4.30/grpc_health_probe-linux-${TARGETARCH} \
  && chmod +x /usr/local/bin/grpc_health_probe
 COPY --from=build /out/{{.Name}} /usr/local/bin/{{.Name}}
 USER 65532:65532

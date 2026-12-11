@@ -27,45 +27,6 @@ type dataDownstreamEntry struct {
 }
 
 // dataOptions carries the flags of `gen data`.
-// discoverDownstreams finds every service-style RPC service in the project's
-// interface apps other than the named app itself, as candidates for full
-// generation. Service apps' internal protos are the downstream contract.
-func discoverDownstreams(root, appName string) ([]dataDownstreamEntry, error) {
-	entries := []dataDownstreamEntry{}
-	apiRoot := filepath.Join(root, "api")
-	dirs, err := os.ReadDir(apiRoot)
-	if err != nil {
-		if os.IsNotExist(err) {
-			return entries, nil
-		}
-		return nil, fmt.Errorf("read %s: %w", apiRoot, err)
-	}
-	for _, dir := range dirs {
-		if !dir.IsDir() {
-			continue
-		}
-		app := dir.Name()
-		if app == appName {
-			continue
-		}
-		v1 := filepath.Join(apiRoot, app, "v1")
-		services, err := scanServices(v1)
-		if err != nil {
-			return nil, err
-		}
-		for _, service := range services {
-			entries = append(entries, dataDownstreamEntry{DownstreamApp: app, Service: service})
-		}
-	}
-	sort.Slice(entries, func(i, j int) bool {
-		if entries[i].DownstreamApp != entries[j].DownstreamApp {
-			return entries[i].DownstreamApp < entries[j].DownstreamApp
-		}
-		return entries[i].Service < entries[j].Service
-	})
-	return entries, nil
-}
-
 // runGenDataDownstream generates the adapters of the named downstream
 // services: typed Clients config, endpoint, adapter, Repo, biz view, wire
 // providers, then regenerates conf and wire through the tool runner.

@@ -193,8 +193,10 @@ import (
 )
 
 // wireApp init kratos application.
-// kratos-kit:wire-params
-func wireApp(*conf.Server, *slog.Logger) (*kratos.App, func(), error) {
+func wireApp(
+	// kratos-kit:wire-params
+	cfg *conf.Server, logger *slog.Logger,
+) (*kratos.App, func(), error) {
 	panic(wire.Build(server.ProviderSet, data.ProviderSet, biz.ProviderSet, service.ProviderSet, newApp))
 }
 `
@@ -236,7 +238,9 @@ func main() {
 	if err := c.Scan(&bc); err != nil {
 		panic(err)
 	}
-	app, cleanup, err := wireApp(bc.Server, logger)
+	app, cleanup, err := wireApp(
+		// kratos-kit:composition-root
+		bc.Server, logger)
 	if err != nil {
 		panic(err)
 	}
@@ -251,21 +255,28 @@ const dataGo = `package data
 
 import "github.com/google/wire"
 
-// kratos-kit:providers
-var ProviderSet = wire.NewSet(NewData)
+var ProviderSet = wire.NewSet(
+	NewData,
+	// kratos-kit:providers
+)
 
-// kratos-kit:data-fields
-type Data struct{}
+type Data struct {
+	// kratos-kit:data-fields
+}
 
-// kratos-kit:data-params
-func NewData() (*Data, func(), error) {
+func NewData(
+	// kratos-kit:data-params
+) (*Data, func(), error) {
 	d := &Data{}
 	// kratos-kit:data-init
 	return d, d.Close, nil
 }
 
-// kratos-kit:data-close
 func (d *Data) Close() {
+	if d == nil {
+		return
+	}
+	// kratos-kit:data-close
 }
 `
 
@@ -350,8 +361,10 @@ import (
 )
 
 // wireApp init kratos application.
-// kratos-kit:wire-params
-func wireApp(*conf.Server, *slog.Logger) (*kratos.App, func(), error) {
+func wireApp(
+	// kratos-kit:wire-params
+	cfg *conf.Server, logger *slog.Logger,
+) (*kratos.App, func(), error) {
 	panic(wire.Build(server.ProviderSet, data.ProviderSet, biz.ProviderSet, service.ProviderSet, newApp))
 }
 `
@@ -393,7 +406,9 @@ func main() {
 	if err := c.Scan(&bc); err != nil {
 		panic(err)
 	}
-	app, cleanup, err := wireApp(bc.Server, logger)
+	app, cleanup, err := wireApp(
+		// kratos-kit:composition-root
+		bc.Server, logger)
 	if err != nil {
 		panic(err)
 	}
@@ -410,24 +425,28 @@ const interfaceDataGo = `package data
 
 import "github.com/google/wire"
 
-// kratos-kit:providers
-var ProviderSet = wire.NewSet(NewData)
+var ProviderSet = wire.NewSet(
+	NewData,
+	// kratos-kit:providers
+)
 
-// kratos-kit:data-fields
-type Data struct{}
+type Data struct {
+	// kratos-kit:data-fields
+}
 
-// kratos-kit:data-params
-func NewData() (d *Data, cleanup func(), err error) {
+func NewData(
+	// kratos-kit:data-params
+) (d *Data, cleanup func(), err error) {
 	d = &Data{}
 	// kratos-kit:data-init
 	return d, d.Close, nil
 }
 
-// kratos-kit:data-close
 func (d *Data) Close() {
 	if d == nil {
 		return
 	}
+	// kratos-kit:data-close
 }
 `
 

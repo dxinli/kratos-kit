@@ -8,30 +8,31 @@ package data
 import "github.com/google/wire"
 
 // ProviderSet 登记 data 的构造器；出站依赖只经 data。
-//
-// kratos-kit:providers
-var ProviderSet = wire.NewSet(NewData)
+var ProviderSet = wire.NewSet(
+	NewData,
+	// kratos-kit:providers
+)
 
 // Data 汇总接入层依赖的下游适配器。
-//
-// kratos-kit:data-fields
-type Data struct{}
+type Data struct {
+	// kratos-kit:data-fields
+}
 
 // NewData 建立全部下游连接；任一下游失败时直接返回错误，
 // 由调用方在装配失败时退出进程，不会留下需要回收的半开连接。
-//
-// kratos-kit:data-params
-func NewData() (d *Data, cleanup func(), err error) {
+// 组件安装时在 data-params 标记处追加构造参数，在 data-init 标记处追加初始化块。
+func NewData(
+	// kratos-kit:data-params
+) (d *Data, cleanup func(), err error) {
 	d = &Data{}
 	// kratos-kit:data-init
 	return d, d.Close, nil
 }
 
 // Close 关闭所有下游连接；新增下游时在这里补一行。
-//
-// kratos-kit:data-close
 func (d *Data) Close() {
 	if d == nil {
 		return
 	}
+	// kratos-kit:data-close
 }

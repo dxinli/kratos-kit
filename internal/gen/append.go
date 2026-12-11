@@ -2,7 +2,7 @@ package gen
 
 import (
 	"fmt"
-	"sort"
+	"github.com/dxinli/kratos-kit/internal/naming"
 	"strings"
 )
 
@@ -44,7 +44,7 @@ func (r *genRun) appendRepo(content string, p tablePlan) (string, error) {
 	b.WriteString("// " + p.td.Pascal + " 是表 " + p.td.Table + " 的领域结构：主键、主数据列与 *time.Time 时间列。\n")
 	b.WriteString("type " + p.td.Pascal + " struct {\n")
 	for _, c := range p.cols {
-		b.WriteString("\t" + goFieldName(c.Name) + " " + domainType(c.Type) + "\n")
+		b.WriteString("\t" + naming.GoFieldName(c.Name) + " " + domainType(c.Type) + "\n")
 	}
 	b.WriteString("}\n\n")
 	b.WriteString("// " + listPage + " 是 " + p.td.Pascal + " 的 keyset 分页结果。\n")
@@ -52,7 +52,7 @@ func (r *genRun) appendRepo(content string, p tablePlan) (string, error) {
 	b.WriteString("// " + repo + " 是表 " + p.td.Table + " 的仓储端口；data 的实现是 data/" + p.td.Snake + ".go。\n")
 	b.WriteString("type " + repo + " interface {\n")
 	b.WriteString("\t// FindByID 按主键取一行；不存在时返回 sql.ErrNoRows 语义错误。\n")
-	b.WriteString("\tFindByID(ctx context.Context, " + goFieldName(p.pk) + " " + domainType(p.pkType) + ") (*" + p.td.Pascal + ", error)\n")
+	b.WriteString("\tFindByID(ctx context.Context, " + naming.GoFieldName(p.pk) + " " + domainType(p.pkType) + ") (*" + p.td.Pascal + ", error)\n")
 	b.WriteString("\t// List 按主键 keyset 分页；pageToken 为空表示从头。\n")
 	b.WriteString("\tList(ctx context.Context, pageSize int32, pageToken string) (*" + listPage + ", error)\n")
 	b.WriteString("\t// Create 写入一行；主键为 DB 默认时由库给。\n")
@@ -60,63 +60,32 @@ func (r *genRun) appendRepo(content string, p tablePlan) (string, error) {
 	b.WriteString("\t// Update 覆盖非主键列。\n")
 	b.WriteString("\tUpdate(ctx context.Context, m *" + p.td.Pascal + ") error\n")
 	b.WriteString("\t// Delete 按主键删除一行。\n")
-	b.WriteString("\tDelete(ctx context.Context, " + goFieldName(p.pk) + " " + domainType(p.pkType) + ") error\n")
+	b.WriteString("\tDelete(ctx context.Context, " + naming.GoFieldName(p.pk) + " " + domainType(p.pkType) + ") error\n")
 	b.WriteString("}\n")
 	return b.String(), nil
 }
 
-// appendProviders appends one Repo constructor to the wire.NewSet call at
-// the providers marker of data.go, keeping the existing entries.
+// appendProviders appends one Repo constructor to the wire.NewSet call of
+// data.go, additive at the providers marker: the entry lands after the marker
+// and existing entries stay in place. A second call for the same table is a
+// no-op.
 func (r *genRun) appendProviders(content string, p tablePlan) (string, error) {
 	if content == "" {
 		return "", fmt.Errorf("internal/data/data.go is missing; app new must create the assembly seam first")
 	}
-	marker := "\n// kratos-kit:providers"
-	idx := strings.Index(content, marker)
+	lines := strings.Split(strings.TrimRight(content, "\n"), "\n")
+	idx := indexOfMarkerLine(lines, "providers")
 	if idx < 0 {
 		return "", fmt.Errorf("kratos-kit:providers marker is absent from internal/data/data.go; app component add installs it")
 	}
-	rest := content[idx+len(marker):]
-
-	newSet := strings.Index(rest, "var ProviderSet = wire.NewSet(")
-	if newSet < 0 {
-		return "", fmt.Errorf("providers seam of internal/data/data.go carries no wire.NewSet declaration")
-	}
-	// The call ends at its closing paren, paren-matched, so the new entry
-	// lands inside the call rather than after it.
-	depth := 0
-	end := -1
-parenLoop:
-	for i := newSet + len("var ProviderSet = wire.NewSet"); i < len(rest); i++ {
-		switch rest[i] {
-		case '(':
-			depth++
-		case ')':
-			depth--
-			if depth == 0 {
-				end = i
-				break parenLoop
-			}
-		}
-	}
-	if end < 0 {
-		return "", fmt.Errorf("wire.NewSet declaration in internal/data/data.go does not close")
-	}
-	call := rest[newSet:end]
-
 	// The Repo constructor is a same-package provider, so a bare entry
 	// resolves without an import (and without an import cycle).
 	entry := "New" + p.td.Pascal + "Repo"
-	if strings.Contains(call, entry) {
+	if strings.Contains(content, entry) {
 		return content, nil
 	}
-	entries := strings.TrimSuffix(strings.TrimPrefix(call, "var ProviderSet = wire.NewSet("), ")")
-	parts := splitTopLevelArgs(entries)
-	parts = append(parts, entry)
-	sort.Strings(parts)
-	newCall := "var ProviderSet = wire.NewSet(" + strings.Join(parts, ", ")
-	out := content[:idx+len(marker)+newSet] + newCall + rest[end:]
-	return out, nil
+	lines = insertAfterLines(lines, idx, "\t"+entry+",")
+	return strings.Join(lines, "\n") + "\n", nil
 }
 
 // splitTopLevelArgs splits wire.NewSet arguments at top-level commas.

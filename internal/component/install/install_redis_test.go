@@ -110,10 +110,13 @@ func TestInstallRedisFresh(t *testing.T) {
 	// Assembly seams in data.go.
 	data := mustRead(t, root, "app/service/fulfillment/internal/data/data.go")
 	for _, want := range []string{
-		"type Data struct {\n\trdb *redis.Client\n}",
-		"func NewData(cfg *conf.Data) (*Data, func(), error) {",
-		"if cfg.Redis != nil && cfg.Redis.Addr != \"\" {",
-		"func (d *Data) Close() {\n\tif d.rdb != nil {\n\t\td.rdb.Close()\n\t}\n}",
+		"type Data struct {",
+		"// kratos-kit:data-fields",
+		"rdb *redis.Client",
+		"dataCfg *conf.Data,",
+		"if dataCfg.Redis != nil && dataCfg.Redis.Addr != \"\" {",
+		"if d.rdb != nil {",
+		"_ = d.rdb.Close()",
 	} {
 		if !strings.Contains(data, want) {
 			t.Errorf("data.go lacks %q:\n%s", want, data)
@@ -122,12 +125,16 @@ func TestInstallRedisFresh(t *testing.T) {
 
 	// wireApp gains the data param; main passes bc.Data.
 	wire := mustRead(t, root, "app/service/fulfillment/cmd/wire.go")
-	if !strings.Contains(wire, "func wireApp(*conf.Server, *conf.Data, *slog.Logger)") {
-		t.Errorf("wire.go signature unchanged:\n%s", wire)
+	for _, want := range []string{"func wireApp(", "dataCfg *conf.Data,", "cfg *conf.Server"} {
+		if !strings.Contains(wire, want) {
+			t.Errorf("wire.go lacks %q:\n%s", want, wire)
+		}
 	}
 	main := mustRead(t, root, "app/service/fulfillment/cmd/main.go")
-	if !strings.Contains(main, "wireApp(bc.Server, bc.Data, logger)") {
-		t.Errorf("main.go call unchanged:\n%s", main)
+	for _, want := range []string{"wireApp(", "bc.Data,", "bc.Server, logger"} {
+		if !strings.Contains(main, want) {
+			t.Errorf("main.go lacks %q:\n%s", want, main)
+		}
 	}
 
 	// config.yaml gains the data root key with the env-prefixed addr.
@@ -178,13 +185,13 @@ func TestInstallRedisIntoInterfaceApp(t *testing.T) {
 			t.Errorf("interface conf.proto lacks %q:\n%s", want, shared)
 		}
 	}
-	if data := mustRead(t, root, "app/interface/staff/internal/data/data.go"); !strings.Contains(data, "func NewData(cfg *conf.Data) (*Data, func(), error) {") {
+	if data := mustRead(t, root, "app/interface/staff/internal/data/data.go"); !strings.Contains(data, "dataCfg *conf.Data,") {
 		t.Errorf("interface data.go data-params seam not applied:\n%s", data)
 	}
 	if config := mustRead(t, root, "app/interface/staff/configs/config.yaml"); !strings.Contains(config, "STAFF_DATA_REDIS_ADDR") {
 		t.Errorf("interface config.yaml lacks the env-prefixed data section:\n%s", config)
 	}
-	if wire := mustRead(t, root, "app/interface/staff/cmd/wire.go"); !strings.Contains(wire, "func wireApp(*conf.Server, *conf.Data, *slog.Logger)") {
+	if wire := mustRead(t, root, "app/interface/staff/cmd/wire.go"); !strings.Contains(wire, "dataCfg *conf.Data,") {
 		t.Errorf("interface wire.go signature unchanged:\n%s", wire)
 	}
 	if recorded := mustRead(t, root, "kratos-kit.toml"); !strings.Contains(recorded, "name = \"redis\"") {
@@ -263,7 +270,7 @@ func TestInstallRedisAdoptsExistingFiles(t *testing.T) {
 	if !strings.Contains(shared, "import \"app/service/fulfillment/internal/conf/conf_redis.proto\";") {
 		t.Errorf("adopt did not fill the conf import seam:\n%s", shared)
 	}
-	if !strings.Contains(mustRead(t, root, "app/service/fulfillment/internal/data/data.go"), "func NewData(cfg *conf.Data)") {
+	if !strings.Contains(mustRead(t, root, "app/service/fulfillment/internal/data/data.go"), "dataCfg *conf.Data,") {
 		t.Errorf("adopt did not fill the data-params seam")
 	}
 	if recorded := mustRead(t, root, "kratos-kit.toml"); !strings.Contains(recorded, "name = \"redis\"") {

@@ -19,7 +19,10 @@ import (
 )
 
 // wireApp init kratos application. 核心签名只有 conf.Server 与 logger；
-// kratos-kit:wire-params
-func wireApp(*conf.Server, *slog.Logger) (*kratos.App, func(), error) {
+// 数据组件的参数在 wire-params 标记处追加。
+func wireApp(
+	// kratos-kit:wire-params
+	cfg *conf.Server, logger *slog.Logger,
+) (*kratos.App, func(), error) {
 	panic(wire.Build(server.ProviderSet, data.ProviderSet, biz.ProviderSet, service.ProviderSet, newApp))
 }

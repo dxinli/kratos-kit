@@ -57,11 +57,13 @@ func TestNewGeneratesCoreOnlySkeleton(t *testing.T) {
 			assertNotContains(t, data, "conf.Data")
 
 			wire := mustRead(t, filepath.Join(root, appDir, "cmd", "wire.go"))
-			assertContains(t, wire, "func wireApp(*conf.Server, *slog.Logger) (*kratos.App, func(), error) {")
+			assertContains(t, wire, "// kratos-kit:wire-params")
+			assertContains(t, wire, "cfg *conf.Server, logger *slog.Logger,")
 			assertNotContains(t, wire, "*conf.Data")
 
 			main := mustRead(t, filepath.Join(root, appDir, "cmd", "main.go"))
-			assertContains(t, main, "wireApp(bc.Server, logger)")
+			assertContains(t, main, "// kratos-kit:composition-root")
+			assertContains(t, main, "bc.Server, logger)")
 			assertNotContains(t, main, "bc.Data")
 
 			// Data backends belong to app component add, never app new.
@@ -106,6 +108,11 @@ func TestNewGeneratesDockerfile(t *testing.T) {
 			assertContains(t, dockerfile, "ENTRYPOINT")
 			wantBuild := `RUN CGO_ENABLED=0 go build -trimpath -ldflags "-s -w" -o /out/demo ./app/` + tc.layer + `/demo/cmd`
 			assertContains(t, dockerfile, wantBuild)
+			if tc.layer == layerService {
+				assertContains(t, dockerfile, "ARG TARGETARCH")
+				assertContains(t, dockerfile, "grpc_health_probe-linux-${TARGETARCH}")
+				assertNotContains(t, dockerfile, "grpc_health_probe-linux-amd64")
+			}
 
 			compose := mustRead(t, filepath.Join(root, "deploy", "compose", "services", "demo.yml"))
 			assertContains(t, compose, tc.probe)
@@ -210,20 +217,14 @@ func TestNewRollsBackMetadataOnFailure(t *testing.T) {
 // write: adding the same app again updates the entry instead of duplicating
 // it, so later commands re-registering an app stay consistent.
 func TestRegisterAppIsIdempotent(t *testing.T) {
-	rec, err := registerApp(meta.Record{Schema: 1, Project: meta.Project{Name: "x"}}, meta.App{
+	rec := registerApp(meta.Record{Schema: 1, Project: meta.Project{Name: "x"}}, meta.App{
 		Name: "demo", Layer: layerService, Port: 9000, Image: "x/demo",
 	})
-	if err != nil {
-		t.Fatalf("register first: %v", err)
-	}
 	if len(rec.Apps) != 1 {
 		t.Fatalf("first register added %d apps, want 1", len(rec.Apps))
 	}
 
-	rec, err = registerApp(rec, meta.App{Name: "demo", Layer: layerService, Port: 9100, Image: "x/demo"})
-	if err != nil {
-		t.Fatalf("re-register: %v", err)
-	}
+	rec = registerApp(rec, meta.App{Name: "demo", Layer: layerService, Port: 9100, Image: "x/demo"})
 	if len(rec.Apps) != 1 {
 		t.Fatalf("re-register duplicated the app: %#v", rec.Apps)
 	}

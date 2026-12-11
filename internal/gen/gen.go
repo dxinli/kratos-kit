@@ -4,7 +4,6 @@ package gen
 
 import (
 	"fmt"
-	"io"
 
 	"github.com/spf13/cobra"
 
@@ -101,6 +100,17 @@ func runGenData(cmd *cobra.Command, appName string, opts dataOptions, runner too
 	if opts.dryRun && opts.check {
 		return fmt.Errorf("--dry-run and --check are mutually exclusive")
 	}
+	// Exactly one generation mode: --all (every table), --table <t>... or
+	// --downstream <app>.<RpcService>... They never combine.
+	modes := 0
+	for _, set := range []bool{opts.all, len(opts.tables) > 0, len(opts.downstreams) > 0} {
+		if set {
+			modes++
+		}
+	}
+	if modes != 1 {
+		return fmt.Errorf("gen data needs exactly one of --all, --table <t>... or --downstream <app>.<RpcService>...")
+	}
 	root, err := gomod.FindProjectRoot(".")
 	if err != nil {
 		return err
@@ -149,5 +159,3 @@ func hasComponent(app *meta.App, name string) bool {
 	}
 	return false
 }
-
-var _ = io.Discard

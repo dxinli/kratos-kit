@@ -1,0 +1,310 @@
+package install
+
+import (
+	"fmt"
+	"sort"
+	"strings"
+)
+
+// seamGroup is one target file's seam changes in write order.
+type seamGroup struct {
+	target  string
+	changes []change
+}
+
+// groupSeams groups seam changes by target file, keeping the change order of
+// the plan inside each group. Every seam is additive now, so no two changes of
+// one target need merging: the writer folds them in one after another and
+// skips any fragment already present.
+func groupSeams(entries []change) []seamGroup {
+	order := []string{}
+	index := map[string]int{}
+	for _, entry := range entries {
+		if entry.kind != changeSeam {
+			continue
+		}
+		if _, ok := index[entry.Target]; !ok {
+			index[entry.Target] = len(order)
+			order = append(order, entry.Target)
+		}
+	}
+	groups := make([]seamGroup, len(order))
+	for i, target := range order {
+		groups[i] = seamGroup{target: target}
+	}
+	byTarget := map[string]*seamGroup{}
+	for i := range groups {
+		byTarget[groups[i].target] = &groups[i]
+	}
+	for _, entry := range entries {
+		if entry.kind != changeSeam {
+			continue
+		}
+		byTarget[entry.Target].changes = append(byTarget[entry.Target].changes, entry)
+	}
+	return groups
+}
+
+// renderSeams folds one target's seam fragments into its current content.
+// Every marker documented in GLOSSARY is additive: the fragment lines are
+// inserted right after the marker line, inside the construct the marker lives
+// in. That keeps two components composing on one target (postgres + redis add
+// two struct fields, two init blocks, one shared cfg parameter).
+//
+// In legacy mode (--adopt on a pre-component project) a target without the
+// seam marker is left untouched: v1 files predate the seam protocol, and adopt
+// registers their existing content instead of rewriting it.
+//
+// config-data is the exception that still creates its target root: when the
+// component's root key (data by default, clients via the config-data-root
+// directive) does not exist, the writer appends the root key and a marker
+// inside it, then the fragment lines. An existing root key without the marker
+// is hand-edited config and is an error unless legacy.
+//
+// Fragments may carry `kratos-kit:import <path>` lines: the writer adds those
+// imports to the target's import block for every fragment that is applied
+// (newly inserted or already present).
+func renderSeams(target string, content string, changes []change, legacy bool) (string, error) {
+	lines := strings.Split(strings.TrimRight(content, "\n"), "\n")
+
+	// applied collects the fragments that are present in the finished target,
+	// so legacy skips do not leak their import directives into the target.
+	applied := make([]change, 0, len(changes))
+	for _, entry := range changes {
+		marker := "kratos-kit:" + entry.SeamMarker
+		if entry.SeamMarker == "config-data" {
+			rootKey, err := configDataRootKey(entry.Fragment)
+			if err != nil {
+				return "", fmt.Errorf("seam %s in %s: %v", marker, target, err)
+			}
+			index, rootFound := configDataMarkerIndex(lines, rootKey)
+			if index >= 0 {
+				if !fragmentApplied(strings.Join(lines, "\n"), entry.Fragment) {
+					lines = insertAfter(lines, index, entry.Fragment)
+				}
+				applied = append(applied, entry)
+				continue
+			}
+			if rootFound {
+				if legacy {
+					continue
+				}
+				return "", fmt.Errorf("seam %s of %s: a %s root key already exists but the marker does not; hand-edited config is not rewritten", marker, target, rootKey)
+			}
+			if legacy {
+				continue
+			}
+			if len(lines) == 1 && strings.TrimSpace(lines[0]) == "" {
+				lines = nil
+			}
+			if len(lines) > 0 {
+				lines = append(lines, "")
+			}
+			lines = append(lines, rootKey+":", "  "+marker)
+			lines = append(lines, fragmentBodyLines(entry.Fragment)...)
+			applied = append(applied, entry)
+			continue
+		}
+
+		index := indexOfMarker(lines, entry.SeamMarker)
+		if index < 0 {
+			if legacy {
+				continue
+			}
+			return "", fmt.Errorf("seam %s is absent from %s", marker, target)
+		}
+		if fragmentApplied(strings.Join(lines, "\n"), entry.Fragment) {
+			// Already present: keep its import directives satisfied too.
+			applied = append(applied, entry)
+			continue
+		}
+		lines = insertAfter(lines, index, entry.Fragment)
+		applied = append(applied, entry)
+	}
+	if strings.HasSuffix(target, ".go") {
+		lines = mergeImports(lines, fragmentImports(applied))
+	}
+	return strings.Join(lines, "\n") + "\n", nil
+}
+
+// fragmentImports collects the kratos-kit:import directives of a group from
+// the raw fragments (fragmentBodyLines would drop them).
+func fragmentImports(changes []change) map[string]bool {
+	imports := map[string]bool{}
+	for _, change := range changes {
+		for _, line := range strings.Split(change.Fragment, "\n") {
+			if rest, ok := directiveValue(line, "kratos-kit:import "); ok {
+				imports[rest] = true
+			}
+		}
+	}
+	return imports
+}
+
+// directiveValue reads one `// kratos-kit:<directive> <value>` line's value.
+func directiveValue(line, prefix string) (string, bool) {
+	trimmed := strings.TrimSpace(strings.TrimPrefix(strings.TrimSpace(line), "// "))
+	rest, ok := strings.CutPrefix(trimmed, prefix)
+	if !ok {
+		return "", false
+	}
+	return strings.TrimSpace(rest), true
+}
+
+// isDirectiveLine reports whether a line is a writer directive rather than
+// fragment text.
+func isDirectiveLine(line string) bool {
+	trimmed := strings.TrimSpace(strings.TrimPrefix(strings.TrimSpace(line), "// "))
+	return strings.HasPrefix(trimmed, "kratos-kit:import ") || strings.HasPrefix(trimmed, "kratos-kit:config-data-root ")
+}
+
+// indexOfMarker finds the line carrying a kratos-kit marker, or -1.
+func indexOfMarker(lines []string, marker string) int {
+	comment := "kratos-kit:" + marker
+	for i, line := range lines {
+		if strings.Contains(line, comment) {
+			return i
+		}
+	}
+	return -1
+}
+
+// insertAfter inserts fragment lines right after the anchor index.
+func insertAfter(lines []string, anchor int, fragment string) []string {
+	parts := fragmentBodyLines(fragment)
+	out := make([]string, 0, len(lines)+len(parts))
+	out = append(out, lines[:anchor+1]...)
+	out = append(out, parts...)
+	out = append(out, lines[anchor+1:]...)
+	return out
+}
+
+// fragmentBodyLines splits a rendered fragment into the lines the writer
+// inserts, dropping the kratos-kit:import and kratos-kit:config-data-root
+// directives the writer processes itself and trimming surrounding blanks.
+func fragmentBodyLines(fragment string) []string {
+	raw := strings.Split(strings.TrimRight(fragment, "\n"), "\n")
+	var lines []string
+	for _, line := range raw {
+		if isDirectiveLine(line) {
+			continue
+		}
+		lines = append(lines, line)
+	}
+	for len(lines) > 0 && strings.TrimSpace(lines[0]) == "" {
+		lines = lines[1:]
+	}
+	for len(lines) > 0 && strings.TrimSpace(lines[len(lines)-1]) == "" {
+		lines = lines[:len(lines)-1]
+	}
+	return lines
+}
+
+// fragmentApplied reports whether every non-directive, non-blank line of a
+// fragment already appears in the target as a contiguous block. Whitespace is
+// normalized so a fragment line matches the gofmt-ed target line.
+func fragmentApplied(current, fragment string) bool {
+	var want []string
+	for _, line := range fragmentBodyLines(fragment) {
+		if strings.TrimSpace(line) == "" {
+			continue
+		}
+		want = append(want, normalizeLine(line))
+	}
+	if len(want) == 0 {
+		return false
+	}
+	have := make([]string, 0, len(want))
+	for _, line := range strings.Split(current, "\n") {
+		have = append(have, normalizeLine(line))
+	}
+	return containsSequence(have, want)
+}
+
+// normalizeLine trims and collapses the whitespace of one line, so fragment
+// lines and gofmt-ed target lines compare equal regardless of indentation.
+func normalizeLine(line string) string {
+	return strings.Join(strings.Fields(line), " ")
+}
+
+// containsSequence reports whether have contains want as a contiguous run.
+func containsSequence(have, want []string) bool {
+	if len(want) == 0 || len(want) > len(have) {
+		return false
+	}
+	for start := 0; start+len(want) <= len(have); start++ {
+		matched := true
+		for i := range want {
+			if have[start+i] != want[i] {
+				matched = false
+				break
+			}
+		}
+		if matched {
+			return true
+		}
+	}
+	return false
+}
+
+// configDataRootKey reads the optional `// kratos-kit:config-data-root <key>`
+// directive of a config-data fragment: when the fragment creates the root key
+// itself (a marker-less config.yaml), the directive names it, defaulting to
+// "data" for fragments that only carry entries for an existing root key.
+func configDataRootKey(fragment string) (string, error) {
+	for _, line := range strings.Split(fragment, "\n") {
+		rest, ok := directiveValue(line, "kratos-kit:config-data-root ")
+		if !ok {
+			continue
+		}
+		if rest == "" || strings.ContainsAny(rest, ": \t") {
+			return "", fmt.Errorf("config-data-root directive needs one root key name")
+		}
+		return rest, nil
+	}
+	return "data", nil
+}
+
+// configDataMarkerIndex finds the config-data marker inside one root key's
+// block. The second return reports whether the root key exists at all, so the
+// caller can tell "no section yet" from "hand-edited section without marker".
+func configDataMarkerIndex(lines []string, rootKey string) (int, bool) {
+	root := -1
+	for i, line := range lines {
+		if isTopLevelLine(line) && strings.TrimSpace(line) == rootKey+":" {
+			root = i
+			break
+		}
+	}
+	if root < 0 {
+		return -1, false
+	}
+	for i := root + 1; i < len(lines); i++ {
+		if isTopLevelLine(lines[i]) {
+			break
+		}
+		if strings.Contains(lines[i], "kratos-kit:config-data") {
+			return i, true
+		}
+	}
+	return -1, true
+}
+
+// isTopLevelLine reports whether a YAML line starts a top-level key (column
+// zero, not a comment or a blank line).
+func isTopLevelLine(line string) bool {
+	if strings.TrimSpace(line) == "" || strings.HasPrefix(strings.TrimSpace(line), "#") {
+		return false
+	}
+	return line == strings.TrimLeft(line, " \t")
+}
+
+// sortedKeys returns the map keys sorted.
+func sortedKeys(m map[string]bool) []string {
+	keys := make([]string, 0, len(m))
+	for k := range m {
+		keys = append(keys, k)
+	}
+	sort.Strings(keys)
+	return keys
+}

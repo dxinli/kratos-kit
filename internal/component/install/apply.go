@@ -9,6 +9,7 @@ import (
 
 	"github.com/dxinli/kratos-kit/internal/component"
 	"github.com/dxinli/kratos-kit/internal/meta"
+	"github.com/dxinli/kratos-kit/internal/render"
 )
 
 // apply snapshots and writes the plan, runs the tool steps, and writes
@@ -48,10 +49,8 @@ func (r *run) apply(changes *changes) error {
 		rootSnapshot[rel] = string(data)
 	}
 	fail := func(err error) error {
-		if os.Getenv("KIT_NO_ROLLBACK") == "" {
-			r.rollback(snapshot, created)
-			r.rollbackRoot(rootSnapshot, rootCreated)
-		}
+		r.rollback(snapshot, created)
+		r.rollbackRoot(rootSnapshot, rootCreated)
 		return err
 	}
 
@@ -164,11 +163,11 @@ func writeAppFile(root, appDir, target, content string, created *[]string) error
 		return fmt.Errorf("create directory for %s: %w", target, err)
 	}
 	if strings.HasSuffix(target, ".go") {
-		formatted, err := gofmtSource([]byte(content))
+		formatted, err := render.GoSource(target, content)
 		if err != nil {
-			return fmt.Errorf("gofmt %s: %w", target, err)
+			return err
 		}
-		content = string(formatted)
+		content = formatted
 	}
 	if _, err := os.Stat(path); os.IsNotExist(err) {
 		*created = append(*created, target)

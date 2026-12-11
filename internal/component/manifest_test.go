@@ -383,3 +383,33 @@ func itoa(n int) string {
 func tomlQuote(s string) string {
 	return "\"" + strings.ReplaceAll(s, `"`, `\"`) + "\""
 }
+
+// TestManifestSourceDefaultsAndReservedFields pins the component source
+// protocol: an absent source defaults to embedded, and ref/commit parse when a
+// manifest declares them.
+func TestManifestSourceDefaultsAndReservedFields(t *testing.T) {
+	base := `schema = 1
+name = "demo"
+category = "data"
+layers = ["service"]
+description = "demo component"
+`
+	m, err := ParseManifest([]byte(base))
+	if err != nil {
+		t.Fatalf("parse default: %v", err)
+	}
+	if m.Source != "embedded" {
+		t.Errorf("default source = %q, want embedded", m.Source)
+	}
+
+	withReserved, err := ParseManifest([]byte(base + `source = "git"
+ref = "main"
+commit = "abc123"
+`))
+	if err != nil {
+		t.Fatalf("parse reserved: %v", err)
+	}
+	if withReserved.Source != "git" || withReserved.Ref != "main" || withReserved.Commit != "abc123" {
+		t.Errorf("manifest = %#v, want source/ref/commit preserved", withReserved)
+	}
+}

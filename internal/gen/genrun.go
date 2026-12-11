@@ -3,15 +3,14 @@ package gen
 import (
 	_ "embed"
 	"fmt"
-	"go/format"
 	"os"
 	"path/filepath"
 	"sort"
 	"strings"
-	"text/template"
 
 	"github.com/dxinli/kratos-kit/internal/meta"
 	"github.com/dxinli/kratos-kit/internal/naming"
+	"github.com/dxinli/kratos-kit/internal/render"
 )
 
 // addDownstream plans one downstream service: scan its proto for typed
@@ -151,16 +150,19 @@ func protoFieldNumber(line string) (int, bool) {
 }
 
 // appendClientsConfig appends the endpoint of one downstream service under the
-// clients root key, once per service.
+// clients root key, once per service. The marker is resolved inside the
+// clients root specifically: an interface app may also carry a data root with
+// the same marker (redis), so a bare first-marker lookup would insert the
+// endpoint under data.
 func appendClientsConfig(content string, entry dataDownstreamEntry, service downstreamService) (string, error) {
 	name := naming.SnakeName(entry.DownstreamApp)
 	if strings.Contains(content, name+":") {
 		return content, nil
 	}
 	lines := strings.Split(content, "\n")
-	index := indexOfMarkerLine(lines, "config-data")
+	index := configDataMarkerForRoot(lines, "clients")
 	if index < 0 {
-		if strings.Contains(content, "clients:") {
+		if hasTopLevelYAMLKey(lines, "clients") {
 			return "", fmt.Errorf("clients root key exists in configs/config.yaml but the kratos-kit:config-data marker does not; hand-edited config is not rewritten")
 		}
 		return "", fmt.Errorf("clients root key is absent from configs/config.yaml; install the grpc-client component first (kratos-kit app component add <app> grpc-client)")
@@ -170,6 +172,49 @@ func appendClientsConfig(content string, entry dataDownstreamEntry, service down
 	out = append(out, "  "+name+":", "    endpoint: \"${CLIENTS_"+naming.EnvPrefixFromName(entry.DownstreamApp)+"_ENDPOINT:"+defaultEndpoint(service)+"}\"")
 	out = append(out, lines[index+1:]...)
 	return strings.Join(out, "\n"), nil
+}
+
+// configDataMarkerForRoot finds the kratos-kit:config-data marker inside the
+// block of one top-level YAML root key, or -1.
+func configDataMarkerForRoot(lines []string, rootKey string) int {
+	root := -1
+	for i, line := range lines {
+		if isTopLevelYAMLLine(line) && strings.TrimSpace(line) == rootKey+":" {
+			root = i
+			break
+		}
+	}
+	if root < 0 {
+		return -1
+	}
+	for i := root + 1; i < len(lines); i++ {
+		if isTopLevelYAMLLine(lines[i]) {
+			break
+		}
+		if strings.Contains(lines[i], "kratos-kit:config-data") {
+			return i
+		}
+	}
+	return -1
+}
+
+// hasTopLevelYAMLKey reports whether one top-level key exists.
+func hasTopLevelYAMLKey(lines []string, key string) bool {
+	for _, line := range lines {
+		if isTopLevelYAMLLine(line) && strings.TrimSpace(line) == key+":" {
+			return true
+		}
+	}
+	return false
+}
+
+// isTopLevelYAMLLine reports whether a line starts a top-level YAML key
+// (column zero, not a comment or a blank line).
+func isTopLevelYAMLLine(line string) bool {
+	if strings.TrimSpace(line) == "" || strings.HasPrefix(strings.TrimSpace(line), "#") {
+		return false
+	}
+	return line == strings.TrimLeft(line, " \t")
 }
 
 // defaultEndpoint derives the default endpoint from the downstream proto: the
@@ -241,7 +286,7 @@ func appendDataGo(content string, service downstreamService, entry dataDownstrea
 		return "", fmt.Errorf("kratos-kit:data-downstreams marker is absent from data.go; the grpc-client component must be installed first")
 	}
 
-	init := "\t" + fmt.Sprintf("%s, err := new%sRepo(cfg.%s)\n\tif err != nil {\n\t\treturn nil, nil, err\n\t}\n\td.%s = %s", naming.SnakeName(entry.DownstreamApp), naming.PascalName(entry.DownstreamApp), naming.PascalName(entry.DownstreamApp), naming.SnakeName(entry.DownstreamApp), naming.SnakeName(entry.DownstreamApp))
+	init := "\t" + fmt.Sprintf("%s, err := new%sRepo(clientsCfg.%s)\n\tif err != nil {\n\t\treturn nil, nil, err\n\t}\n\td.%s = %s", naming.SnakeName(entry.DownstreamApp), naming.PascalName(entry.DownstreamApp), naming.PascalName(entry.DownstreamApp), naming.SnakeName(entry.DownstreamApp), naming.SnakeName(entry.DownstreamApp))
 	if index := indexOfMarkerLine(lines, "data-init"); index >= 0 {
 		lines = insertAfterLines(lines, index, init)
 	} else {
@@ -250,22 +295,16 @@ func appendDataGo(content string, service downstreamService, entry dataDownstrea
 
 	closeLine := fmt.Sprintf("\tif d.%s != nil {\n\t\t_ = d.%s.close()\n\t}", naming.SnakeName(entry.DownstreamApp), naming.SnakeName(entry.DownstreamApp))
 	if index := indexOfMarkerLine(lines, "data-close"); index >= 0 {
-		// The marker sits in the doc comment above func (d *Data) Close,
-		// so the close lines go inside the function body, below its
-		// opening line.
-		body := index + 1
-		for body < len(lines) && !strings.HasPrefix(strings.TrimSpace(lines[body]), "func ") {
-			body++
-		}
-		if body < len(lines) {
-			lines = insertAfterLines(lines, body, closeLine)
-		}
+		// The data-close marker sits inside the Close body, so the close
+		// lines follow it directly.
+		lines = insertAfterLines(lines, index, closeLine)
 	}
 
 	if index := indexOfMarkerLine(lines, "providers"); index >= 0 {
-		end := declUnitEnd(lines, index+1)
-		fragment := fmt.Sprintf("var ProviderSet = wire.NewSet(NewData, New%sRepo)", naming.PascalName(entry.DownstreamApp))
-		lines = replaceUnit(lines, index+1, end, fragment)
+		entryName := "New" + naming.PascalName(entry.DownstreamApp) + "Repo"
+		if !strings.Contains(strings.Join(lines, "\n"), entryName+",") {
+			lines = insertAfterLines(lines, index, "\t"+entryName+",")
+		}
 	}
 
 	out := strings.Join(lines, "\n") + "\n"
@@ -305,7 +344,11 @@ func renderDownstreamAdapter(service downstreamService, methods []downstreamMeth
 		View:          service.ViewName,
 		Methods:       methods,
 	}
-	return renderTemplate("downstream_adapter.go.tmpl", downstreamAdapterTemplate, data)
+	out, err := render.Text("downstream_adapter.go.tmpl", downstreamAdapterTemplate, data)
+	if err != nil {
+		return "", err
+	}
+	return render.GoSource("downstream_adapter.go.tmpl", out)
 }
 
 // fileExistsProject reports whether a project-relative slash path exists.
@@ -332,35 +375,6 @@ func insertAfterLines(lines []string, anchor int, newLines ...string) []string {
 	out = append(out, newLines...)
 	out = append(out, lines[anchor+1:]...)
 	return out
-}
-
-// replaceUnit replaces lines[start:end] with the fragment's lines.
-func replaceUnit(lines []string, start, end int, fragment string) []string {
-	out := make([]string, 0, len(lines)+strings.Count(fragment, "\n")-1)
-	out = append(out, lines[:start]...)
-	out = append(out, strings.Split(fragment, "\n")...)
-	out = append(out, lines[end:]...)
-	return out
-}
-
-// declUnitEnd returns the exclusive end index of one declaration's signature,
-// by paren matching.
-func declUnitEnd(lines []string, start int) int {
-	depth := 0
-	for i := start; i < len(lines); i++ {
-		for _, c := range lines[i] {
-			switch c {
-			case '(':
-				depth++
-			case ')':
-				depth--
-				if depth == 0 {
-					return i + 1
-				}
-			}
-		}
-	}
-	return start
 }
 
 // mergeGoImports adds paths to the Go file's import block, promoting a single
@@ -441,37 +455,6 @@ func lineWithImports(line string, paths []string) string {
 		}
 	}
 	return block + "\n)"
-}
-
-// renderTemplate executes one text/template and gofmts Go output.
-func renderTemplate(name, text string, data any) (string, error) {
-	funcs := template.FuncMap{
-		"lowerFirst": func(s string) string {
-			if s == "" {
-				return s
-			}
-			return strings.ToLower(s[:1]) + s[1:]
-		},
-		"upperFirst": func(s string) string {
-			if s == "" {
-				return s
-			}
-			return strings.ToUpper(s[:1]) + s[1:]
-		},
-	}
-	tmpl, err := template.New(name).Funcs(funcs).Option("missingkey=error").Parse(text)
-	if err != nil {
-		return "", fmt.Errorf("parse template %s: %v", name, err)
-	}
-	var b strings.Builder
-	if err := tmpl.Execute(&b, data); err != nil {
-		return "", fmt.Errorf("render template %s: %v", name, err)
-	}
-	formatted, err := format.Source([]byte(b.String()))
-	if err != nil {
-		return "", fmt.Errorf("gofmt %s: %v", name, err)
-	}
-	return string(formatted), nil
 }
 
 // sortChanges orders the plan deterministically for reporting and writing.

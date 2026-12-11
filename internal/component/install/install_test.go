@@ -51,10 +51,13 @@ func TestInstallPostgresFresh(t *testing.T) {
 	// Assembly seams in data.go.
 	data := mustRead(t, root, "app/service/fulfillment/internal/data/data.go")
 	for _, want := range []string{
-		"type Data struct {\n\tdb *pgxpool.Pool\n}",
-		"func NewData(cfg *conf.Data) (*Data, func(), error) {",
-		"if cfg.Database != nil && cfg.Database.Source != \"\" {",
-		"func (d *Data) Close() {\n\tif d.db != nil {\n\t\td.db.Close()\n\t}\n}",
+		"type Data struct {",
+		"// kratos-kit:data-fields",
+		"db *pgxpool.Pool",
+		"dataCfg *conf.Data,",
+		"if dataCfg.Database != nil && dataCfg.Database.Source != \"\" {",
+		"if d.db != nil {",
+		"d.db.Close()",
 	} {
 		if !strings.Contains(data, want) {
 			t.Errorf("data.go lacks %q:\n%s", want, data)
@@ -63,12 +66,16 @@ func TestInstallPostgresFresh(t *testing.T) {
 
 	// wireApp gains the data param; main passes bc.Data.
 	wire := mustRead(t, root, "app/service/fulfillment/cmd/wire.go")
-	if !strings.Contains(wire, "func wireApp(*conf.Server, *conf.Data, *slog.Logger)") {
-		t.Errorf("wire.go signature unchanged:\n%s", wire)
+	for _, want := range []string{"func wireApp(", "dataCfg *conf.Data,", "cfg *conf.Server"} {
+		if !strings.Contains(wire, want) {
+			t.Errorf("wire.go lacks %q:\n%s", want, wire)
+		}
 	}
 	main := mustRead(t, root, "app/service/fulfillment/cmd/main.go")
-	if !strings.Contains(main, "wireApp(bc.Server, bc.Data, logger)") {
-		t.Errorf("main.go call unchanged:\n%s", main)
+	for _, want := range []string{"wireApp(", "bc.Data,", "bc.Server, logger"} {
+		if !strings.Contains(main, want) {
+			t.Errorf("main.go lacks %q:\n%s", want, main)
+		}
 	}
 
 	// config.yaml gains the data root key from the env-prefixed placeholder.
@@ -178,7 +185,7 @@ func TestInstallPostgresAdoptsExistingFiles(t *testing.T) {
 	if !strings.Contains(shared, "import \"app/service/fulfillment/internal/conf/conf_postgres.proto\";") {
 		t.Errorf("adopt did not fill the conf import seam:\n%s", shared)
 	}
-	if !strings.Contains(mustRead(t, root, "app/service/fulfillment/internal/data/data.go"), "func NewData(cfg *conf.Data)") {
+	if !strings.Contains(mustRead(t, root, "app/service/fulfillment/internal/data/data.go"), "dataCfg *conf.Data,") {
 		t.Errorf("adopt did not fill the data-params seam")
 	}
 	recorded := mustRead(t, root, "kratos-kit.toml")
@@ -330,4 +337,68 @@ func TestInstallResolvesDependencyOrder(t *testing.T) {
 	}
 	assertFileExists(t, root, "app/service/fulfillment/internal/conf/conf_postgres.proto")
 	assertFileExists(t, root, "app/service/fulfillment/sqlc.yaml")
+}
+
+// TestInstallCheckUninstalledComponentFails proves --check on a component the
+// app does not record is drift, not a silent pass: it reports the component as
+// not installed and writes nothing.
+func TestInstallCheckUninstalledComponentFails(t *testing.T) {
+	root := newFixtureApp(t, "fulfillment")
+	var out strings.Builder
+	opts := installOptions(root, "fulfillment", &recordingRunner{t: t}, "postgres")
+	opts.Check = true
+	opts.Stdout = &out
+	err := Run(opts)
+	if err == nil {
+		t.Fatalf("check on an uninstalled component passed, want failure")
+	}
+	if !strings.Contains(out.String(), `component "postgres" is not installed`) {
+		t.Errorf("check output lacks the not-installed drift:\n%s", out.String())
+	}
+	assertMissing(t, root, "app/service/fulfillment/internal/data/postgres.go")
+	if recorded := mustRead(t, root, "kratos-kit.toml"); strings.Contains(recorded, "postgres") {
+		t.Errorf("check wrote metadata:\n%s", recorded)
+	}
+}
+
+// TestInstallState2RepairsMissingConfProto proves a recorded component with
+// complete leaf files and seams still repairs a missing conf_<component>.proto
+// on install state 2 instead of short-circuiting.
+func TestInstallState2RepairsMissingConfProto(t *testing.T) {
+	root := newFixtureApp(t, "fulfillment")
+	if err := Run(installOptions(root, "fulfillment", &recordingRunner{t: t}, "redis")); err != nil {
+		t.Fatalf("first install: %v", err)
+	}
+	removeFixtureFile(t, root, "app/service/fulfillment/internal/conf/conf_redis.proto")
+
+	runner := &recordingRunner{t: t}
+	if err := Run(installOptions(root, "fulfillment", runner, "redis")); err != nil {
+		t.Fatalf("repair install: %v", err)
+	}
+	assertFileExists(t, root, "app/service/fulfillment/internal/conf/conf_redis.proto")
+	if proto := mustRead(t, root, "app/service/fulfillment/internal/conf/conf_redis.proto"); !strings.Contains(proto, "message Redis {") {
+		t.Errorf("restored conf_redis.proto lacks its message:\n%s", proto)
+	}
+	if len(runner.steps) == 0 {
+		t.Error("repair install skipped the tool steps though it wrote a proto")
+	}
+}
+
+// TestInstallState2RepairsMissingGoModRequirement proves a recorded component
+// with complete files repairs a deleted go.mod requirement at the component
+// default version.
+func TestInstallState2RepairsMissingGoModRequirement(t *testing.T) {
+	root := newFixtureApp(t, "fulfillment")
+	if err := Run(installOptions(root, "fulfillment", &recordingRunner{t: t}, "postgres")); err != nil {
+		t.Fatalf("first install: %v", err)
+	}
+	// Drop the requirement as a hand edit would.
+	writeFixtureFile(t, root, "go.mod", "module "+fixtureModule+"\n\ngo 1.27.4\n")
+
+	if err := Run(installOptions(root, "fulfillment", &recordingRunner{t: t}, "postgres")); err != nil {
+		t.Fatalf("repair install: %v", err)
+	}
+	if goMod := mustRead(t, root, "go.mod"); !strings.Contains(goMod, "github.com/jackc/pgx/v5 v5.7.1") {
+		t.Errorf("go.mod requirement not restored at the default version:\n%s", goMod)
+	}
 }

@@ -70,8 +70,14 @@ type Seam struct {
 // no v1 content are empty; validation reports them missing only where the
 // spec requires presence (name, category, layers, description, paths).
 type Manifest struct {
-	Schema      int
-	Name        string
+	Schema int
+	Name   string
+	// Source, Ref and Commit describe where the component comes from. v1
+	// components are embedded (Source defaults to "embedded"); the fields are
+	// reserved for the external component protocol.
+	Source      string
+	Ref         string
+	Commit      string
 	Category    string
 	Layers      []string
 	Requires    []string
@@ -101,6 +107,9 @@ func ParseManifest(data []byte) (Manifest, error) {
 	}
 	if m.Schema != Schema {
 		return Manifest{}, fmt.Errorf("unsupported component manifest schema %d, want %d", m.Schema, Schema)
+	}
+	if m.Source == "" {
+		m.Source = "embedded"
 	}
 	m.Requires = normalizeNil(m.Requires)
 	m.Files = normalizeNil(m.Files)

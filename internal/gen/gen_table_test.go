@@ -22,6 +22,7 @@ const genFixtureModule = "github.com/example/demo"
 // tools.
 type genFakeRunner struct {
 	t        *testing.T
+	failAt   string
 	steps    []string
 	requests []tool.Request
 }
@@ -29,6 +30,9 @@ type genFakeRunner struct {
 func (f *genFakeRunner) record(step string, req tool.Request) error {
 	f.steps = append(f.steps, step)
 	f.requests = append(f.requests, req)
+	if f.failAt == step {
+		return fmt.Errorf("fake runner failed at %s", step)
+	}
 	if step == "schema" {
 		f.writeSqlc(req)
 	}
@@ -103,16 +107,7 @@ name = "sqlc"
 source = "embedded"
 `)
 	appDir := filepath.Join("app", "service", "fulfillment")
-	genWriteFile(t, root, filepath.Join(appDir, "internal", "data", "data.go"), `// Package data 是骨架期的数据装配层。
-package data
-
-import "github.com/google/wire"
-
-// ProviderSet 登记 data 的构造器。
-//
-// kratos-kit:providers
-var ProviderSet = wire.NewSet(NewData)
-`)
+	genWriteFile(t, root, filepath.Join(appDir, "internal", "data", "data.go"), genServiceDataGo)
 	genWriteFile(t, root, filepath.Join(appDir, "internal", "biz", "repo.go"), "package biz\n")
 	genWriteFile(t, root, filepath.Join(appDir, "migrations", "0002_stores.up.sql"), `-- name: none
 CREATE TABLE stores (
@@ -143,18 +138,14 @@ func runGenWith(t *testing.T, runner tool.ToolRunner, root string, args ...strin
 	if len(args) > 0 && args[0] == "data" {
 		args = args[1:]
 	}
-	prev, _ := os.Getwd()
 	cmd.SetArgs(args)
 	cmd.SetOut(&out)
 	cmd.SetErr(&errOut)
-	if err := os.Chdir(root); err != nil {
-		t.Fatalf("chdir: %v", err)
-	}
+	t.Chdir(root)
 	if err := cmd.Execute(); err != nil {
 		fmt.Fprintf(&errOut, "Error: %v\n", err)
 		code = 1
 	}
-	_ = os.Chdir(prev)
 	return out.String(), errOut.String(), code
 }
 
@@ -253,7 +244,11 @@ func TestGenDataGeneratesTableLayer(t *testing.T) {
 
 	providers := genReadFile(t, filepath.Join(appDir, "internal", "data", "data.go"))
 	for _, want := range []string{
-		"wire.NewSet(NewData, NewOrderRepo, NewStoreRepo)",
+		"wire.NewSet(",
+		"NewData,",
+		"NewOrderRepo,",
+		"NewStoreRepo,",
+		"// kratos-kit:providers",
 	} {
 		if !strings.Contains(providers, want) {
 			t.Errorf("data.go providers lack %q:\n%s", want, providers)
@@ -444,16 +439,7 @@ name = "sqlc"
 source = "embedded"
 `)
 	appDir := "app/service/fulfillment"
-	genWriteFile(t, root, appDir+"/internal/data/data.go", `// Package data 是骨架期的数据装配层。
-package data
-
-import "github.com/google/wire"
-
-// ProviderSet 登记 data 的构造器。
-//
-// kratos-kit:providers
-var ProviderSet = wire.NewSet(NewData)
-`)
+	genWriteFile(t, root, appDir+"/internal/data/data.go", genServiceDataGo)
 	genWriteFile(t, root, appDir+"/internal/biz/repo.go", "package biz\n")
 	genWriteFile(t, root, appDir+"/internal/conf/conf.proto", "message Data {}\n")
 	genWriteFile(t, root, appDir+"/configs/config.yaml", "server:\n  grpc:\n    address: 0.0.0.0:9004\n")
@@ -466,17 +452,23 @@ var ProviderSet = wire.NewSet(NewData)
 // before anything touches the project.
 func TestGenDataRejectsFlagCombination(t *testing.T) {
 	root := genFixtureApp(t)
-	for _, args := range [][]string{
-		{"--all", "--table", "stores"},
-		{"--dry-run", "--check"},
-		{},
-	} {
-		_, stderr, code := runGenWith(t, &genFakeRunner{t: t}, root, append([]string{"fulfillment"}, args...)...)
+	cases := []struct {
+		args []string
+		want string
+	}{
+		{[]string{"--all", "--table", "stores"}, "exactly one"},
+		{[]string{"--all", "--downstream", "fulfillment.StoreService"}, "exactly one"},
+		{[]string{"--table", "stores", "--downstream", "fulfillment.StoreService"}, "exactly one"},
+		{[]string{"--dry-run", "--check"}, "mutually exclusive"},
+		{[]string{}, "exactly one"},
+	}
+	for _, tc := range cases {
+		_, stderr, code := runGenWith(t, &genFakeRunner{t: t}, root, append([]string{"fulfillment"}, tc.args...)...)
 		if code == 0 {
-			t.Fatalf("gen data %v succeeded; want a flag error", args)
+			t.Fatalf("gen data %v succeeded; want a flag error", tc.args)
 		}
-		if !strings.Contains(stderr, "Error:") {
-			t.Errorf("stderr = %q, want the flag error", stderr)
+		if !strings.Contains(stderr, tc.want) {
+			t.Errorf("stderr = %q, want %q", stderr, tc.want)
 		}
 	}
 }

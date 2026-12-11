@@ -299,3 +299,62 @@ func TestLoadRejectsMalformedMetadata(t *testing.T) {
 		t.Fatalf("malformed metadata error = %v, want schema mention", err)
 	}
 }
+
+// TestComponentReservedFieldsRoundTrip pins the external-component protocol
+// fields: ref and commit parse and render when set, and are omitted when
+// empty, keeping v1 metadata byte-identical.
+func TestComponentReservedFieldsRoundTrip(t *testing.T) {
+	with := `schema = 1
+
+[project]
+name = "x"
+
+[[app]]
+name = "demo"
+layer = "service"
+port = 9000
+image = "x/demo"
+
+[[app.component]]
+name = "postgres"
+source = "embedded"
+ref = "main"
+commit = "abc123"
+`
+	rec, err := ParseBytes([]byte(with))
+	if err != nil {
+		t.Fatalf("parse: %v", err)
+	}
+	if len(rec.Apps) != 1 || len(rec.Apps[0].Components) != 1 {
+		t.Fatalf("record shape = %#v", rec)
+	}
+	c := rec.Apps[0].Components[0]
+	if c.Ref != "main" || c.Commit != "abc123" {
+		t.Errorf("component = %#v, want ref/commit preserved", c)
+	}
+	rendered, err := Marshal(rec)
+	if err != nil {
+		t.Fatalf("marshal: %v", err)
+	}
+	for _, want := range []string{`ref = "main"`, `commit = "abc123"`} {
+		if !strings.Contains(string(rendered), want) {
+			t.Errorf("metadata lacks %q:\n%s", want, rendered)
+		}
+	}
+
+	// Empty reserved fields are omitted.
+	rec.Apps[0].Components[0].Ref = ""
+	rec.Apps[0].Components[0].Commit = ""
+	rendered, err = Marshal(rec)
+	if err != nil {
+		t.Fatalf("marshal without reserved fields: %v", err)
+	}
+	if strings.Contains(string(rendered), "ref =") || strings.Contains(string(rendered), "commit =") {
+		t.Errorf("empty reserved fields are rendered:\n%s", rendered)
+	}
+
+	// Unknown component keys are still rejected.
+	if _, err := ParseBytes([]byte(strings.Replace(with, `ref = "main"`, `bogus = "x"`, 1))); err == nil {
+		t.Fatal("unknown component key parsed, want rejection")
+	}
+}

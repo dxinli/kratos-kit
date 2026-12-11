@@ -37,6 +37,23 @@ type change struct {
 	Dep *depChange
 }
 
+// hasWork reports whether the plan contains an actual write: a file or seam
+// to create/update, or a dependency entry to add. "keep" dependency notices
+// are plan output, not work, so a complete component reinstall stays a no-op.
+func (c *changes) hasWork() bool {
+	for _, entry := range c.entries {
+		switch entry.kind {
+		case changeFile, changeSeam:
+			return true
+		case changeDep:
+			if entry.Dep != nil && entry.Dep.Added {
+				return true
+			}
+		}
+	}
+	return false
+}
+
 // depChange is one go.mod or mise.toml entry decision.
 type depChange struct {
 	// Kind is "go.mod" or "mise.toml".
@@ -153,9 +170,6 @@ func (r *run) buildComponentChanges(manifest component.Manifest, ch *changes) er
 		if !r.opts.Adopt {
 			return fmt.Errorf("component files for %q already exist under %s but %s does not record it; run `kratos-kit app component add %s %s --adopt` to register the existing install", manifest.Name, r.appDir, meta.FileName, r.opts.App.Name, manifest.Name)
 		}
-	}
-	if registered && len(files) == 0 && r.seamsComplete(manifest) {
-		return nil
 	}
 
 	fsys, err := r.opts.Catalog.Open(manifest.Name)

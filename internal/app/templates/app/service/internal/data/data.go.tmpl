@@ -5,29 +5,30 @@ package data
 import "github.com/google/wire"
 
 // ProviderSet 登记 data 的构造器；仓储实现不出本包。
-//
-// kratos-kit:providers
-var ProviderSet = wire.NewSet(NewData)
+var ProviderSet = wire.NewSet(
+	NewData,
+	// kratos-kit:providers
+)
 
 // Data 持有数据后端句柄；组件安装时在 data-fields 标记处追加字段（连接池等）。
-//
-// kratos-kit:data-fields
-type Data struct{}
+type Data struct {
+	// kratos-kit:data-fields
+}
 
 // NewData 装配数据层；DSN 为空时不建连接池，Data 仍可被注入，首个业务切片再落库。
-//
-// kratos-kit:data-params
-func NewData() (*Data, func(), error) {
+// 组件安装时在 data-params 标记处追加构造参数，在 data-init 标记处追加初始化块。
+func NewData(
+	// kratos-kit:data-params
+) (*Data, func(), error) {
 	d := &Data{}
 	// kratos-kit:data-init
 	return d, d.Close, nil
 }
 
 // Close 由 wire 的 cleanup 调用；组件安装的句柄在这里补一行。
-//
-// kratos-kit:data-close
 func (d *Data) Close() {
 	if d == nil {
 		return
 	}
+	// kratos-kit:data-close
 }

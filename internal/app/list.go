@@ -198,7 +198,12 @@ func checkRegistry(rec meta.Record, root string, catalog component.Catalog, stde
 			if legacy {
 				continue
 			}
-			if missing := missingComponentFiles(root, app, c); len(missing) > 0 {
+			manifest, err := catalog.Manifest(c.Name)
+			if err != nil {
+				drifts = append(drifts, drift{app: app.Name, note: fmt.Sprintf("component %q manifest is unavailable: %v", c.Name, err)})
+				continue
+			}
+			if missing := missingComponentFiles(root, app, manifest); len(missing) > 0 {
 				drifts = append(drifts, drift{app: app.Name, note: fmt.Sprintf("component %q is missing files or assembly seams: %s", c.Name, strings.Join(missing, ", "))})
 			}
 		}
@@ -237,39 +242,34 @@ func checkRegistry(rec meta.Record, root string, catalog component.Catalog, stde
 }
 
 // missingComponentFiles lists the files and assembly seams a recorded
-// component should have installed but the file system lacks.
-func missingComponentFiles(root string, app meta.App, c meta.Component) []string {
+// component should have installed but the file system lacks. The expected set
+// comes from the component manifest, so --check follows the component's own
+// declaration instead of a hardcoded file list.
+func missingComponentFiles(root string, app meta.App, manifest component.Manifest) []string {
 	dir := filepath.Join(root, "app", app.Layer, app.Name)
 	var missing []string
-	files := []string{
-		filepath.ToSlash(filepath.Join(dir, "data", c.Name+".go")),
-		filepath.ToSlash(filepath.Join(dir, "internal", "conf", "conf_"+c.Name+".proto")),
-	}
-	for _, f := range files {
-		if _, err := os.Stat(f); err != nil {
-			missing = append(missing, f)
+	for _, file := range manifest.Files {
+		path := filepath.ToSlash(filepath.Join(dir, file.Dst))
+		if _, err := os.Stat(path); err != nil {
+			missing = append(missing, path)
 		}
 	}
-	// The assembly seams a component installs into: data.go providers and
-	// fields, conf.proto imports and component fields, config.yaml data.
-	seams := []struct {
-		path    string
-		markers []string
-	}{
-		{filepath.ToSlash(filepath.Join(dir, "internal", "data", "data.go")), []string{"kratos-kit:data-fields", "kratos-kit:providers"}},
-		{filepath.ToSlash(filepath.Join(dir, "internal", "conf", "conf.proto")), []string{"kratos-kit:conf-imports", "kratos-kit:conf-fields"}},
-		{filepath.ToSlash(filepath.Join(dir, "configs", "config.yaml")), []string{"kratos-kit:config-data"}},
+	for _, file := range manifest.ProtoFiles {
+		path := filepath.ToSlash(filepath.Join(dir, file.Dst))
+		if _, err := os.Stat(path); err != nil {
+			missing = append(missing, path)
+		}
 	}
-	for _, seam := range seams {
-		data, err := os.ReadFile(seam.path)
+	for _, seam := range manifest.Seams {
+		path := filepath.ToSlash(filepath.Join(dir, seam.Target))
+		data, err := os.ReadFile(path)
 		if err != nil {
-			missing = append(missing, seam.path)
+			missing = append(missing, path)
 			continue
 		}
-		for _, marker := range seam.markers {
-			if !strings.Contains(string(data), marker) {
-				missing = append(missing, seam.path+" ("+marker+")")
-			}
+		marker := "kratos-kit:" + seam.Marker
+		if !strings.Contains(string(data), marker) {
+			missing = append(missing, path+" ("+marker+")")
 		}
 	}
 	return missing

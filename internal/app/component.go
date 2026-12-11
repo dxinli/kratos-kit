@@ -10,8 +10,8 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/dxinli/kratos-kit/internal/component"
+	"github.com/dxinli/kratos-kit/internal/component/install"
 	"github.com/dxinli/kratos-kit/internal/gomod"
-	"github.com/dxinli/kratos-kit/internal/install"
 	"github.com/dxinli/kratos-kit/internal/meta"
 	"github.com/dxinli/kratos-kit/internal/tool"
 )
@@ -73,9 +73,10 @@ type jsonAvailableComp struct {
 // jsonInstalledComp is the stable --json element shape of an installed
 // component: what the app's metadata records.
 type jsonInstalledComp struct {
-	Name   string `json:"name"`
-	Source string `json:"source"`
-	Status string `json:"status"`
+	Name      string `json:"name"`
+	Source    string `json:"source"`
+	Status    string `json:"status"`
+	Generator string `json:"generator"`
 }
 
 // runComponentList lists available components when no app is named, and the
@@ -189,10 +190,11 @@ func listInstalled(opts componentListOptions, catalog component.Catalog, appName
 	// --check): the registry describes a component kit does not know.
 	comps := make([]jsonInstalledComp, 0, len(app.Components))
 	for _, c := range app.Components {
-		if _, err := catalog.Manifest(c.Name); err != nil {
+		manifest, err := catalog.Manifest(c.Name)
+		if err != nil {
 			return fmt.Errorf("app %q records component %q which is unknown to the component catalog", appName, c.Name)
 		}
-		comps = append(comps, jsonInstalledComp{Name: c.Name, Source: c.Source, Status: "installed"})
+		comps = append(comps, jsonInstalledComp{Name: c.Name, Source: c.Source, Status: "installed", Generator: manifest.Generator})
 	}
 
 	if opts.jsonOutput {
@@ -202,12 +204,18 @@ func listInstalled(opts componentListOptions, catalog component.Catalog, appName
 	return nil
 }
 
-// printInstalledTable renders the NAME/SOURCE/STATUS table.
+// printInstalledTable renders the NAME/SOURCE/STATUS/BACKEND table. BACKEND
+// names the generator a component supplies (sqlc = data), so the data backend
+// is visible without reading the catalog separately.
 func printInstalledTable(comps []jsonInstalledComp, w io.Writer) {
 	tw := tabwriter.NewWriter(w, 0, 0, 2, ' ', 0)
-	fmt.Fprintln(tw, "NAME\tSOURCE\tSTATUS")
+	fmt.Fprintln(tw, "NAME\tSOURCE\tSTATUS\tBACKEND")
 	for _, c := range comps {
-		fmt.Fprintf(tw, "%s\t%s\t%s\n", c.Name, c.Source, c.Status)
+		backend := c.Generator
+		if backend == "" {
+			backend = "-"
+		}
+		fmt.Fprintf(tw, "%s\t%s\t%s\t%s\n", c.Name, c.Source, c.Status, backend)
 	}
 	_ = tw.Flush()
 }

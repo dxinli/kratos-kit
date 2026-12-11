@@ -116,16 +116,12 @@ func runNew(cmd *cobra.Command, name string, opts newOptions, runner tool.ToolRu
 	// Metadata is written last: the registry gains the app entry only once the
 	// tree and the compile artifacts are in place, so a failed run leaves the
 	// registry untouched.
-	rec, err = registerApp(rec, meta.App{
+	rec = registerApp(rec, meta.App{
 		Name:  name,
 		Layer: string(l),
 		Port:  data.port(),
 		Image: imagePrefix + "/" + name,
 	})
-	if err != nil {
-		writer.rollbackRun(req)
-		return err
-	}
 	if err := meta.WriteFile(meta.ProjectRoot(root), rec); err != nil {
 		writer.rollbackRun(req)
 		return err

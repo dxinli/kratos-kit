@@ -63,7 +63,7 @@ func Run(opts Options) error {
 	if err != nil {
 		return err
 	}
-	if len(changes.entries) == 0 && !r.opts.Check && !r.opts.Adopt {
+	if !changes.hasWork() && !r.opts.Check && !r.opts.Adopt {
 		return nil
 	}
 	if r.opts.DryRun || r.opts.Check {

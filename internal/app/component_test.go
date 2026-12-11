@@ -196,7 +196,7 @@ func TestComponentListInstalledTable(t *testing.T) {
 	if code != 0 {
 		t.Fatalf("app component list fulfillment exit code = %d; stdout:\n%s", code, stdout)
 	}
-	for _, want := range []string{"NAME", "SOURCE", "STATUS", "postgres", "embedded", "installed", "sqlc"} {
+	for _, want := range []string{"NAME", "SOURCE", "STATUS", "BACKEND", "postgres", "embedded", "installed", "sqlc", "data"} {
 		if !strings.Contains(stdout, want) {
 			t.Errorf("installed table missing %q:\n%s", want, stdout)
 		}
@@ -215,9 +215,10 @@ func TestComponentListInstalledJSON(t *testing.T) {
 		t.Fatalf("app component list --json exit code = %d; stdout:\n%s", code, stdout)
 	}
 	var comps []struct {
-		Name   string `json:"name"`
-		Source string `json:"source"`
-		Status string `json:"status"`
+		Name      string `json:"name"`
+		Source    string `json:"source"`
+		Status    string `json:"status"`
+		Generator string `json:"generator"`
 	}
 	if err := json.Unmarshal([]byte(stdout), &comps); err != nil {
 		t.Fatalf("decode JSON: %v; stdout:\n%s", err, stdout)
@@ -225,12 +226,12 @@ func TestComponentListInstalledJSON(t *testing.T) {
 	if len(comps) != 2 {
 		t.Fatalf("components = %d, want 2", len(comps))
 	}
-	want := []struct{ name, source, status string }{
-		{"postgres", "embedded", "installed"},
-		{"sqlc", "embedded", "installed"},
+	want := []struct{ name, source, status, generator string }{
+		{"postgres", "embedded", "installed", ""},
+		{"sqlc", "embedded", "installed", "data"},
 	}
 	for i, w := range want {
-		if comps[i].Name != w.name || comps[i].Source != w.source || comps[i].Status != w.status {
+		if comps[i].Name != w.name || comps[i].Source != w.source || comps[i].Status != w.status || comps[i].Generator != w.generator {
 			t.Errorf("component %d = %#v, want %#v", i, comps[i], w)
 		}
 	}
@@ -340,7 +341,7 @@ func TestComponentAddInstallsPostgres(t *testing.T) {
 	if err != nil {
 		t.Fatalf("read wire.go: %v", err)
 	}
-	if !strings.Contains(string(wire), "func wireApp(*conf.Server, *conf.Data, *slog.Logger)") {
+	if !strings.Contains(string(wire), "dataCfg *conf.Data,") {
 		t.Errorf("wire.go signature not extended after install:\n%s", wire)
 	}
 	metadata, err := os.ReadFile(filepath.Join(root, "kratos-kit.toml"))

@@ -225,7 +225,8 @@ func TestAppNewWireComposition(t *testing.T) {
 			assertNotContains(t, server, "kratos")
 
 			data := mustRead(t, filepath.Join(appDir, "internal", "data", "data.go"))
-			assertContains(t, data, "var ProviderSet = wire.NewSet(NewData)")
+			assertContains(t, data, "var ProviderSet = wire.NewSet(")
+			assertContains(t, data, "// kratos-kit:providers")
 			assertNotContains(t, data, "PingRepo")
 			assertMissing(t, appDir, "internal/biz/repo.go")
 

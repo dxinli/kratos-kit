@@ -69,9 +69,9 @@ func TestGenDataDownstreamGeneratesAdapter(t *testing.T) {
 	data := mustRead2(t, filepath.Join(appDir, "internal", "data", "data.go"))
 	for _, want := range []string{
 		"fulfillment *fulfillmentRepo",
-		"fulfillment, err := newFulfillmentRepo(cfg.Fulfillment)",
+		"fulfillment, err := newFulfillmentRepo(clientsCfg.Fulfillment)",
 		"if d.fulfillment != nil {",
-		"wire.NewSet(NewData, NewFulfillmentRepo)",
+		"NewFulfillmentRepo,",
 	} {
 		assertContains2(t, data, want)
 	}
@@ -102,7 +102,7 @@ func TestGenDataDownstreamRejectsWithoutGrpcClient(t *testing.T) {
 	// Drop the grpc-client registration from the metadata.
 	metaPath := filepath.Join(root, "kratos-kit.toml")
 	meta := strings.Replace(mustRead2(t, metaPath), "\n[[app.component]]\nname = \"grpc-client\"\nsource = \"embedded\"\n", "", 1)
-	writeFile2(t, root, "kratos-kit.toml", meta)
+	writeGenTestFile(t, root, "kratos-kit.toml", meta)
 
 	_, stderr, code := run(t, "data", staffApp, "--downstream", "fulfillment.StoreService")
 	if code == 0 {
@@ -118,7 +118,7 @@ func TestGenDataDownstreamRejectsWithoutGrpcClient(t *testing.T) {
 // app cannot generate downstream adapters.
 func TestGenDataDownstreamRejectsServiceApp(t *testing.T) {
 	root := newDownstreamProject(t)
-	writeFile2(t, root, "kratos-kit.toml", "schema = 1\n\n[project]\nname = \"demo\"\n\n[[app]]\nname = \"staff\"\nlayer = \"service\"\nport = 9004\nimage = \"demo/staff\"\n")
+	writeGenTestFile(t, root, "kratos-kit.toml", "schema = 1\n\n[project]\nname = \"demo\"\n\n[[app]]\nname = \"staff\"\nlayer = \"service\"\nport = 9004\nimage = \"demo/staff\"\n")
 	_, stderr, code := run(t, "data", staffApp, "--downstream", "fulfillment.StoreService")
 	if code == 0 {
 		t.Fatalf("gen data downstream into a service app succeeded; want the layer refusal")
@@ -160,4 +160,34 @@ func TestGenDataCheckVerifiesInstalledState(t *testing.T) {
 		t.Fatalf("check exit code = %d; stdout:\n%s", code, stdout)
 	}
 	assertContains2(t, stdout, "passed")
+}
+
+// TestGenDataDownstreamConfigStaysUnderClientsRoot proves the endpoint lands
+// under clients even when the config also carries a data root with the same
+// config-data marker (redis + grpc-client composition).
+func TestGenDataDownstreamConfigStaysUnderClientsRoot(t *testing.T) {
+	root := newDownstreamProject(t)
+	writeGenTestFile(t, root, filepath.Join("app", "interface", staffApp, "configs", "config.yaml"), `server:
+  http:
+    network: tcp
+    address: 0.0.0.0:8080
+data:
+  # kratos-kit:config-data
+  redis:
+    addr: 127.0.0.1:6379
+clients:
+  # kratos-kit:config-data
+`)
+
+	stdout, stderr, code := run(t, "data", staffApp, "--downstream", "fulfillment.StoreService")
+	if code != 0 {
+		t.Fatalf("gen data --downstream exit code = %d; stdout:\n%s\nstderr:\n%s", code, stdout, stderr)
+	}
+	config := mustRead2(t, filepath.Join(root, "app", "interface", staffApp, "configs", "config.yaml"))
+	if !strings.Contains(config, "clients:\n  # kratos-kit:config-data\n  fulfillment:") {
+		t.Errorf("endpoint is not under the clients root:\n%s", config)
+	}
+	if strings.Index(config, "fulfillment:") < strings.Index(config, "clients:") {
+		t.Errorf("endpoint landed under the data root:\n%s", config)
+	}
 }

@@ -2,6 +2,7 @@ package gen
 
 import (
 	"fmt"
+	"github.com/dxinli/kratos-kit/internal/naming"
 	"strings"
 )
 
@@ -75,9 +76,9 @@ func renderCreate(p tablePlan) (args string, call string) {
 		if c.Name == p.pk && p.pkDBDefault {
 			continue
 		}
-		expr := argExpr(domainType(c.Type), c.Type, "m."+goFieldName(c.Name))
+		expr := argExpr(domainType(c.Type), c.Type, "m."+naming.GoFieldName(c.Name))
 		exprs = append(exprs, expr)
-		b.WriteString("\t\t" + goFieldName(c.Name) + ": " + expr + ",\n")
+		b.WriteString("\t\t" + naming.GoFieldName(c.Name) + ": " + expr + ",\n")
 	}
 	if len(exprs) <= 1 {
 		return "", strings.Join(exprs, ", ")
@@ -93,9 +94,9 @@ func renderUpdate(p tablePlan) (args string, call string) {
 		if c.Name == p.pk {
 			continue
 		}
-		expr := argExpr(domainType(c.Type), c.Type, "m."+goFieldName(c.Name))
+		expr := argExpr(domainType(c.Type), c.Type, "m."+naming.GoFieldName(c.Name))
 		exprs = append(exprs, expr)
-		b.WriteString("\t\t" + goFieldName(c.Name) + ": " + expr + ",\n")
+		b.WriteString("\t\t" + naming.GoFieldName(c.Name) + ": " + expr + ",\n")
 	}
 	if len(exprs) <= 1 {
 		return "", strings.Join(exprs, ", ")
@@ -108,7 +109,7 @@ func renderUpdate(p tablePlan) (args string, call string) {
 func renderBizFields(p tablePlan) string {
 	var b strings.Builder
 	for _, c := range p.cols {
-		b.WriteString("\t\t" + goFieldName(c.Name) + ": " + conversionExpr(c.Type, "row."+goFieldName(c.Name)) + ",\n")
+		b.WriteString("\t\t" + naming.GoFieldName(c.Name) + ": " + conversionExpr(c.Type, "row."+naming.GoFieldName(c.Name)) + ",\n")
 	}
 	return b.String()
 }
@@ -130,7 +131,7 @@ func decode%sToken(token string) (int64, error) {
 func encode%sToken(row sqlcgen.%s) string {
 	return strconv.FormatInt(row.%s, 10)
 }
-`, p.td.Pascal, p.td.Pascal, p.td.Pascal, p.td.Pascal, p.td.Pascal, p.td.Pascal, goFieldName(p.pk))
+`, p.td.Pascal, p.td.Pascal, p.td.Pascal, p.td.Pascal, p.td.Pascal, p.td.Pascal, naming.GoFieldName(p.pk))
 	default:
 		return fmt.Sprintf(`// decode%sToken passes the keyset cursor of %s through.
 func decode%sToken(token string) (string, error) {
@@ -141,7 +142,7 @@ func decode%sToken(token string) (string, error) {
 func encode%sToken(row sqlcgen.%s) string {
 	return row.%s
 }
-`, p.td.Pascal, p.td.Pascal, p.td.Pascal, p.td.Pascal, p.td.Pascal, p.td.Pascal, goFieldName(p.pk))
+`, p.td.Pascal, p.td.Pascal, p.td.Pascal, p.td.Pascal, p.td.Pascal, p.td.Pascal, naming.GoFieldName(p.pk))
 	}
 }
 

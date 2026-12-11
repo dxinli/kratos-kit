@@ -8,9 +8,9 @@ import (
 	"path"
 	"sort"
 	"strings"
-	"text/template"
 
 	"github.com/dxinli/kratos-kit/internal/naming"
+	"github.com/dxinli/kratos-kit/internal/render"
 )
 
 // appIdentity is the naming identity shared by templates and the runner seam.
@@ -137,7 +137,7 @@ func renderCompose(fsys fs.FS, data templateData) (outputFile, error) {
 	if err != nil {
 		return outputFile{}, fmt.Errorf("read template %s: %v", src, err)
 	}
-	content, err := renderTemplate(src, string(raw), data)
+	content, err := render.Text(src, string(raw), data)
 	if err != nil {
 		return outputFile{}, err
 	}
@@ -153,7 +153,7 @@ func renderDocker(fsys fs.FS, data templateData) (outputFile, error) {
 	if err != nil {
 		return outputFile{}, fmt.Errorf("read template %s: %v", src, err)
 	}
-	content, err := renderTemplate(src, string(raw), data)
+	content, err := render.Text(src, string(raw), data)
 	if err != nil {
 		return outputFile{}, err
 	}
@@ -180,7 +180,7 @@ func renderTree(fsys fs.FS, root string, target func(rel string) string, data te
 			return nil
 		}
 		rel := strings.TrimPrefix(entryPath, root+"/")
-		renderedRel, err := renderTemplate("path "+entryPath, rel, data)
+		renderedRel, err := render.Text("path "+entryPath, rel, data)
 		if err != nil {
 			return err
 		}
@@ -190,7 +190,7 @@ func renderTree(fsys fs.FS, root string, target func(rel string) string, data te
 		if err != nil {
 			return fmt.Errorf("read template %s: %v", entryPath, err)
 		}
-		content, err := renderTemplate("content "+entryPath, string(raw), data)
+		content, err := render.Text("content "+entryPath, string(raw), data)
 		if err != nil {
 			return err
 		}
@@ -208,19 +208,6 @@ func renderTree(fsys fs.FS, root string, target func(rel string) string, data te
 		return nil, err
 	}
 	return files, nil
-}
-
-// renderTemplate executes one path or content template.
-func renderTemplate(name, text string, data templateData) (string, error) {
-	tmpl, err := template.New(name).Option("missingkey=error").Parse(text)
-	if err != nil {
-		return "", fmt.Errorf("parse template %s: %v", name, err)
-	}
-	var b strings.Builder
-	if err := tmpl.Execute(&b, data); err != nil {
-		return "", fmt.Errorf("render template %s: %v", name, err)
-	}
-	return b.String(), nil
 }
 
 // generate renders the plan and writes it. On any write error the partial tree

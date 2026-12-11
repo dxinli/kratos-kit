@@ -42,9 +42,7 @@ func (f *fakeToolRunner) Build(req tool.Request) error { return f.record("build"
 // observable without real buf, wire or sqlc.
 func TestExecuteWithObservesAppNewToolCalls(t *testing.T) {
 	root := t.TempDir()
-	if err := os.Chdir(root); err != nil {
-		t.Fatalf("chdir: %v", err)
-	}
+	t.Chdir(root)
 	writeMainFixture(t, root, "go.mod", "module example.com/demo\n\ngo 1.27.4\n")
 	// app new refuses an unregistered project, so the fixture must carry the
 	// registry `new` would have written.

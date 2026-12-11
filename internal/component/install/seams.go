@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/dxinli/kratos-kit/internal/component"
+	"github.com/dxinli/kratos-kit/internal/render"
 )
 
 // missingFiles lists the component-owned leaf files the app directory lacks.
@@ -23,25 +24,6 @@ func (r *run) missingFiles(manifest component.Manifest) []string {
 	return missing
 }
 
-// seamsComplete reports whether every seam fragment of the component is
-// already applied in its target file.
-func (r *run) seamsComplete(manifest component.Manifest) bool {
-	for _, seam := range manifest.Seams {
-		fragment, err := r.seamFragment(manifest, seam)
-		if err != nil || fragment == "" {
-			continue
-		}
-		current, err := r.readTarget(seam.Target)
-		if err != nil {
-			return false
-		}
-		if !seamApplied(seam.Marker, current, fragment) {
-			return false
-		}
-	}
-	return true
-}
-
 // renderComponentFile renders one component template (a leaf file or a seam
 // fragment) with the run data.
 func (r *run) renderComponentFile(fsys fs.FS, componentName, src string) (string, error) {
@@ -50,7 +32,7 @@ func (r *run) renderComponentFile(fsys fs.FS, componentName, src string) (string
 	if err != nil {
 		return "", fmt.Errorf("read template %s of component %s: %w", src, componentName, err)
 	}
-	return renderTemplate(src, string(raw), r.data)
+	return render.Text(src, string(raw), r.data)
 }
 
 // containsImport reports whether an import block region holds path.
@@ -143,7 +125,7 @@ func (r *run) renderSeam(manifest component.Manifest, seam component.Seam) (stri
 	if err != nil {
 		return "", err
 	}
-	return renderTemplate(seam.Template, string(raw), r.data)
+	return render.Text(seam.Template, string(raw), r.data)
 }
 
 // readSeamTemplate reads one seam fragment template through the catalog.
@@ -180,59 +162,29 @@ func (r *run) applySeam(manifest component.Manifest, seam component.Seam, fragme
 }
 
 // seamApplied reports whether a seam fragment is already in its target.
-// Import directives are writer instructions, not fragment text. Replacement
-// seams (a struct, a signature, a method) match on their first lines because
-// later seams insert inside the unit they replace; insertion seams match on
-// the whole fragment.
+// Import and config-data-root directives are writer instructions, not
+// fragment text. Every marker is additive now, so a fragment is applied iff
+// its non-directive, non-blank lines appear in the target as a contiguous
+// block (whitespace normalized). A config-data fragment whose body is only
+// directives creates its root key on a marker-less config.yaml; it is applied
+// when that root key's marker is present.
 func seamApplied(marker, current, fragment string) bool {
-	// A config-data fragment whose body is only directives creates the root
-	// key on a marker-less config.yaml; matching on the empty body would
-	// always succeed, so an applied config-data seam is recognized by its
-	// marker line instead.
 	if marker == "config-data" {
-		return strings.Contains(current, "kratos-kit:config-data")
-	}
-	body := withoutImportDirectives(fragment)
-	if isReplacementSeam(marker) {
-		lines := strings.Split(strings.TrimRight(body, "\n"), "\n")
-		if len(lines) == 0 {
+		rootKey, err := configDataRootKey(fragment)
+		if err != nil {
 			return false
 		}
-		if !strings.Contains(current, lines[0]) {
+		index, _ := configDataMarkerIndex(strings.Split(current, "\n"), rootKey)
+		if index < 0 {
 			return false
 		}
-		if len(lines) > 1 && !strings.Contains(current, lines[1]) {
-			return false
+		// A body-less fragment (grammatically only directives) is applied as
+		// soon as its root key carries the marker.
+		if len(fragmentBodyLines(fragment)) == 0 {
+			return true
 		}
-		return true
 	}
-	return strings.Contains(current, body)
-}
-
-// withoutImportDirectives drops the kratos-kit:import and
-// kratos-kit:config-data-root directive lines from a fragment: directives are
-// writer instructions, not fragment text, so an applied fragment's text must
-// match what the writer actually wrote.
-func withoutImportDirectives(fragment string) string {
-	var lines []string
-	for _, line := range strings.Split(fragment, "\n") {
-		trimmed := strings.TrimSpace(strings.TrimPrefix(strings.TrimSpace(line), "// "))
-		if strings.HasPrefix(trimmed, "kratos-kit:import ") || strings.HasPrefix(trimmed, "kratos-kit:config-data-root ") {
-			continue
-		}
-		lines = append(lines, line)
-	}
-	return strings.TrimRight(strings.Join(lines, "\n"), "\n")
-}
-
-// isReplacementSeam reports whether the marker's fragment replaces a whole
-// declaration unit instead of inserting lines after the marker.
-func isReplacementSeam(marker string) bool {
-	switch marker {
-	case "data-fields", "data-params", "providers", "wire-params", "data-close":
-		return true
-	}
-	return false
+	return fragmentApplied(current, fragment)
 }
 
 // confChanges renders the component conf proto and the shared conf.proto

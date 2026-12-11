@@ -1,5 +1,5 @@
-	if cfg.Redis != nil && cfg.Redis.Addr != "" {
-		client, err := newRedisClient(cfg.Redis)
+	if dataCfg.Redis != nil && dataCfg.Redis.Addr != "" {
+		client, err := newRedisClient(dataCfg.Redis)
 		if err != nil {
 			return nil, nil, err
 		}

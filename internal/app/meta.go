@@ -9,16 +9,16 @@ import (
 // caller loads the record with meta.Load, mutates it through this helper and
 // writes it back with meta.WriteFile, so metadata changes only land on the
 // success path.
-func registerApp(rec meta.Record, app meta.App) (meta.Record, error) {
+func registerApp(rec meta.Record, app meta.App) meta.Record {
 	if rec.Schema == 0 {
 		rec.Schema = meta.Schema
 	}
 	for i := range rec.Apps {
 		if rec.Apps[i].Name == app.Name {
 			rec.Apps[i] = app
-			return rec, nil
+			return rec
 		}
 	}
 	rec.Apps = append(rec.Apps, app)
-	return rec, nil
+	return rec
 }

@@ -369,7 +369,7 @@ func renderAnnotatedHandler(b *strings.Builder, s apiServicePlan, rpc apiRPCPlan
 	case "get":
 		arg := firstArgName(method)
 		field := argReqField(req, arg)
-		fmt.Fprintf(b, "\tm, err := s.uc.%s(ctx, req.%s())\n", rpc.Name, protoGetterName(field.Name))
+		fmt.Fprintf(b, "\tm, err := s.uc.%s(ctx, req.%s())\n", rpc.Name, naming.GoGetterName(field.Name))
 		b.WriteString("\tif err != nil {\n\t\treturn nil, err\n\t}\n")
 		if msg := wrappedMessageName(s, rpc); msg != "" {
 			entities[msg] = struct{}{}
@@ -380,7 +380,7 @@ func renderAnnotatedHandler(b *strings.Builder, s apiServicePlan, rpc apiRPCPlan
 	case "create":
 		if msg := entityMessageNameOf(s, rpc); msg != "" {
 			entities[msg] = struct{}{}
-			fmt.Fprintf(b, "\tm := %sFromProto(req.%s())\n", lowerFirst(msg), protoGetterName(req[0].Name))
+			fmt.Fprintf(b, "\tm := %sFromProto(req.%s())\n", lowerFirst(msg), naming.GoGetterName(req[0].Name))
 			fmt.Fprintf(b, "\tif err := s.uc.%s(ctx, m); err != nil {\n", rpc.Name)
 			b.WriteString("\t\treturn nil, err\n\t}\n")
 			if len(resp) > 0 && isEntityMessageField(resp[0]) && strings.TrimPrefix(resp[0].Type, ".") == msg {
@@ -407,13 +407,13 @@ func renderAnnotatedHandler(b *strings.Builder, s apiServicePlan, rpc apiRPCPlan
 	case "update":
 		if hasGetRPC(s) {
 			idField := updateIDField(req)
-			idExpr := "req." + protoGetterName(req[0].Name) + "().GetId()"
+			idExpr := "req." + naming.GoGetterName(req[0].Name) + "().GetId()"
 			if idField.Name != "" && idField.Name != req[0].Name {
-				idExpr = "req." + protoGetterName(idField.Name) + "()"
+				idExpr = "req." + naming.GoGetterName(idField.Name) + "()"
 			}
 			b.WriteString("\tm, err := s.uc.Get" + s.Base + "(ctx, " + idExpr + ")\n")
 			b.WriteString("\tif err != nil {\n\t\treturn nil, err\n\t}\n")
-			b.WriteString("\t" + maskApplierName(s.Base) + "(m, req." + protoGetterName(req[0].Name) + "(), req.GetUpdateMask().GetPaths())\n")
+			b.WriteString("\t" + maskApplierName(s.Base) + "(m, req." + naming.GoGetterName(req[0].Name) + "(), req.GetUpdateMask().GetPaths())\n")
 			fmt.Fprintf(b, "\tif err := s.uc.%s(ctx, m); err != nil {\n", rpc.Name)
 			b.WriteString("\t\treturn nil, err\n\t}\n")
 			if msg := wrappedMessageName(s, rpc); msg != "" {
@@ -429,7 +429,7 @@ func renderAnnotatedHandler(b *strings.Builder, s apiServicePlan, rpc apiRPCPlan
 	case "delete":
 		arg := firstArgName(method)
 		field := argReqField(req, arg)
-		fmt.Fprintf(b, "\tif err := s.uc.%s(ctx, req.%s()); err != nil {\n", rpc.Name, protoGetterName(field.Name))
+		fmt.Fprintf(b, "\tif err := s.uc.%s(ctx, req.%s()); err != nil {\n", rpc.Name, naming.GoGetterName(field.Name))
 		b.WriteString("\t\treturn nil, err\n\t}\n")
 		b.WriteString("\treturn &v1." + rpc.Response + "{}, nil\n")
 	default:
@@ -437,7 +437,7 @@ func renderAnnotatedHandler(b *strings.Builder, s apiServicePlan, rpc apiRPCPlan
 		args := []string{}
 		for _, arg := range method.Args {
 			if field := argReqField(req, arg.Name); field.Name != "" {
-				args = append(args, "req."+protoGetterName(field.Name)+"()")
+				args = append(args, "req."+naming.GoGetterName(field.Name)+"()")
 			}
 		}
 		fmt.Fprintf(b, "\t_, err := s.uc.%s(ctx%s)\n", rpc.Name, strings.Join(args, ", "))
@@ -554,14 +554,14 @@ func assignToProto(b *strings.Builder, field protoField, entityFields []apiRepoF
 func assignFromProto(b *strings.Builder, field protoField, entityFields []apiRepoField, target string) {
 	goName := naming.GoFieldName(field.Name)
 	goType := goTypeOf(entityFields, field.Name)
-	expr := target + "." + goName + " = p." + protoGetterName(field.Name) + "()"
+	expr := target + "." + goName + " = p." + naming.GoGetterName(field.Name) + "()"
 	switch goType {
 	case "*string":
-		b.WriteString("\tv := p." + protoGetterName(field.Name) + "()\n\t" + target + "." + goName + " = &v\n")
+		b.WriteString("\tv := p." + naming.GoGetterName(field.Name) + "()\n\t" + target + "." + goName + " = &v\n")
 	case "*bool", "*int32", "*int64":
-		b.WriteString("\tval := p." + protoGetterName(field.Name) + "()\n\t" + target + "." + goName + " = &val\n")
+		b.WriteString("\tval := p." + naming.GoGetterName(field.Name) + "()\n\t" + target + "." + goName + " = &val\n")
 	case "*time.Time":
-		b.WriteString("\tif ts := p." + protoGetterName(field.Name) + "(); ts != nil {\n\t\tt := ts.AsTime()\n\t\t" + target + "." + goName + " = &t\n\t}\n")
+		b.WriteString("\tif ts := p." + naming.GoGetterName(field.Name) + "(); ts != nil {\n\t\tt := ts.AsTime()\n\t\t" + target + "." + goName + " = &t\n\t}\n")
 	default:
 		b.WriteString("\t" + expr + "\n")
 	}
@@ -580,7 +580,7 @@ func goTypeOf(entityFields []apiRepoField, protoName string) string {
 // protoFieldName derives the protobuf Go field name of one proto field:
 // "store_id" -> StoreId (the literal key of generated struct literals).
 func protoFieldName(field protoField) string {
-	return strings.TrimPrefix(protoGetterName(field.Name), "Get")
+	return strings.TrimPrefix(naming.GoGetterName(field.Name), "Get")
 }
 
 // hasTimestampField reports whether one message carries a timestamp field.
@@ -621,20 +621,6 @@ func serviceConvertsTimestamps(s apiServicePlan) bool {
 		}
 	}
 	return false
-}
-
-// protoGetterName derives the protobuf getter of one proto snake field:
-// "store_id" -> GetStoreId, "page_size" -> GetPageSize.
-func protoGetterName(protoName string) string {
-	var b strings.Builder
-	for _, part := range strings.Split(protoName, "_") {
-		if part == "" {
-			continue
-		}
-		b.WriteString(strings.ToUpper(part[:1]))
-		b.WriteString(part[1:])
-	}
-	return "Get" + b.String()
 }
 
 // responseEntityName resolves the repeated entity type of a List response:

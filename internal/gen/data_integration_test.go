@@ -215,7 +215,7 @@ func mustGenGetwd(t *testing.T) string {
 // the hand-written downstream proto contract under api/fulfillment/v1.
 func writeGenFixture(t *testing.T, root string) {
 	t.Helper()
-	writeFile2(t, root, "go.mod", `module github.com/example/demo
+	writeGenTestFile(t, root, "go.mod", `module github.com/example/demo
 
 go 1.27.4
 
@@ -241,8 +241,8 @@ require (
 
 tool github.com/google/wire/cmd/wire
 `)
-	writeFile2(t, root, "kratos-kit.toml", "schema = 1\n\n[project]\nname = \"demo\"\n")
-	writeFile2(t, root, "buf.yaml", `version: v2
+	writeGenTestFile(t, root, "kratos-kit.toml", "schema = 1\n\n[project]\nname = \"demo\"\n")
+	writeGenTestFile(t, root, "buf.yaml", `version: v2
 modules:
   - path: api
   - path: app
@@ -260,13 +260,13 @@ breaking:
   use:
     - FILE
 `)
-	writeFile2(t, root, "app/placeholder.proto", `syntax = "proto3";
+	writeGenTestFile(t, root, "app/placeholder.proto", `syntax = "proto3";
 
 package demo.conf.v1;
 
 option go_package = "github.com/example/demo/app/placeholder/v1;placeholder";
 `)
-	writeFile2(t, root, "buf.gen.config.yaml", `version: v2
+	writeGenTestFile(t, root, "buf.gen.config.yaml", `version: v2
 inputs:
   - directory: app
 plugins:
@@ -274,7 +274,7 @@ plugins:
     out: app
     opt: paths=source_relative
 `)
-	writeFile2(t, root, "buf.gen.yaml", `version: v2
+	writeGenTestFile(t, root, "buf.gen.yaml", `version: v2
 inputs:
   - directory: api
 plugins:
@@ -288,7 +288,7 @@ plugins:
     out: api
     opt: paths=source_relative
 `)
-	writeFile2(t, root, "pkg/validation/validation.go", `// Package validation wires protovalidate into the Kratos validation middleware.
+	writeGenTestFile(t, root, "pkg/validation/validation.go", `// Package validation wires protovalidate into the Kratos validation middleware.
 package validation
 
 import (
@@ -308,7 +308,7 @@ func Middleware() middleware.Middleware {
 	})
 }
 `)
-	writeFile2(t, root, filepath.Join("api", "fulfillment", "v1", "store.proto"), `syntax = "proto3";
+	writeGenTestFile(t, root, filepath.Join("api", "fulfillment", "v1", "store.proto"), `syntax = "proto3";
 
 package fulfillment.v1;
 
@@ -338,7 +338,7 @@ message Store {
   string status = 4;
 }
 `)
-	writeFile2(t, root, filepath.Join("api", "fulfillment", "v1", "fulfillment.proto"), `syntax = "proto3";
+	writeGenTestFile(t, root, filepath.Join("api", "fulfillment", "v1", "fulfillment.proto"), `syntax = "proto3";
 
 package fulfillment.v1;
 
