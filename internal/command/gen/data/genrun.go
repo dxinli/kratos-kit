@@ -251,8 +251,13 @@ func appendDownstreamRepo(content string, service proto.DownstreamService, metho
 	out += "\n"
 	out += fmt.Sprintf("// %s 是 %s.%s 的视图：适配器返回的领域结构。\n", structName, entry.DownstreamApp, entry.Service)
 	out += fmt.Sprintf("type %s struct {\n", structName)
+	needsTime := false
 	for _, field := range fields {
-		out += fmt.Sprintf("\t%s %s\n", naming.GoFieldName(field.Name), field.Type)
+		goType, _ := downstreamViewType(field.Type, service.Enums)
+		if goType == "*time.Time" {
+			needsTime = true
+		}
+		out += fmt.Sprintf("\t%s %s\n", naming.GoFieldName(field.Name), goType)
 	}
 	out += "}\n\n"
 	out += fmt.Sprintf("// %s 实现下游 %s.%s 的读端口；由 data 的适配器实现。\n", repoName, entry.DownstreamApp, entry.Service)
@@ -262,7 +267,46 @@ func appendDownstreamRepo(content string, service proto.DownstreamService, metho
 		out += fmt.Sprintf("\t%s(ctx context.Context, %s) (*%s, error)\n", method.BizName, method.BizArgs, structName)
 	}
 	out += "}\n"
+	if needsTime {
+		out = mergeGoImports(out, []string{"time"})
+	}
 	return out, nil
+}
+
+// downstreamViewType maps one proto field type onto the biz view's Go type
+// and the conversion the adapter applies to the protobuf getter: scalars map
+// directly, google.protobuf.Timestamp becomes *time.Time, enum types become
+// string, and other messages fall back to any so the skeleton still compiles
+// (the field is typed by hand with the business slice).
+func downstreamViewType(protoType string, enums map[string]bool) (goType, conversion string) {
+	typ := strings.TrimSpace(protoType)
+	typ = strings.TrimPrefix(typ, "optional ")
+	switch typ {
+	case "string":
+		return "string", "direct"
+	case "bool":
+		return "bool", "direct"
+	case "int32", "sint32", "sfixed32":
+		return "int32", "direct"
+	case "int64", "sint64", "sfixed64":
+		return "int64", "direct"
+	case "uint32", "fixed32":
+		return "uint32", "direct"
+	case "uint64", "fixed64":
+		return "uint64", "direct"
+	case "float":
+		return "float32", "direct"
+	case "double":
+		return "float64", "direct"
+	case "bytes":
+		return "[]byte", "direct"
+	case "google.protobuf.Timestamp", ".google.protobuf.Timestamp":
+		return "*time.Time", "time"
+	}
+	if enums[messageBaseName(typ)] {
+		return "string", "enum"
+	}
+	return "any", "direct"
 }
 
 // repoStructFields derives the view struct fields from the service's wrapper
@@ -325,7 +369,96 @@ type downstreamAdapterData struct {
 	RepoNameLower string
 	// View is the biz view type name the adapter returns, e.g. Store.
 	View    string
-	Methods []proto.DownstreamMethod
+	Methods []downstreamAdapterMethod
+	// Converter renders the view conversion once; nil when no typed method
+	// shares the service view.
+	Converter *downstreamAdapterConverter
+}
+
+// downstreamAdapterMethod is one rendered Repo method and the field
+// conversions of its view converter.
+type downstreamAdapterMethod struct {
+	RPCName      string
+	BizName      string
+	BizArgs      string
+	Typed        bool
+	Request      string
+	Setters      string
+	WrapperField string
+	RespMessage  string
+	Fields       []downstreamAdapterField
+}
+
+// downstreamAdapterField is one view field's protobuf getter and conversion.
+type downstreamAdapterField struct {
+	GoName     string
+	GetterName string
+	// Conversion is "direct", "time" or "enum": assign the getter, convert a
+	// timestamp to *time.Time, or convert an enum to string.
+	Conversion string
+}
+
+// downstreamAdapterConverter renders to<View> once for the typed methods that
+// share the service view.
+type downstreamAdapterConverter struct {
+	RespMessage string
+	Fields      []downstreamAdapterField
+}
+
+// adapterMethods maps the scanned methods onto the render shapes and picks
+// the single converter: a second entity shape falls back to a compilable
+// TODO skeleton instead of defining a duplicate converter.
+func adapterMethods(service proto.DownstreamService, methods []proto.DownstreamMethod) ([]downstreamAdapterMethod, *downstreamAdapterConverter) {
+	out := make([]downstreamAdapterMethod, 0, len(methods))
+	var converter *downstreamAdapterConverter
+	for _, method := range methods {
+		view := downstreamAdapterMethod{
+			RPCName:      method.RPCName,
+			BizName:      method.BizName,
+			BizArgs:      method.BizArgs,
+			Typed:        method.Typed,
+			Request:      method.Request,
+			Setters:      method.Setters,
+			WrapperField: method.WrapperField,
+			RespMessage:  method.RespMessage,
+		}
+		if !method.Typed || len(method.WrapperFields) == 0 || !sameMessageName(method.RespMessage, service.ViewMessage) {
+			view.Typed = false
+			out = append(out, view)
+			continue
+		}
+		if converter == nil {
+			converter = &downstreamAdapterConverter{RespMessage: method.RespMessage}
+			for _, field := range method.WrapperFields {
+				_, conversion := downstreamViewType(field.Type, service.Enums)
+				converter.Fields = append(converter.Fields, downstreamAdapterField{
+					GoName:     field.GoName,
+					GetterName: field.GetterName,
+					Conversion: conversion,
+				})
+			}
+		}
+		view.Fields = converter.Fields
+		out = append(out, view)
+	}
+	return out, converter
+}
+
+// sameMessageName reports whether two proto type references name the same
+// message, ignoring the package qualifier (".fulfillment.v1.Store" vs
+// "Store").
+func sameMessageName(a, b string) bool {
+	return messageBaseName(a) == messageBaseName(b) && messageBaseName(a) != ""
+}
+
+// messageBaseName strips the leading dot and package qualifier from a proto
+// type reference.
+func messageBaseName(name string) string {
+	name = strings.TrimPrefix(strings.TrimSpace(name), ".")
+	if index := strings.LastIndex(name, "."); index >= 0 {
+		return name[index+1:]
+	}
+	return name
 }
 
 //go:embed internal/templates/downstream_adapter.go.tmpl
@@ -334,6 +467,7 @@ var downstreamAdapterTemplate string
 // renderDownstreamAdapter renders data/<downstream>.go: the typed client,
 // connection, Repo methods and the toBiz conversions.
 func renderDownstreamAdapter(service proto.DownstreamService, methods []proto.DownstreamMethod, entry dataDownstreamEntry, app meta.App, module string) (string, error) {
+	methodViews, converter := adapterMethods(service, methods)
 	data := downstreamAdapterData{
 		Module:        module,
 		AppName:       app.Name,
@@ -343,7 +477,8 @@ func renderDownstreamAdapter(service proto.DownstreamService, methods []proto.Do
 		RepoName:      naming.PascalName(entry.DownstreamApp) + "Repo",
 		RepoNameLower: strings.ToLower(naming.PascalName(entry.DownstreamApp)[:1]) + naming.PascalName(entry.DownstreamApp)[1:] + "Repo",
 		View:          service.ViewName,
-		Methods:       methods,
+		Methods:       methodViews,
+		Converter:     converter,
 	}
 	out, err := render.Text("downstream_adapter.go.tmpl", downstreamAdapterTemplate, data)
 	if err != nil {

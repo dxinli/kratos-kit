@@ -60,23 +60,34 @@ func (r *{{ $repoLower }}) {{ .BizName }}(ctx context.Context, {{ .BizArgs }}) (
 	return to{{ $view }}(resp.{{ .WrapperField }}()), nil
 }
 
-// to{{ $view }} 把下游契约映射成 biz 视图；复杂字段手写补齐。
-func to{{ $view }}(s *v1.{{ .RespMessage }}) *biz.{{ $view }} {
-	if s == nil {
-		return &biz.{{ $view }}{}
-	}
-	return &biz.{{ $view }}{
-{{- range .WrapperFields}}
-		{{ .GoName }}: s.{{ .GetterName }}(),
-{{- end}}
-	}
-}
-
 {{- else}}
 // {{ .BizName }} 调用下游 {{ .RPCName }}；复杂业务只出可编译骨架，实现随首个业务切片补齐。
-func (r *{{ $repoLower }}) {{ .BizName }}(ctx context.Context) (*biz.{{ $view }}, error) {
+func (r *{{ $repoLower }}) {{ .BizName }}(ctx context.Context, {{ .BizArgs }}) (*biz.{{ $view }}, error) {
 	return nil, nil // TODO: 调用下游 {{ .RPCName }} 并做 toBiz 转换
 }
 
 {{- end}}
+{{- end}}
+{{- with .Converter}}
+// to{{ $view }} 把下游契约映射成 biz 视图；标量直传，时间戳转 *time.Time，
+// 枚举转 string；消息字段先落到 any，复杂字段手写补齐。
+func to{{ $view }}(s *v1.{{ .RespMessage }}) *biz.{{ $view }} {
+	if s == nil {
+		return &biz.{{ $view }}{}
+	}
+	out := &biz.{{ $view }}{}
+{{- range .Fields}}
+{{- if eq .Conversion "time"}}
+	if ts := s.{{ .GetterName }}(); ts != nil {
+		t := ts.AsTime()
+		out.{{ .GoName }} = &t
+	}
+{{- else if eq .Conversion "enum"}}
+	out.{{ .GoName }} = s.{{ .GetterName }}().String()
+{{- else}}
+	out.{{ .GoName }} = s.{{ .GetterName }}()
+{{- end}}
+{{- end}}
+	return out
+}
 {{- end}}
