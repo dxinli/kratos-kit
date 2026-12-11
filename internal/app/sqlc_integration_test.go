@@ -25,7 +25,7 @@ func TestComponentAddSqlcBuilds(t *testing.T) {
 
 	root := t.TempDir()
 	t.Chdir(root)
-	writeFixtureFiles(t, root)
+	writeFixtureFiles(t, root, layerService)
 
 	if _, err := tool.ResolveWire(root); err != nil {
 		t.Skipf("wire is unavailable: %v; run `make setup`", err)

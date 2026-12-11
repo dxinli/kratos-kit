@@ -27,7 +27,7 @@ func TestComponentAddPostgresBuilds(t *testing.T) {
 	defer func() {}()
 
 	t.Chdir(root)
-	writeFixtureFiles(t, root)
+	writeFixtureFiles(t, root, layerService)
 
 	if _, err := tool.ResolveWire(root); err != nil {
 		t.Skipf("wire is unavailable: %v; run `make setup`", err)
@@ -92,11 +92,13 @@ func TestComponentAddPostgresBuilds(t *testing.T) {
 	}
 }
 
-// writePostgresFixture writes a fixture project like a layout-provided one:
+// writeFixtureFiles writes a fixture project like a layout-provided one:
 // project metadata, project-level buf templates, a buf module rooted at app
 // (so component imports are service-relative) and the deps the generated app
-// and the postgres component need.
-func writeFixtureFiles(t *testing.T, root string) {
+// and its components need. The interface layer's api proto carries a
+// google.api.http rule, so its fixture mirrors writeIntegrationFixture: the
+// googleapis buf dep and the HTTP plugin are added only for that layer.
+func writeFixtureFiles(t *testing.T, root, layer string) {
 	t.Helper()
 	writeFile(t, root, "go.mod", `module github.com/example/fixture
 
@@ -128,13 +130,18 @@ tool github.com/google/wire/cmd/wire
 	writeFile(t, root, "kratos-kit.toml", "schema = 1\n\n[project]\nname = \"fixture\"\n")
 	// A buf module rooted at app keeps component proto imports
 	// service/<name>/internal/conf/conf_<component>.proto.
+	deps := "  - buf.build/bufbuild/protovalidate\n"
+	if layer == layerInterface {
+		// The interface proto carries google.api.http for its HTTP rule;
+		// the buf module must resolve that import from the registry.
+		deps += "  - buf.build/googleapis/googleapis\n"
+	}
 	writeFile(t, root, "buf.yaml", `version: v2
 modules:
   - path: api
   - path: app
 deps:
-  - buf.build/bufbuild/protovalidate
-lint:
+`+deps+`lint:
   use:
     - STANDARD
   except:
@@ -159,7 +166,7 @@ package fixture.v1;
 
 option go_package = "github.com/example/fixture/api/placeholder/v1;placeholder";
 `)
-	writeFile(t, root, "buf.gen.yaml", `version: v2
+	gen := `version: v2
 inputs:
   - directory: api
 plugins:
@@ -169,7 +176,16 @@ plugins:
   - local: protoc-gen-go-grpc
     out: api
     opt: paths=source_relative
-`)
+`
+	if layer == layerInterface {
+		// The interface proto carries google.api.http; the HTTP plugin writes
+		// into the same api directory as its gRPC siblings.
+		gen += `  - local: protoc-gen-go-http
+    out: api
+    opt: paths=source_relative
+`
+	}
+	writeFile(t, root, "buf.gen.yaml", gen)
 	writeFile(t, root, "buf.gen.config.yaml", `version: v2
 inputs:
   - directory: app
@@ -217,7 +233,7 @@ func TestComponentAddRedisServiceBuilds(t *testing.T) {
 
 	root := t.TempDir()
 	t.Chdir(root)
-	writeFixtureFiles(t, root)
+	writeFixtureFiles(t, root, layerService)
 
 	if _, err := tool.ResolveWire(root); err != nil {
 		t.Skipf("wire is unavailable: %v; run `make setup`", err)
@@ -274,7 +290,7 @@ func TestComponentAddRedisServiceBuilds(t *testing.T) {
 	if err != nil {
 		t.Fatalf("read config.yaml: %v", err)
 	}
-	if !strings.Contains(string(config), "FULFILLMENT_DATA_REDIS_ADDR") {
+	if !strings.Contains(string(config), "DEMO_DATA_REDIS_ADDR") {
 		t.Errorf("config.yaml lacks the env-prefixed data section after install:\n%s", config)
 	}
 
@@ -290,7 +306,7 @@ func TestComponentAddRedisServiceBuilds(t *testing.T) {
 // install into an interface app, whose skeleton carries HTTP-only config and
 // a different wire stub, still yields a building project.
 func TestComponentAddRedisInterfaceBuilds(t *testing.T) {
-	for _, bin := range []string{"buf", "wire", "protoc-gen-go"} {
+	for _, bin := range integrationTools(layerInterface) {
 		if _, err := exec.LookPath(bin); err != nil {
 			t.Skipf("%s is not in PATH; run `make setup` to install the generation tools", bin)
 		}
@@ -298,7 +314,7 @@ func TestComponentAddRedisInterfaceBuilds(t *testing.T) {
 
 	root := t.TempDir()
 	t.Chdir(root)
-	writeFixtureFiles(t, root)
+	writeFixtureFiles(t, root, layerInterface)
 
 	if _, err := tool.ResolveWire(root); err != nil {
 		t.Skipf("wire is unavailable: %v; run `make setup`", err)
