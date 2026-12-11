@@ -57,6 +57,7 @@ kratos-kit gen api <app> \
 - `--dry-run` 只打印计划；`--check` 不写，漂移时非零退出。二者互斥。
 - `--adopt` 只用于 `app component add`：登记已有安装并补装配缝，不重写叶子文件。
 - `gen data` / `gen api` 的 `Long` 与 `Example` 必须说明生成的是数据层 / API 层，并给出 `--all`、`--table` / `--downstream`、`--proto` 示例。
+- 命令包布局（组包 + 每个子命令一个子包）见 `docs/adr/0001-cli-layout.md`；本节只管用户可见语法，不重复包树。
 
 ### 3.1 项目元数据
 

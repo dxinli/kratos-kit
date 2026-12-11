@@ -11,7 +11,7 @@
 ## 硬约束
 
 - 模块 `github.com/dxinli/kratos-kit`；CLI 用 `cobra` + `pflag`。
-- 布局：根 `main.go` 拥有命令树与 `execute` 接缝；命令实现放 `internal/<domain>`（`project`、`app`、`gen`），命令包导出 `NewCommand()`，`RunE` 通过 `cmd.OutOrStdout()` / `cmd.ErrOrStderr()` 取输出流。共享代码按概念命名（`internal/meta`、`internal/component`、`internal/layout`、`internal/rewrite`、`internal/proto`、`internal/repo`），出现第二个调用方再抽；不建 `internal/cli`、`internal/pkg`。
+- 布局：根 `main.go` 拥有命令树与 `execute` 接缝；命令实现放 `internal/<domain>`（`project`、`app`、`gen`），命令包导出 `NewCommand()`，`RunE` 通过 `cmd.OutOrStdout()` / `cmd.ErrOrStderr()` 取输出流。有子命令的组包按 kratos `cmd/kratos/internal/proto` 拆子包：组包只 `AddCommand`，每个叶子命令一个子包并各自导出 `NewCommand()`（`internal/app/new`、`internal/app/list`、`internal/app/component/{list,add}`、`internal/gen/{data,api}`）；单命令域包（`project`）保持平铺。`package new` 合法，父包用别名导入。共享代码按概念命名（`internal/meta`、`internal/component`、`internal/layout`、`internal/rewrite`、`internal/proto`、`internal/repo`），出现第二个调用方再抽；不建 `internal/cli`、`internal/pkg`。
 - 模板与组件契约：应用模板内嵌在 `internal/app/templates`，按 `app/`、`api/`、`compose/`、`docker/` 输出根组织，`app/` 用 base + layer 叠加；组件目录内嵌在 `internal/component/catalog/<name>/`，由 `component.toml` + 模板 + proto message + 装配缝片段组成。路径与内容都用 `text/template` 渲染；layout 不携带模板；项目不覆盖模板。外部组件协议保留，v1 不暴露 `--from`。
 - 应用模板与生成代码面向 Kratos v3：import `github.com/go-kratos/kratos/v3`，日志用 `log/slog`；模板与生成项目的 v3 依赖保持一致。
 - 命令：`new`、`project init`、`app new`、`app list`、`app component list/add`、`gen data <app>`、`gen api <app>`；应用名全局唯一，`gen` 不接受 `--layer`；`gen` 的旧层开关（`--service/--server/--biz/--data`）不使用。
