@@ -248,6 +248,12 @@ func (r *run) confChanges(manifest component.Manifest, ch *changes) error {
 		if r.hasComponent(manifest.Name) && r.fileExists(protoFile.Dst) {
 			continue
 		}
+		// A pre-component (v1) project inlines the message in the shared
+		// conf.proto and has no conf seams to fill: adopt registers the
+		// existing install and leaves the proto layout alone.
+		if r.opts.Adopt && !r.sharedConfHasSeams() {
+			continue
+		}
 		body, err := r.renderComponentFile(fsys, manifest.Name, protoFile.Src)
 		if err != nil {
 			return err
@@ -282,6 +288,13 @@ func (r *run) confChanges(manifest component.Manifest, ch *changes) error {
 		}
 	}
 	return nil
+}
+
+// sharedConfHasSeams reports whether the shared conf.proto carries the
+// kratos-kit:conf-imports marker, i.e. whether this is a component-model app
+// rather than a pre-component (v1) one.
+func (r *run) sharedConfHasSeams() bool {
+	return strings.Contains(r.current("internal/conf/conf.proto"), "kratos-kit:conf-imports")
 }
 
 // confFragment renders the shared conf.proto fragment one conf seam needs:

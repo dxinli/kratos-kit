@@ -62,6 +62,9 @@ func mergeWireParams(changes []change, entry change) change {
 }
 
 // renderSeams folds one target's seam fragments into its current content.
+// In legacy mode (--adopt on a pre-component project) a target without the
+// seam marker is left untouched: v1 files predate the seam protocol, and adopt
+// registers their existing content instead of rewriting it.
 // Per-marker semantics:
 //   - data-fields / data-params / data-close / providers: the fragment is the
 //     complete replacement of the declaration unit following the marker;
@@ -70,19 +73,28 @@ func mergeWireParams(changes []change, entry change) change {
 //     inserted right after the marker;
 //   - config-data: the fragment is a YAML block inserted after the marker,
 //     or appended when the marker is absent (creating the data root key);
+//     an existing marker-less root key is an error unless legacy;
 //   - composition-root: the wireApp invocation line is replaced, the call
 //     line IS the seam;
 //   - fragments may carry `kratos-kit:import <path>` lines: the writer adds
 //     those imports to the target's import block.
-func renderSeams(target string, content string, changes []change) (string, error) {
+func renderSeams(target string, content string, changes []change, legacy bool) (string, error) {
 	lines := strings.Split(strings.TrimRight(content, "\n"), "\n")
 
+	// applied collects the fragments actually folded in, so legacy skips do
+	// not leak their import directives into the target.
+	applied := make([]change, 0, len(changes))
 	for _, change := range changes {
 		marker := "kratos-kit:" + change.SeamMarker
 		switch change.SeamMarker {
 		case "composition-root":
 			// The composition root rewrites the wireApp invocation rather
-			// than attaching to a marker: the call line IS the seam.
+			// than attaching to a marker: the call line IS the seam. A
+			// pre-component app has no seam to extend, so adopt leaves its
+			// hand-written main.go alone.
+			if legacy {
+				continue
+			}
 			replaced := false
 			for i, line := range lines {
 				if strings.Contains(line, "wireApp(") {
@@ -92,6 +104,9 @@ func renderSeams(target string, content string, changes []change) (string, error
 				}
 			}
 			if !replaced {
+				if legacy {
+					continue
+				}
 				return "", fmt.Errorf("seam %s is absent from %s", marker, target)
 			}
 		case "config-data":
@@ -102,6 +117,9 @@ func renderSeams(target string, content string, changes []change) (string, error
 			}
 			if index < 0 {
 				if strings.Contains(content, rootKey+":") {
+					if legacy {
+						continue
+					}
 					return "", fmt.Errorf("seam %s of %s: a %s root key already exists but the marker does not; hand-edited config is not rewritten", marker, target, rootKey)
 				}
 				lines = append(lines, "", "# "+marker, rootKey+":")
@@ -115,6 +133,9 @@ func renderSeams(target string, content string, changes []change) (string, error
 		case "data-fields", "data-params", "data-close", "providers":
 			index := indexOfMarker(lines, change.SeamMarker)
 			if index < 0 {
+				if legacy {
+					continue
+				}
 				return "", fmt.Errorf("seam %s is absent from %s", marker, target)
 			}
 			end, err := declEnd(lines, index+1)
@@ -129,6 +150,9 @@ func renderSeams(target string, content string, changes []change) (string, error
 		case "wire-params":
 			index := indexOfMarker(lines, change.SeamMarker)
 			if index < 0 {
+				if legacy {
+					continue
+				}
 				return "", fmt.Errorf("seam %s is absent from %s", marker, target)
 			}
 			end, err := unitEnd(lines, index+1)
@@ -143,13 +167,17 @@ func renderSeams(target string, content string, changes []change) (string, error
 		default:
 			index := indexOfMarker(lines, change.SeamMarker)
 			if index < 0 {
+				if legacy {
+					continue
+				}
 				return "", fmt.Errorf("seam %s is absent from %s", marker, target)
 			}
 			lines = insertAfter(lines, index, change.Fragment)
 		}
+		applied = append(applied, change)
 	}
 	if strings.HasSuffix(target, ".go") {
-		lines = mergeImports(lines, fragmentImports(changes))
+		lines = mergeImports(lines, fragmentImports(applied))
 	}
 	return strings.Join(lines, "\n") + "\n", nil
 }

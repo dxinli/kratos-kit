@@ -182,9 +182,20 @@ func checkRegistry(rec meta.Record, root string, catalog component.Catalog, stde
 			drifts = append(drifts, drift{app: app.Name, note: fmt.Sprintf("directory %s is missing", appPath(app))})
 			continue
 		}
+		// A pre-component (v1) app has no kratos-kit markers in its shared
+		// conf.proto. --adopt registered its existing install, so the
+		// component-model file and seam checks do not apply to it; its app
+		// directory and component names are still checked.
+		legacy := false
+		if data, err := os.ReadFile(filepath.Join(dir, "internal", "conf", "conf.proto")); err == nil {
+			legacy = !strings.Contains(string(data), "kratos-kit:")
+		}
 		for _, c := range app.Components {
 			if !known(c.Name) {
 				drifts = append(drifts, drift{app: app.Name, note: fmt.Sprintf("component %q is unknown to the component catalog", c.Name)})
+				continue
+			}
+			if legacy {
 				continue
 			}
 			if missing := missingComponentFiles(root, app, c); len(missing) > 0 {

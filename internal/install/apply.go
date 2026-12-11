@@ -17,6 +17,11 @@ import (
 func (r *run) apply(changes *changes) error {
 	r.preExisting = scanAppTree(r.root, r.appDir)
 
+	// legacy marks --adopt on a pre-component (v1) project: its files carry
+	// no kratos-kit seams, so the run registers the existing install without
+	// rewriting them. Computed before any write changes the conf.proto.
+	legacy := r.opts.Adopt && !r.sharedConfHasSeams()
+
 	snapshot := map[string]string{}
 	// rootSnapshot holds project-root files (mise.toml): rollback restores
 	// them by their root-relative names, unlike appDir-relative targets.
@@ -91,7 +96,7 @@ func (r *run) apply(changes *changes) error {
 	// Seam fragments folded into their targets.
 	for _, group := range groupSeams(changes.entries) {
 		snapshotTarget(group.target)
-		updated, err := renderSeams(group.target, r.current(group.target), group.changes)
+		updated, err := renderSeams(group.target, r.current(group.target), group.changes, legacy)
 		if err != nil {
 			return fail(err)
 		}

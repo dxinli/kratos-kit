@@ -48,7 +48,7 @@ Kratos transport middleware，如 `recovery`、`validation`、tracing、metrics�
 
 ## 装配缝
 
-应用骨架文件中用 `kratos-kit:` 注释标记出的插入点（如 providers、data-fields、conf-imports、conf-fields、clients-fields、config-data）；**组件**只允许在标记处追加，标记之外不改。写入语义：`data-fields` / `data-params` / `data-close` / `providers` 的片段是整段声明的**替换**（片段自带完整声明）；`data-init` / `conf-imports` / `conf-fields` 在标记后**插入**；`wire-params` 只换签名；`composition-root`（`cmd/main.go`）换 wireApp 调用行；`config-data` 在 config.yaml 无标记时创建 `data:` 根键。片段可用 `// kratos-kit:import <path>` 行声明 Go 导入，由写入器并入目标导入块。已应用的片段不重复写入（幂等），手改文件不被覆盖。**避免**：扩展点、hook。
+应用骨架文件中用 `kratos-kit:` 注释标记出的插入点（如 providers、data-fields、conf-imports、conf-fields、clients-fields、config-data）；**组件**只允许在标记处追加，标记之外不改。写入语义：`data-fields` / `data-params` / `data-close` / `providers` 的片段是整段声明的**替换**（片段自带完整声明）；`data-init` / `conf-imports` / `conf-fields` 在标记后**插入**；`wire-params` 只换签名；`composition-root`（`cmd/main.go`）换 wireApp 调用行；`config-data` 在 config.yaml 无标记时创建 `data:` 根键。片段可用 `// kratos-kit:import <path>` 行声明 Go 导入，由写入器并入目标导入块。已应用的片段不重复写入（幂等），手改文件不被覆盖。**旧项目**（v1，无任何标记）的 `--adopt` 只登记已有安装：无标记的装配缝一律跳过，不补文件、不改 conf/config，`app list --check` 同样豁免其组件文件/装配缝检查。**避免**：扩展点、hook。
 
 ## 项目骨架
 

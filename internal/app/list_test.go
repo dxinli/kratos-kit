@@ -241,3 +241,52 @@ image = "xianke/fulfillment"
 	writeFile(t, root, "app/service/fulfillment/main.go", "package main\n")
 	return root
 }
+
+// TestListCheckSkipsLegacyApps verifies a pre-component (v1) app registered
+// through --adopt: it has none of the component-model files or seam markers,
+// and --check must not report that as drift.
+func TestListCheckSkipsLegacyApps(t *testing.T) {
+	root := newTestProject(t, "example.com/xianke")
+	writeFile(t, root, "kratos-kit.toml", `schema = 1
+
+[project]
+name = "xianke"
+
+[[app]]
+name = "fulfillment"
+layer = "service"
+port = 9004
+image = "xianke/fulfillment"
+
+[[app.component]]
+name = "postgres"
+source = "embedded"
+`)
+	writeFile(t, root, "app/service/fulfillment/internal/conf/conf.proto", `syntax = "proto3";
+
+package conf;
+
+message Bootstrap {
+  Data data = 2;
+}
+
+message Data {
+  Database database = 1;
+}
+
+message Database {
+  string driver = 1;
+}
+`)
+	writeFile(t, root, "app/service/fulfillment/configs/config.yaml", "data:\n  database:\n    driver: pgx\n")
+	writeFile(t, root, "app/service/fulfillment/internal/data/data.go", "package data\n\ntype Data struct{}\n")
+
+	catalog := fakeAppCatalog{known: map[string]bool{"postgres": true}}
+	stdout, stderr, code := runWithCatalog(t, &fakeToolRunner{t: t}, catalog, "list", "--check")
+	if code != 0 {
+		t.Fatalf("app list --check on a legacy app = %d, want 0; stdout:\n%s\nstderr:\n%s", code, stdout, stderr)
+	}
+	if !strings.Contains(stdout+stderr, "agree") {
+		t.Errorf("app list --check success message missing:\nstdout:\n%s\nstderr:\n%s", stdout, stderr)
+	}
+}
