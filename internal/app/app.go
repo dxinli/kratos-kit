@@ -1,10 +1,13 @@
-// Package app implements the kratos-kit app command group and the app new
-// application skeleton generator.
+// Package app implements the kratos-kit app command group: application
+// skeletons, the app registry listing and component management.
 package app
 
 import (
 	"github.com/spf13/cobra"
 
+	appcomponent "github.com/dxinli/kratos-kit/internal/app/component"
+	applist "github.com/dxinli/kratos-kit/internal/app/list"
+	appnew "github.com/dxinli/kratos-kit/internal/app/new"
 	"github.com/dxinli/kratos-kit/internal/component"
 	"github.com/dxinli/kratos-kit/internal/tool"
 )
@@ -19,13 +22,6 @@ func NewCommand() *cobra.Command {
 // the seams the root command and tests use to observe tool calls and
 // component lookups.
 func NewCommandWith(runner tool.ToolRunner, catalog component.Catalog) *cobra.Command {
-	return newAppCommand(runner, catalog)
-}
-
-// newAppCommand is the same-package test seam: tests inject fakes to observe
-// the tool-call and component-lookup contracts without real buf, wire, sqlc
-// or the embedded catalog.
-func newAppCommand(runner tool.ToolRunner, catalog component.Catalog) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "app",
 		Short: "Generate application skeletons",
@@ -34,8 +30,8 @@ func newAppCommand(runner tool.ToolRunner, catalog component.Catalog) *cobra.Com
 			return cmd.Help()
 		},
 	}
-	cmd.AddCommand(newNewCommand(runner))
-	cmd.AddCommand(newListCommand(catalog))
-	cmd.AddCommand(newComponentCommand(runner, catalog))
+	cmd.AddCommand(appnew.NewCommandWith(runner))
+	cmd.AddCommand(applist.NewCommandWith(catalog))
+	cmd.AddCommand(appcomponent.NewCommandWith(runner, catalog))
 	return cmd
 }

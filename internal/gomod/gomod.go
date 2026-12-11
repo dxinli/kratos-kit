@@ -71,6 +71,20 @@ func Module(root string) (string, error) {
 	return "", fmt.Errorf("%s has no module directive", path)
 }
 
+// GoVersion reads the go directive's version from the go.mod at root,
+// returning the version exactly as declared (for example 1.27.4).
+func GoVersion(root string) (string, error) {
+	path := filepath.Join(root, "go.mod")
+	file, err := Read(path)
+	if err != nil {
+		return "", fmt.Errorf("read %s: %w", path, err)
+	}
+	if file.Go == nil || file.Go.Version == "" {
+		return "", fmt.Errorf("%s declares no go version; the Dockerfile build stage needs one", path)
+	}
+	return file.Go.Version, nil
+}
+
 // HasTool reports whether the go.mod declares path in a tool directive.
 func HasTool(file *modfile.File, path string) bool {
 	if file == nil {

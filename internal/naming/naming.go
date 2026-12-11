@@ -116,3 +116,13 @@ func GoGetterName(name string) string {
 	}
 	return "Get" + b.String()
 }
+
+// LowerFirst lower-cases the first rune of a name.
+func LowerFirst(name string) string {
+	if name == "" {
+		return name
+	}
+	r := []rune(name)
+	r[0] = []rune(strings.ToLower(string(r[0])))[0]
+	return string(r)
+}
