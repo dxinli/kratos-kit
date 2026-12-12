@@ -146,9 +146,9 @@ kratos-kit gen api <app> \
 - `conf.proto`：
   - `Bootstrap { Server server = 1; }`；`Server` 按层是扁平 `ServerGRPC` / `ServerHTTP`。`app new` 不写 `Data` 消息、`Data data = 2` 或 `Clients`。
   - 共享文件带 `// kratos-kit:conf-imports`、`// kratos-kit:bootstrap-data`、`// kratos-kit:conf-messages` 标记；`conf-messages` 是共享消息的插入点，骨架期没有 Data 类型。
-  - 首个声明 `Data` 字段的数据组件（postgres / redis）安装时，kit 在 `conf-messages` 处创建 `message Data { // kratos-kit:conf-fields }`，在 `bootstrap-data` 处写入 `Data data = 2 [(buf.validate.field).required = true]`，随后写入该组件的字段与 `config.yaml` 的 `data:` 段；后续数据组件只追加字段。interface 的 `Clients` 由 `grpc-client` 组件作为 `Bootstrap` 字段 3 添加，config 仍是根级 `clients:`。
+  - 首个声明 `Data` 字段的数据组件（postgres / redis）安装时，kit 在 `conf-messages` 处创建 `message Data { // kratos-kit:conf-fields }`，在 `bootstrap-data` 处写入 `Data data = 2`，随后写入该组件的字段与 `config.yaml` 的 `data:` 段；后续数据组件只追加字段。interface 的 `Clients` 由 `grpc-client` 组件作为 `Bootstrap` 字段 3 添加，config 仍是根级 `clients:`。
   - 消息形状与 layout 参考应用一致（`Data` 字段与配置段由组件补齐）；`Bootstrap.Validate()` 用 protovalidate；CEL 规则由组件安装时添加。
-  - `required` 与配置段同源：没有数据组件时 `Bootstrap` 不引用 `Data`，`config.yaml` 也没有 `data:`；数据组件安装后 `Data` 必填，手工删掉 `data:` 段会启动校验失败。组件的 data-init 另做 nil 兜底。
+  - 配置段与字段同源：没有数据组件时 `Bootstrap` 不引用 `Data`，`config.yaml` 也没有 `data:`；首个数据组件同时创建消息、字段与 `data:` 段。`Data data = 2` 不加 `required`：没有 `data:` 段（YAML null）时 `Data` 为 nil，由组件的 data-init 显式报错；手工删掉 `data:` 段得到明确错误而不是笼统的校验失败。
 - `configs/config.yaml`：只含 `server`；不含 `data`。数据配置由组件安装。
 - `internal/conf/helpers.go`：只提供层的 timeout 方法（service `ServerGRPC.GRPCTimeout()`，interface `ServerHTTP.HTTPTimeout()`）；`Database.ConnLifetime()` 由 postgres 组件添加。
 - `internal/server`：从 conf getter 取传输配置，调用层 timeout 方法，错误直接 `panic`；中间件含 `recovery.Recovery()` 与 `pkg/validation.Middleware()`；不做 nil 兜底分支。interface 的 `/healthz` 用 `srv.HandleFunc` 返回 200。

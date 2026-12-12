@@ -64,8 +64,19 @@ func groupSeams(entries []change) []seamGroup {
 // Fragments may carry `kratos-kit:import <path>` lines: the writer adds those
 // imports to the target's import block for every fragment that is applied
 // (newly inserted or already present).
+//
+// A `kratos-kit:conf-messages` change is the on-demand creation of an empty
+// shared message (`message <Name> { /* kratos-kit:<marker> */ }`): the message
+// is inserted at the marker before any other change runs, so later fragments
+// that insert at a marker inside the new message find it whatever order the
+// plan lists the components in.
 func renderSeams(target string, content string, changes []change, legacy bool) (string, error) {
 	lines := strings.Split(strings.TrimRight(content, "\n"), "\n")
+	for _, entry := range changes {
+		if entry.SeamMarker == "conf-messages" {
+			lines = insertMessage(lines, entry.Fragment)
+		}
+	}
 
 	// applied collects the fragments that are present in the finished target,
 	// so legacy skips do not leak their import directives into the target.
@@ -106,6 +117,15 @@ func renderSeams(target string, content string, changes []change, legacy bool) (
 			continue
 		}
 
+		if entry.SeamMarker == "conf-messages" {
+			// The message was created above; it is applied iff its body is
+			// in the target now.
+			if fragmentApplied(strings.Join(lines, "\n"), entry.Fragment) {
+				applied = append(applied, entry)
+			}
+			continue
+		}
+
 		index := indexOfMarker(lines, entry.SeamMarker)
 		if index < 0 {
 			if legacy {
@@ -125,6 +145,47 @@ func renderSeams(target string, content string, changes []change, legacy bool) (
 		lines = mergeImports(lines, fragmentImports(applied))
 	}
 	return strings.Join(lines, "\n") + "\n", nil
+}
+
+// insertMessage inserts a shared message fragment once, at the first
+// kratos-kit:conf-messages marker past the Bootstrap message. The marker line
+// stays above the message as its insertion anchor, and the fragment brings the
+// inner conf-fields marker that component fields append to.
+func insertMessage(lines []string, fragment string) []string {
+	body := fragmentBodyLines(fragment)
+	if len(body) == 0 || containsSequence(lines, body) {
+		return lines
+	}
+	start := 0
+	if bootstrap := indexOfMessage(lines, "Bootstrap"); bootstrap >= 0 {
+		start = bootstrap
+	}
+	anchor := -1
+	for i := start; i < len(lines); i++ {
+		if strings.Contains(lines[i], "kratos-kit:conf-messages") {
+			anchor = i
+			break
+		}
+	}
+	if anchor < 0 {
+		return lines
+	}
+	out := make([]string, 0, len(lines)+len(body))
+	out = append(out, lines[:anchor+1]...)
+	out = append(out, body...)
+	out = append(out, lines[anchor+1:]...)
+	return out
+}
+
+// indexOfMessage finds the line declaring a top-level proto message, or -1.
+func indexOfMessage(lines []string, name string) int {
+	for i, line := range lines {
+		fields := strings.Fields(strings.TrimSpace(line))
+		if len(fields) >= 2 && fields[0] == "message" && strings.TrimSuffix(fields[1], "{") == name {
+			return i
+		}
+	}
+	return -1
 }
 
 // fragmentImports collects the kratos-kit:import directives of a group from

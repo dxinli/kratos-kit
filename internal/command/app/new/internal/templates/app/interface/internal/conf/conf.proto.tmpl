@@ -25,9 +25,4 @@ message ServerHTTP {
   string timeout = 3;
 }
 
-// Data 是骨架期的空消息：组件（如 redis）在 conf-fields 标记处追加字段；
-// 接入层下游 client 由 grpc-client 组件在 bootstrap-fields 标记处追加
-// Clients 字段，config.yaml 仍是根级 clients:。
-message Data {
-  // kratos-kit:conf-fields
-}
+// kratos-kit:conf-messages

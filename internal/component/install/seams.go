@@ -187,9 +187,68 @@ func seamApplied(marker, current, fragment string) bool {
 	return fragmentApplied(current, fragment)
 }
 
+// dataMessageFragment is the shared Data config message kit creates on demand:
+// the first data component that declares a Data field brings the message and
+// its conf-fields marker, then components append their fields there. Data
+// stays in the shared conf.proto so every data component shares one field
+// number space.
+const dataMessageFragment = `// Data 是数据后端的配置聚合：数据组件安装时在 conf-fields 标记处追加字段，
+// config.yaml 的 data 段随之补齐。
+message Data {
+  // kratos-kit:conf-fields
+}
+`
+
+// planDataMessage plans creation of the shared Data message when a component
+// declares a Data field and the app skeleton does not have the message yet.
+// App skeletons ship no Data type (ADR-0004); old projects and apps that
+// already installed a data component keep theirs. Creation is planned at most
+// once per run, however many data components the run installs.
+func (r *run) planDataMessage(manifest component.Manifest, ch *changes) error {
+	declaresData := false
+	for _, field := range manifest.ProtoFields {
+		if field.Message == "Data" {
+			declaresData = true
+			break
+		}
+	}
+	if !declaresData || r.dataMessagePlanned {
+		return nil
+	}
+	current := r.current("internal/conf/conf.proto")
+	if hasProtoMessage(current, "Data") {
+		return nil
+	}
+	if !strings.Contains(current, "kratos-kit:conf-messages") {
+		// A pre-component (v1) project under --adopt keeps its inlined
+		// layout; adopt only registers the install.
+		if r.opts.Adopt && !r.sharedConfHasSeams() {
+			return nil
+		}
+		return fmt.Errorf("shared conf.proto has no kratos-kit:conf-messages marker, so component %q cannot create the Data message", manifest.Name)
+	}
+	ch.addSeam(manifest.Name, "internal/conf/conf.proto", "conf-messages", dataMessageFragment)
+	r.dataMessagePlanned = true
+	return nil
+}
+
+// hasProtoMessage reports whether a proto file declares the named message.
+func hasProtoMessage(content, name string) bool {
+	for _, line := range strings.Split(content, "\n") {
+		fields := strings.Fields(strings.TrimSpace(line))
+		if len(fields) >= 2 && fields[0] == "message" && strings.TrimSuffix(fields[1], "{") == name {
+			return true
+		}
+	}
+	return false
+}
+
 // confChanges renders the component conf proto and the shared conf.proto
 // import and field seams for one component.
 func (r *run) confChanges(manifest component.Manifest, ch *changes) error {
+	if err := r.planDataMessage(manifest, ch); err != nil {
+		return err
+	}
 	// Component-owned conf_<component>.proto: kit generates the header, the
 	// component template carries only the message body.
 	fsys, err := r.opts.Catalog.Open(manifest.Name)

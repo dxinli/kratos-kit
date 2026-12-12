@@ -78,10 +78,10 @@ func TestAppNewConfValidationRules(t *testing.T) {
 				"// kratos-kit:bootstrap-data",
 				"ServerGRPC grpc = 1 [(buf.validate.field).required = true];",
 				"string address = 2 [(buf.validate.field).string.min_len = 1];",
-				"// kratos-kit:conf-fields",
+				"// kratos-kit:conf-messages",
 				"// kratos-kit:conf-imports",
 			},
-			absent: []string{"Database", "max_open_conns", "driver", "Data data = 2"},
+			absent: []string{"Database", "max_open_conns", "driver", "Data data = 2", "message Data"},
 		},
 		{
 			layer: layerInterface,
@@ -91,8 +91,9 @@ func TestAppNewConfValidationRules(t *testing.T) {
 				"ServerHTTP http = 1 [(buf.validate.field).required = true];",
 				"string address = 2 [(buf.validate.field).string.min_len = 1];",
 				"// kratos-kit:bootstrap-data",
+				"// kratos-kit:conf-messages",
 			},
-			absent: []string{"Database", "message Clients", "Clients clients = ", "GRPC", "Data data = 2"},
+			absent: []string{"Database", "message Clients", "Clients clients = ", "GRPC", "Data data = 2", "message Data"},
 		},
 	}
 	for _, tc := range cases {
