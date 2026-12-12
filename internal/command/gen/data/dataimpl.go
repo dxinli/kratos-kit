@@ -8,9 +8,9 @@ import (
 	"text/template"
 )
 
-// dataImplTemplate renders data/<table>.go: the sqlcgen-backed Repo
+// dataImplTemplate renders internal/data/<table>.go: the sqlcgen-backed Repo
 // implementation of one table's CRUD.
-const dataImplTemplate = `// Package data 的数据访问（文件级归属：data 拥有 data/<table>.go）：
+const dataImplTemplate = `// Package data 的数据访问（文件级归属：data 拥有 internal/data/<table>.go）：
 // sqlc 查询 + biz.Repo 实现的表 {{.Table}}。
 package data
 
@@ -18,7 +18,7 @@ import (
 {{.ImportBlock}}
 	"{{.Module}}/{{.AppDir}}/internal/biz"
 	{{.PgxImport}}
-	"{{.Module}}/{{.AppDir}}/data/sqlcgen"
+	"{{.Module}}/{{.AppDir}}/internal/data/sqlcgen"
 )
 
 // {{.ImplName}} 用 sqlcgen 的查询实现 biz.{{.StructName}}Repo。

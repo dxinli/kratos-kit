@@ -1,5 +1,5 @@
 # sqlc — 代码生成组件：数据后端（generator = "data"），依赖 postgres。
-# migrations / sqlc.yaml / data/queries 由本组件创建（表迁移由人编写）；
+# migrations / sqlc.yaml / internal/data/queries 由本组件创建（表迁移由人编写）；
 # gen data 读取 migrations 并生成 sqlc 代码，kit 本身不运行 sqlc。
 schema = 1
 name = "sqlc"
@@ -16,7 +16,7 @@ files = [
   { src = "files/sqlc.yaml.tmpl", dst = "sqlc.yaml" },
   { src = "files/migrations/0001_init.up.sql.tmpl", dst = "migrations/0001_init.up.sql" },
   { src = "files/migrations/0001_init.down.sql.tmpl", dst = "migrations/0001_init.down.sql" },
-  { src = "files/data/queries/dummy.sql.tmpl", dst = "data/queries/dummy.sql" },
+  { src = "files/internal/data/queries/dummy.sql.tmpl", dst = "internal/data/queries/dummy.sql" },
 ]
 proto_files = []
 proto_fields = []

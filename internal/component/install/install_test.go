@@ -1,11 +1,13 @@
 package install
 
 import (
+	"path/filepath"
 	"strings"
 	"testing"
 
 	"github.com/dxinli/kratos-kit/internal/component"
 	"github.com/dxinli/kratos-kit/internal/meta"
+	"github.com/dxinli/kratos-kit/internal/tool"
 )
 
 // TestInstallPostgresFresh installs postgres into a service app and asserts
@@ -41,6 +43,7 @@ func TestInstallPostgresFresh(t *testing.T) {
 	shared := mustRead(t, root, "app/service/fulfillment/internal/conf/conf.proto")
 	for _, want := range []string{
 		"import \"app/service/fulfillment/internal/conf/conf_postgres.proto\";",
+		"Data data = 2 [(buf.validate.field).required = true];",
 		"Database database = 1 [(buf.validate.field).required = true];",
 	} {
 		if !strings.Contains(shared, want) {
@@ -55,6 +58,8 @@ func TestInstallPostgresFresh(t *testing.T) {
 		"// kratos-kit:data-fields",
 		"db *pgxpool.Pool",
 		"dataCfg *conf.Data,",
+		"if dataCfg == nil {",
+		`errors.New("data: configs/config.yaml 缺少 data 段")`,
 		"if dataCfg.Database != nil && dataCfg.Database.Source != \"\" {",
 		"if d.db != nil {",
 		"d.db.Close()",
@@ -78,12 +83,15 @@ func TestInstallPostgresFresh(t *testing.T) {
 		}
 	}
 
-	// config.yaml gains the data root key from the env-prefixed placeholder.
+	// config.yaml gains the data root key from the env-source key: the real
+	// variable is FULFILLMENT_DATA_DATABASE_SOURCE, and env.NewSource strips
+	// the prefix before resolving ${DATA_DATABASE_SOURCE:}.
 	config := mustRead(t, root, "app/service/fulfillment/configs/config.yaml")
 	for _, want := range []string{
 		"data:",
 		"  # kratos-kit:config-data",
-		`"${FULFILLMENT_DATA_DATABASE_SOURCE:}"`,
+		"FULFILLMENT_DATA_DATABASE_SOURCE",
+		`"${DATA_DATABASE_SOURCE:}"`,
 	} {
 		if !strings.Contains(config, want) {
 			t.Errorf("config.yaml lacks %q:\n%s", want, config)
@@ -212,6 +220,66 @@ func TestInstallPostgresRejectsUnregisteredExistingFiles(t *testing.T) {
 	if strings.Contains(mustRead(t, root, "kratos-kit.toml"), "postgres") {
 		t.Errorf("failed install wrote metadata")
 	}
+}
+
+// TestInstallRollbackRestoresRegeneratedArtifacts proves rollback restores the
+// compile artifacts the tool steps rewrite in place (conf.pb.go, wire_gen.go),
+// removes an artifact the run created (conf_postgres.pb.go), and restores
+// go.sum, which tidy rewrites outside the change list.
+func TestInstallRollbackRestoresRegeneratedArtifacts(t *testing.T) {
+	root := newFixtureApp(t, "fulfillment")
+	const appDir = "app/service/fulfillment"
+	const confPB = "package conf\n\n// pre-run conf artifact\n"
+	const wireGen = "package main\n\n// pre-run wire artifact\n"
+	writeFixtureFile(t, root, appDir+"/internal/conf/conf.pb.go", confPB)
+	writeFixtureFile(t, root, appDir+"/cmd/wire_gen.go", wireGen)
+	writeFixtureFile(t, root, "go.sum", "pre-run checksums\n")
+
+	runner := &artifactRunner{recordingRunner: &recordingRunner{t: t, failAt: "build"}}
+	if err := Run(installOptions(root, "fulfillment", runner, "postgres")); err == nil {
+		t.Fatal("build failure did not fail the install")
+	}
+
+	if got := mustRead(t, root, appDir+"/internal/conf/conf.pb.go"); got != confPB {
+		t.Errorf("conf.pb.go = %q, want the pre-run artifact", got)
+	}
+	if got := mustRead(t, root, appDir+"/cmd/wire_gen.go"); got != wireGen {
+		t.Errorf("wire_gen.go = %q, want the pre-run artifact", got)
+	}
+	if got := mustRead(t, root, "go.sum"); got != "pre-run checksums\n" {
+		t.Errorf("go.sum = %q, want the pre-run checksums", got)
+	}
+	assertMissing(t, root, appDir+"/internal/conf/conf_postgres.pb.go")
+}
+
+// artifactRunner simulates the in-place artifacts a real tool run rewrites:
+// buf regenerates conf.pb.go and creates conf_postgres.pb.go, wire rewrites
+// wire_gen.go, and tidy rewrites go.sum.
+type artifactRunner struct{ *recordingRunner }
+
+func (r *artifactRunner) GenerateConf(req tool.Request) error {
+	if err := r.recordingRunner.GenerateConf(req); err != nil {
+		return err
+	}
+	writeFixtureFile(r.t, req.ProjectRoot, filepath.Join(req.AppDir, "internal", "conf", "conf.pb.go"), "package conf\n\n// regenerated with postgres\n")
+	writeFixtureFile(r.t, req.ProjectRoot, filepath.Join(req.AppDir, "internal", "conf", "conf_postgres.pb.go"), "package conf\n")
+	return nil
+}
+
+func (r *artifactRunner) GenerateWire(req tool.Request) error {
+	if err := r.recordingRunner.GenerateWire(req); err != nil {
+		return err
+	}
+	writeFixtureFile(r.t, req.ProjectRoot, filepath.Join(req.AppDir, "cmd", "wire_gen.go"), "package main\n\n// regenerated\n")
+	return nil
+}
+
+func (r *artifactRunner) Tidy(req tool.Request) error {
+	if err := r.recordingRunner.Tidy(req); err != nil {
+		return err
+	}
+	writeFixtureFile(r.t, req.ProjectRoot, "go.sum", "module checksum added by tidy\n")
+	return nil
 }
 
 // TestInstallPostgresDryRun prints the plan and writes nothing.

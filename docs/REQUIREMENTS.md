@@ -30,7 +30,7 @@
 
 ```text
 kratos-kit project new <dir> --layout <path|url> [--ref <ref>] --module <path> [--name <project>] [--env-prefix <PREFIX>]
-kratos-kit project init [--layout <path|url>] [--ref <ref>]
+kratos-kit project init [--layout <path|url>] [--ref <ref>] [--reconcile]
 kratos-kit app new <name> --service|--interface [--grpc-port 9000|--http-port 8080] [--image-prefix <prefix>]
 kratos-kit app list [--json] [--check]
 kratos-kit app component list [<app>] [--json]
@@ -45,7 +45,7 @@ kratos-kit gen api <app> \
   [--dry-run|--check]
 ```
 
-- `project init` 在已有项目写元数据；`kratos-kit.toml` 已存在时报错。
+- `project init` 在已有项目写元数据；`kratos-kit.toml` 已存在时报错，除非给 `--reconcile`：后者只补扫缺失的 app 条目，保留已有 project/app/组件条目，元数据不存在时反而报错。
 - `app list` / `app component list` 只读；`--check` 只读并做漂移检查。
 - `app component add` 的位置参数是应用名 + 一个或多个组件；依赖按 DAG 自动解析，按顺序安装；重复执行幂等。
 - `gen data` / `gen api` 是子命令；`gen --service/--server/--biz/--data` 层开关注销。
@@ -121,6 +121,7 @@ kratos-kit gen api <app> \
 - 组件先留空；用户之后用 `app component add --adopt` 登记已有安装。
 - 不修改代码、不跑 buf / wire。
 - 元数据已存在时报错。
+- `--reconcile`：仅用于元数据已存在的项目，补扫 `app/<layer>/*` 并追加缺失的 app 条目；保留 project 条目和已有 app/组件条目，不更新端口/image，不猜组件，不删除条目。与 `--layout` / `--ref` 互斥。没有缺失条目时不写文件。app 同名但层不同时报错。
 
 ### 3.4 `app new`
 
@@ -141,12 +142,13 @@ kratos-kit gen api <app> \
   - `deploy/docker/<name>.Dockerfile`
   - 本单元编译产物：`internal/conf/conf.pb.go`、`api/<name>/v1/*.pb.go`、`cmd/wire_gen.go`
   - `kratos-kit.toml` 中的 app 条目（components 为空）
-- **不生成**：`Data` / `Database` 配置字段、pgx 数据层、`migrations/`、`sqlc.yaml`、`queries/`。这些由 `app component add` 安装。
+- **不生成**：`Data` / `Database` 配置字段、pgx 数据层、`migrations/`、`sqlc.yaml`、`internal/data/queries/`。这些由 `app component add` 安装。
 - `conf.proto`：
-  - `Bootstrap { Server server = 1; Data data = 2; }`；`Server` 按层是扁平 `ServerGRPC` / `ServerHTTP`。
-  - `Data` 是空消息，带 `// kratos-kit:conf-fields` 标记；不在 `app new` 时声明 `Database`。
-  - 两层都保留空 `Data`；interface 的 `Clients` 由 `grpc-client` 组件作为 `Bootstrap` 字段 3 添加，config 仍是根级 `clients:`。
-  - 消息形状与 layout 参考应用一致；`Bootstrap.Validate()` 用 protovalidate；CEL 规则由组件安装时添加。
+  - `Bootstrap { Server server = 1; }`；`Server` 按层是扁平 `ServerGRPC` / `ServerHTTP`。`app new` 不写 `Data` 消息、`Data data = 2` 或 `Clients`。
+  - 共享文件带 `// kratos-kit:conf-imports`、`// kratos-kit:bootstrap-data`、`// kratos-kit:conf-messages` 标记；`conf-messages` 是共享消息的插入点，骨架期没有 Data 类型。
+  - 首个声明 `Data` 字段的数据组件（postgres / redis）安装时，kit 在 `conf-messages` 处创建 `message Data { // kratos-kit:conf-fields }`，在 `bootstrap-data` 处写入 `Data data = 2 [(buf.validate.field).required = true]`，随后写入该组件的字段与 `config.yaml` 的 `data:` 段；后续数据组件只追加字段。interface 的 `Clients` 由 `grpc-client` 组件作为 `Bootstrap` 字段 3 添加，config 仍是根级 `clients:`。
+  - 消息形状与 layout 参考应用一致（`Data` 字段与配置段由组件补齐）；`Bootstrap.Validate()` 用 protovalidate；CEL 规则由组件安装时添加。
+  - `required` 与配置段同源：没有数据组件时 `Bootstrap` 不引用 `Data`，`config.yaml` 也没有 `data:`；数据组件安装后 `Data` 必填，手工删掉 `data:` 段会启动校验失败。组件的 data-init 另做 nil 兜底。
 - `configs/config.yaml`：只含 `server`；不含 `data`。数据配置由组件安装。
 - `internal/conf/helpers.go`：只提供层的 timeout 方法（service `ServerGRPC.GRPCTimeout()`，interface `ServerHTTP.HTTPTimeout()`）；`Database.ConnLifetime()` 由 postgres 组件添加。
 - `internal/server`：从 conf getter 取传输配置，调用层 timeout 方法，错误直接 `panic`；中间件含 `recovery.Recovery()` 与 `pkg/validation.Middleware()`；不做 nil 兜底分支。interface 的 `/healthz` 用 `srv.HandleFunc` 返回 200。
@@ -175,7 +177,8 @@ kratos-kit gen api <app> \
   - 元数据里的 app 目录不存在；
   - 目录存在但元数据没有登记；
   - 元数据里的组件缺文件或缺装配缝标记；
-  - 元数据引用了组件目录里已不存在的组件。
+  - 元数据引用了组件目录里已不存在的组件；
+  - 目录里存在组件的特征文件但元数据没有登记该组件：只报告漂移并提示 `app component add <app> <component> --adopt`，不自动登记。
 - 不比较 `port` / `image` 与 `config.yaml` / Compose 片段里的值。
 - 旧项目豁免：`conf.proto` 没有任何 `kratos-kit:` 标记的应用视为 v1 项目（`--adopt` 登记），`--check` 不检查其组件文件与装配缝，只检查 app 目录与组件名是否仍存在。
 
@@ -209,7 +212,8 @@ Kratos contrib（registry、config、tracing、metrics、auth、encoding、error
   3. 元数据无、组件文件不存在：正常安装。
   4. 元数据无、但组件文件已存在：报错；`--adopt` 只登记并补装配缝，不重写叶子文件。
 - 版本策略：`go.mod` / `mise.toml` 已有条目原样保留，不覆盖、不升级；缺失时写入组件目录默认版本；低于组件声明的 `min_version` 时报错并给出升级命令。
-- 安装内容：按组件清单写叶子文件、`conf_<component>.proto`、共享 `conf.proto` 的 import 与字段、`config.yaml` 的 data 段、`data.go` 装配项、`wire.go` / `main.go` / server 中间件链、`go.mod` / `mise.toml`。
+- 安装内容：按组件清单写叶子文件、`conf_<component>.proto`、共享 `conf.proto` 的 import 与字段（含首个数据组件按需创建 `Data` 消息）、`config.yaml` 的 data / clients 段、`data.go` 装配项、`wire.go` / `main.go` / server 中间件链、`go.mod` / `mise.toml`。
+- `grpc-client` 只安装 Clients 壳与接缝：`conf_grpc_client.proto` 的空 `Clients` 消息、`Bootstrap` 字段 3、`configs/config.yaml` 的 `clients:` 根、`data.go` 的 `data-downstreams` 标记与 `clientsCfg *conf.Clients` 参数、`wire.go` / `main.go` 接线。它不在 `Data` 里放连接 map，也不统一关闭；强类型下游字段、适配器与 endpoint 由 `gen data --downstream` 生成。
 - 执行顺序：内存渲染 → 快照 → 写盘 → `buf generate --path`（如改 proto）→ `go tool wire` → `go mod tidy` → `go build ./...` → 写元数据。
 - 失败回滚：恢复快照、删除新建文件；外部下载与模块缓存不回滚并报告。
 - `--dry-run` 打印将写的文件、proto 字段、依赖与工具变更；`--check` 不写，未安装或有漂移时非零退出。
@@ -226,7 +230,7 @@ data 生成按组件分派：
 **schema 读取（service 应用）**
 
 - 用 sqlc 读 `migrations/*.sql`：工具生成临时 `sqlc.yaml`，`schema` 指向 migrations，`queries` 放一个 dummy `SELECT 1`，开 `emit_pointers_for_null_types`，运行 `sqlc generate`。
-- `migrations/`、`sqlc.yaml`、`data/queries/` 由 `app component add sqlc` 创建；表迁移由人编写。`gen data` 不创建 `sqlc.yaml`。
+- `migrations/`、`sqlc.yaml`、`internal/data/queries/` 由 `app component add sqlc` 创建；表迁移由人编写。`gen data` 不创建 `sqlc.yaml`。
 - 表名从 migrations 的 `CREATE TABLE` 扫描；列、Go 类型、可空性从临时生成的 `models.go` 读取。
 - 不引入 `pg_query_go`、不连接 PG。
 - 不符合约定的表（复合主键、找不到主键）直接报错，Repo 手写。
@@ -257,8 +261,8 @@ data 生成按组件分派：
 - 输出，按表：
   - `biz/repo.go`：领域结构体 + Repo 接口
   - `internal/data/<table>.go`：完整 CRUD 实现（与 data.go 同包，wire 的 ProviderSet 同包引用，避免跨包循环）
-  - `data/queries/<table>.sql`：sqlc 查询
-  - `data/data.go`：数据自身的 ProviderSet 条目
+  - `internal/data/queries/<table>.sql`：sqlc 查询
+  - `internal/data/data.go`：数据自身的 ProviderSet 条目
   - 编译产物：跑 `wire` 更新 `cmd/wire_gen.go`
 - 不写 `conf.proto` / `config.yaml`；`Data.Database` 与 `data.database` 由 postgres 组件负责。
 
@@ -268,10 +272,10 @@ data 生成按组件分派：
 - 输出，按下游 RPC 服务：
   - `biz/repo.go`：视图结构体 + 下游 Repo 接口
   - 视图字段类型：标量直传；`google.protobuf.Timestamp` → `*time.Time`；enum → `string`；其他 message → `any`（复杂字段手写补齐），保证骨架可编译
-  - `internal/data/<downstream>.go`：gRPC client/conn、方法实现、`toBiz` 转换；无注解/复杂 RPC 的 TODO 骨架签名与 Repo 接口一致
-  - `data/data.go`：数据自身的 ProviderSet 条目
-  - `internal/conf/conf_grpc_client.proto`：在 `Clients` 的 `kratos-kit:clients-fields` 标记处追加强类型 message + 字段（字段号取当前最大号 +1）；`Clients` 本身由 `grpc-client` 组件作为 `Bootstrap` 字段 3 添加
-  - `configs/config.yaml`：对应 endpoint
+  - `internal/data/<service>.go`：按 RPC service 命名的适配器（`StoreService` → `store.go`），独占 `v1.<Service>Client` 与 `*grpc.ClientConn`；方法实现、`toBiz` 转换；无注解/复杂 RPC 的 TODO 骨架签名与 Repo 接口一致。两个下游应用有同名 service 时升级为 `<downstream>_<service>.go`，类型/字段/构造器用 `<downstream><Service>` 前缀。
+  - `internal/data/data.go`：每个适配器一个强类型字段（`store *storeRepo`）、`data-init` 初始化、`data-close` 关闭、ProviderSet 条目；不使用 `map[string]*grpc.ClientConn`。
+  - `internal/conf/conf_grpc_client.proto`：在 `Clients` 的 `kratos-kit:clients-fields` 标记处追加强类型 message + 字段（字段号取当前最大号 +1）；`Clients` 壳由 `grpc-client` 组件作为 `Bootstrap` 字段 3 添加
+  - `configs/config.yaml`：对应 endpoint；首次生成时把组件的 `clients: {}` 展开为块
   - 跑 `buf generate --path` 与 `wire`
 - interface 应用不生成表 CRUD。
 
@@ -331,10 +335,10 @@ components/postgres/
 
 ### 4.2 装配缝与配置 proto
 
-- 共享 `conf.proto` 保留 `Bootstrap`、`Server`、`Data`；`Data` 是空消息，带 `// kratos-kit:conf-fields` 标记，`import` 块带 `// kratos-kit:conf-imports` 标记。
+- 共享 `conf.proto` 保留 `Bootstrap`、`Server` 与 `// kratos-kit:conf-messages` 插入点；`import` 块带 `// kratos-kit:conf-imports` 标记，`Bootstrap` 带 `// kratos-kit:bootstrap-data` 标记。`Data` 消息由首个数据组件安装时创建，带 `// kratos-kit:conf-fields` 标记；骨架期不存在。
 - 每个组件配置 message 放在 `internal/conf/conf_<component>.proto`；kit 生成 `syntax` / `package` / `go_package` / imports 文件头。
-- kit 在共享文件加 import 与字段行；`Bootstrap` 的字段号 1、2 保留给 `server`、`data`，组件字段从 3 起；同一消息内字段号不得重复。
-- 其他装配缝：`internal/data/data.go` 的 providers / data-fields / data-params / data-init / data-close；`configs/config.yaml` 的 config-data；`internal/conf/conf_grpc_client.proto` 的 clients-fields；`internal/conf/conf.proto` 的 bootstrap-fields（`Bootstrap` 字段）；`internal/data/data.go` 的 data-downstreams（`Data` 内的下游适配器字段）；`cmd/wire.go` / `cmd/main.go` 的 wire 参数与组合根；`server/grpc.go` / `http.go` 的中间件链。
+- kit 在共享文件加 import 与字段行；`Bootstrap` 的字段号 1、2 保留给 `server`、`data`，组件与 `clients` 字段从 3 起；同一消息内字段号不得重复。
+- 其他装配缝：`internal/data/data.go` 的 providers / data-fields / data-params / data-init / data-close；`configs/config.yaml` 的 config-data；`internal/conf/conf_grpc_client.proto` 的 clients-fields；`internal/conf/conf.proto` 的 bootstrap-data（共享 Data 字段）、bootstrap-fields（组件自己的 `Bootstrap` 字段）与 conf-messages（共享消息创建）；`internal/data/data.go` 的 data-downstreams（`Data` 内的下游适配器字段）；`cmd/wire.go` / `cmd/main.go` 的 wire 参数与组合根；`server/grpc.go` / `http.go` 的中间件链。
 - 所有装配缝都是追加式的：标记位于它扩展的构造内部，片段行插在标记之后；`config-data` 在根键缺失时创建根键（`config-data-root` 指令选择 `data` 之外的根，如 `clients`）并在根内放标记。片段已应用（每个非指令、非空行都已出现）时跳过，因此多组件可叠加在同一文件、重跑幂等。
 - 标记之外的内容不由组件修改；失败或删除组件时撤销叶子文件、import、字段与装配项。
 
@@ -356,13 +360,13 @@ v1 不启用外部组件安装：不暴露 `--from`，只读内置组件目录�
 | 模块 | 拥有的文件 | 批量命令 |
 | --- | --- | --- |
 | app new | 核心骨架、`deploy/compose/services/<name>.yml`、`deploy/docker/<name>.Dockerfile`、元数据 app 条目、初始编译产物 | `app new` |
-| 组件 | `data/<component>.go`、`internal/conf/conf_<component>.proto`、`conf.proto` 的 import/字段、`config.yaml` 的 data 段、`data.go` / `wire.go` / `main.go` / server 装配缝、`go.mod` / `mise.toml` 条目 | `app component add` |
-| data | `biz/repo.go`、`internal/data/<table>.go`、`data/queries/*.sql`、`data/data.go` 的 ProviderSet 条目、下游 `internal/data/<downstream>.go` 与 `Clients` 字段/config | `gen data` |
+| 组件 | `internal/data/<component>.go`、`internal/conf/conf_<component>.proto`（含 `conf_grpc_client.proto` 的 Clients 壳）、`conf.proto` 的 import/字段（含按需创建的 `Data` 消息与 `Clients` 字段）、`config.yaml` 的 data / clients 段、`internal/data/data.go` / `wire.go` / `main.go` / server 装配缝、`go.mod` / `mise.toml` 条目 | `app component add` |
+| data | `biz/repo.go`、`internal/data/<table>.go`、`internal/data/queries/*.sql`、`internal/data/data.go` 的 ProviderSet 条目、下游 `internal/data/<service>.go` 与 `Data` 的强类型字段、`Clients` 下游 message/字段与 endpoint | `gen data` |
 | api | `api/<app>/v1/*.proto`、`biz/<service>.go`、`service/<service>.go`、`server/*`、`biz/biz.go`、`service/service.go` | `gen api` |
 
-- 文件级归属，不是目录级：`data/data.go` 的骨架归 app new，组件与 data 只改自己的装配项；`data/<resource>.go` 归组件或 data。
+- 文件级归属，不是目录级：`internal/data/data.go` 的骨架归 app new，组件与 data 只改自己的装配项；`internal/data/<resource>.go` 归组件或 data。
 - api 只读 `biz/repo.go` 的接口与结构体；不写 conf/config，不写 `data/`。
-- data 不写 api 文件；组件已安装 conf/config 的 schema，表模式不再改。
+- data 不写 api 文件；组件已安装 conf/config 的 schema，表模式不再改。下游模式由 gen data 追加 `Clients` 下游 message/字段、endpoint 与强类型 `Data` 字段；`Data` 不使用连接 map。
 - 编译产物不再固定归 `app new`：任何修改 proto 或装配缝的命令负责跑 buf / wire、更新 `conf.pb.go` / `*.pb.go` / `wire_gen.go`，并纳入回滚。
 - `biz/repo.go` 每服务一个：`app/<layer>/<svc>/internal/biz/repo.go`；放领域结构体 + Repo 接口。不是 DTO；DTO 转换在 `service`。
 
@@ -386,13 +390,13 @@ v1 不启用外部组件安装：不暴露 `--from`，只读内置组件目录�
 - 只补缺失文件与方法；已有实现不覆盖。
 - `biz/repo.go` 采用追加式生成：只追加缺失的结构体、接口、方法；手写类型可直接写在 `repo.go`，不建 `repo_custom.go`。schema 变更只报告差异，不自动改已有声明。
 - service 应用：`app component add postgres sqlc` → `gen data` → `gen api`；data 先跑，api 后跑；data 单独可编译。
-- interface 应用：`app component add grpc-client` → `gen data --downstream`；`Clients` 字段与 endpoint 同源，data 单独可编译。
+- interface 应用：`app component add grpc-client` → `gen data --downstream`；`Clients` 壳与 endpoint 同源，适配器按 RPC service 命名并各自独占连接，data 单独可编译。
 - `app component add` 的四种安装状态见 3.6；重复执行不产生重复文件、字段或 ProviderSet 条目。
 - 元数据只在命令成功结束后写入；失败不得留下半登记的 app 或组件。
 
 ## 8. 测试
 
-- 单元：名称校验、注解解析、文件归属、追加式 AST、主键/类型映射、Compose 片段、命令解析；元数据读写与规范化、组件清单校验、装配缝插入、proto 文件头/import/字段号合并、安装状态、版本策略、路径逃逸、`app list --check` 漂移、Dockerfile 渲染。
+- 单元：名称校验、注解解析、文件归属、追加式 AST、主键/类型映射、Compose 片段、命令解析；元数据读写与规范化、组件清单校验、装配缝插入、proto 文件头/import/字段号合并、安装状态、版本策略、路径逃逸、`app list --check` 漂移、Dockerfile 渲染；`Data` 消息按需创建（骨架无 Data，首个数据组件创建，后续组件幂等）；下游适配器按 RPC service 命名、同名升级、`Data` 无连接 map。
 - golden：`project new` 项目骨架（排除、改写、`tools/kratos-kit/templates/**` 不复制、layout 元数据不复制、`kratos-kit.toml`）；`app new` service/interface 核心树（含 Dockerfile、Compose、最小 `data.go`、conf 标记）；`project init`；`app component add` 四个 v1 组件；`app list` 表格与 JSON；`gen data`（fixture `models.go` + 约定）；`gen api`（有/无注解、keyset、update_mask、自动补 CRUD proto）。
 - 集成：生成到临时目录，`go build ./...`（或 `go vet`），二次执行幂等，`--check` 通过/漂移失败，`--dry-run` 不写；模拟 buf/wire 失败验证回滚；验证 stale `conf.pb.go` 能被 `--check` 发现。
 - `app new` 后在生成项目里执行 `go build ./...`；`make gen && make build` 作为 layout 侧验收。
@@ -402,13 +406,13 @@ v1 不启用外部组件安装：不暴露 `--from`，只读内置组件目录�
 ## 9. 验收场景
 
 1. `project new --layout` 生成项目骨架：`api/`、`app/`、`deploy/compose/services/` 为空；`tools/kratos-kit/templates/` 不存在；layout 自带的 `kratos-kit.toml` 不复制；写出的元数据含 project 与 layout。
-2. `app new <name> --service` / `--interface` 生成核心骨架、conf/config、Compose 片段、Dockerfile、最小 `data.go`、本单元编译产物与元数据条目；在生成项目里 `go build ./...` 通过。
+2. `app new <name> --service` / `--interface` 生成核心骨架、conf/config、Compose 片段、Dockerfile、最小 `data.go`、本单元编译产物与元数据条目；`conf.proto` 不含 Data 消息或 Data 字段；在生成项目里 `go build ./...` 通过。
 3. `project init` 在已有 layout 项目写出元数据；`app list` 能列出应用；`app list --check` 在目录缺失或组件缺文件时非零退出。
-4. `app component add <app> postgres sqlc`：自动带 postgres；生成 `conf_postgres.proto`、`data/postgres.go`、`Data.Database`、`data.database`、`sqlc.yaml`、`migrations/`、`queries/`；`go build ./...` 通过；重复执行幂等；元数据记录组件。
+4. `app component add <app> postgres sqlc`：自动带 postgres；生成 `conf_postgres.proto`、`internal/data/postgres.go`、`Data.Database`、`data.database`、`sqlc.yaml`、`migrations/`、`internal/data/queries/`；`go build ./...` 通过；重复执行幂等；元数据记录组件。
 5. 组件层限制：interface 加 postgres、service 加 grpc-client 报错；`sqlc` 自动解析 `postgres`；循环依赖报错。
 6. `gen data <app> --all`：不修改 conf/config；生成 `biz/repo.go`、`internal/data/<table>.go`、queries、ProviderSet 条目；跑 wire 后可编译。
 7. `gen api <app> --all`：先为缺失 Repo 生成 CRUD proto，再处理全部 proto；跑 buf + wire；有注解生成 service → usecase → Repo 链路，无注解出 TODO 骨架。
-8. `app component add <app> grpc-client` 后 `gen data <app> --downstream fulfillment.Fulfillment`：生成强类型 `Clients` 字段、endpoint、下游适配器；data 单独可编译。
+8. `app component add <app> grpc-client` 后 `gen data <app> --downstream fulfillment.StoreService`：安装完壳即可启动（`clients: {}`）；生成 `Clients` 强类型字段、endpoint、`Data.store` 与 `store.go`，适配器独占连接；同名 service 升级为 `<downstream>_<service>.go`；data 单独可编译。
 9. `app list --check` 不把 port/image 与 conf/compose 的值差异当漂移；只在登记表与文件系统结构不一致时失败。
 10. 安装失败（模拟 buf / wire / go build 失败）回滚文件与元数据；`--dry-run` 不写；`--check` 不写且能发现漂移。
 11. 版本策略：`go.mod` / `mise.toml` 已有版本保持不变；缺失时写入默认版本；低于最小版本时报错。

@@ -14,6 +14,7 @@ import (
 	"github.com/dxinli/kratos-kit/internal/gomod"
 	"github.com/dxinli/kratos-kit/internal/meta"
 	"github.com/dxinli/kratos-kit/internal/rewrite"
+	"github.com/dxinli/kratos-kit/internal/snapshot"
 	"github.com/dxinli/kratos-kit/internal/tool"
 )
 
@@ -109,7 +110,7 @@ func findDataGenerator(catalog component.Catalog, app meta.App) (component.Manif
 		}
 	}
 	if len(found) == 0 {
-		return component.Manifest{}, fmt.Errorf("app %q has no data generator component; run `kratos-kit app component add %s sqlc` first", app.Name, app.Name)
+		return component.Manifest{}, fmt.Errorf("app %q has no data generator component; run `kratos-kit app list --check` to detect an unregistered install, then re-register it with `kratos-kit app component add %s sqlc --adopt`, or install it with `kratos-kit app component add %s sqlc`", app.Name, app.Name, app.Name)
 	}
 	if len(found) > 1 {
 		return component.Manifest{}, fmt.Errorf("app %q has multiple data generator components (%s); one is expected", app.Name, strings.Join(found, ", "))
@@ -125,7 +126,7 @@ func findPostgres(catalog component.Catalog, app meta.App) (component.Manifest, 
 			return catalog.Manifest(c.Name)
 		}
 	}
-	return component.Manifest{}, fmt.Errorf("app %q has no postgres component; run `kratos-kit app component add %s postgres` first", app.Name, app.Name)
+	return component.Manifest{}, fmt.Errorf("app %q has no postgres component; run `kratos-kit app list --check` to detect an unregistered install, then re-register it with `kratos-kit app component add %s postgres --adopt`, or install it with `kratos-kit app component add %s postgres`", app.Name, app.Name, app.Name)
 }
 
 // genRun carries one gen data run (table or downstream mode): the planned
@@ -152,7 +153,7 @@ type genRun struct {
 	// run restores what it changed and removes every file it created —
 	// including the tool artifacts (sqlc models, wire_gen, conf.pb.go) that
 	// no change entry tracks.
-	preContents map[string][]byte
+	preContents *snapshot.Snapshot
 }
 
 // tablePlan is one table's generation inputs after the migration and models
@@ -317,7 +318,7 @@ func (r *genRun) implData(p tablePlan) dataImplData {
 // sqlc code and re-runs wire (and builds, proving the generated layer
 // compiles).
 func (r *genRun) execute(tables []table) error {
-	r.preContents = snapshotTree(r.root, r.appDir)
+	r.preContents = snapshot.Take(r.root, []string{r.appDir}, nil)
 	if err := r.planTables(tables, "queries"); err != nil {
 		return err
 	}
@@ -424,66 +425,8 @@ func (r *genRun) applyAndSnapshot() error {
 // get their old bytes back, created files (including tool artifacts) are
 // removed, and directories the run emptied are pruned.
 func (r *genRun) rollback() {
-	restoreTree(r.root, r.appDir, r.preContents)
-}
-
-// snapshotTree records every file under dir with its content, keyed by
-// project-relative slash path. It is the authority a failed run rolls back
-// to, including the artifacts tools rewrite outside the change list.
-func snapshotTree(root, dir string) map[string][]byte {
-	snapshot := map[string][]byte{}
-	_ = filepath.WalkDir(filepath.Join(root, filepath.FromSlash(dir)), func(path string, entry os.DirEntry, err error) error {
-		if err != nil || entry.IsDir() {
-			return nil
-		}
-		rel := filepath.ToSlash(strings.TrimPrefix(path, root+string(filepath.Separator)))
-		if data, err := os.ReadFile(path); err == nil {
-			snapshot[rel] = data
-		}
-		return nil
-	})
-	return snapshot
-}
-
-// restoreTree rewrites every snapshotted file, removes files created since
-// the snapshot, and prunes directories the run emptied.
-func restoreTree(root, dir string, snapshot map[string][]byte) {
-	if snapshot == nil {
-		return
-	}
-	for rel, data := range snapshot {
-		_ = os.WriteFile(filepath.Join(root, filepath.FromSlash(rel)), data, 0o644)
-	}
-	full := filepath.Join(root, filepath.FromSlash(dir))
-	_ = filepath.WalkDir(full, func(path string, entry os.DirEntry, err error) error {
-		if err != nil || entry.IsDir() {
-			return nil
-		}
-		rel := filepath.ToSlash(strings.TrimPrefix(path, root+string(filepath.Separator)))
-		if _, ok := snapshot[rel]; !ok {
-			_ = os.Remove(path)
-		}
-		return nil
-	})
-	pruneEmptyDirs(full)
-}
-
-// pruneEmptyDirs removes directories below dir that are now empty.
-func pruneEmptyDirs(dir string) {
-	var dirs []string
-	_ = filepath.WalkDir(dir, func(path string, entry os.DirEntry, err error) error {
-		if err != nil || !entry.IsDir() {
-			return nil
-		}
-		dirs = append(dirs, path)
-		return nil
-	})
-	sort.Sort(sort.Reverse(sort.StringSlice(dirs)))
-	for _, path := range dirs {
-		entries, err := os.ReadDir(path)
-		if err == nil && len(entries) == 0 {
-			_ = os.Remove(path)
-		}
+	if err := r.preContents.Restore(); err != nil && r.opts.Stderr != nil {
+		fmt.Fprintf(r.opts.Stderr, "rollback: %v\n", err)
 	}
 }
 
@@ -516,7 +459,7 @@ func (r *genRun) check() error {
 				drifted = true
 			}
 		}
-		modelsPath := filepath.ToSlash(filepath.Join(r.appDir, "data", "sqlcgen", "models.go"))
+		modelsPath := filepath.ToSlash(filepath.Join(r.appDir, "internal", "data", "sqlcgen", "models.go"))
 		if _, err := os.Stat(filepath.Join(r.root, filepath.FromSlash(modelsPath))); err != nil {
 			fmt.Fprintf(r.opts.Stdout, "drift: %s is missing\n", modelsPath)
 			drifted = true
@@ -555,7 +498,7 @@ func (r *genRun) reportWritten() {
 // loadModels reads the app's sqlc models.go; a missing file means sqlc has
 // never run, which is a drift the report names.
 func (r *genRun) loadModels() ([]modelTable, error) {
-	path := filepath.ToSlash(filepath.Join(r.appDir, "data", "sqlcgen", "models.go"))
+	path := filepath.ToSlash(filepath.Join(r.appDir, "internal", "data", "sqlcgen", "models.go"))
 	if _, err := os.Stat(filepath.Join(r.root, filepath.FromSlash(path))); err != nil {
 		return nil, fmt.Errorf("%s is missing; run `app component add %s sqlc` and gen data once to generate it", path, r.opts.App.Name)
 	}
@@ -566,7 +509,7 @@ func (r *genRun) loadModels() ([]modelTable, error) {
 // in the documented order: preflight, conf, api, wire, tidy, build. Any
 // failure rolls the whole run back.
 func (r *genRun) apply() error {
-	r.preContents = snapshotTree(r.opts.ProjectRoot, r.appDir)
+	r.preContents = snapshot.Take(r.opts.ProjectRoot, []string{r.appDir}, nil)
 	fail := func(err error) error {
 		r.rollback()
 		return err

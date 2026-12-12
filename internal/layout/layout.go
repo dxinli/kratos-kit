@@ -5,6 +5,7 @@
 package layout
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"os/exec"
@@ -58,9 +59,16 @@ func Resolve(spec, ref string) (*Source, error) {
 	return loadLocalLayout(spec)
 }
 
-// cloneGitLayout performs a full clone into a temporary directory and, when ref
-// is set, checks out that branch, tag or commit and verifies it resolves to a
-// commit. The temporary clone is removed on every failure path; the caller owns
+// cloneGitLayout fetches a git URL layout into a temporary directory at depth
+// 1. It initialises an empty repository and fetches the requested ref (the
+// remote HEAD when ref is empty) instead of calling git clone: clone --branch
+// accepts only branch and tag names, not commit ids, and an explicit fetch
+// downloads exactly one commit instead of the layout's history.
+//
+// A commit id the server will not serve by want (abbreviated ids, servers with
+// uploadpack.allowReachableSHA1InWant off) falls back to a full fetch resolved
+// locally, preserving the pre-shallow behaviour at the cost of a slow path.
+// The temporary clone is removed on every failure path; the caller owns
 // cleanup on success.
 func cloneGitLayout(url, ref string) (*Source, error) {
 	tmp, err := os.MkdirTemp("", "kratos-kit-layout-*")
@@ -73,17 +81,23 @@ func cloneGitLayout(url, ref string) (*Source, error) {
 		return nil, err
 	}
 
-	if _, err := gitOutput("", "clone", "--quiet", "--", url, tmp); err != nil {
+	if _, err := gitOutput("", "init", "--quiet", tmp); err != nil {
+		return fail(fmt.Errorf("initialise temporary clone for layout %s: %v", url, err))
+	}
+	if _, err := gitOutput(tmp, "remote", "add", "origin", "--", url); err != nil {
 		return fail(fmt.Errorf("clone layout %s: %v", url, err))
 	}
-	if ref != "" {
-		commit, err := resolveGitRef(tmp, url, ref)
-		if err != nil {
-			return fail(err)
-		}
-		if _, err := gitOutput(tmp, "checkout", "--quiet", "--detach", commit); err != nil {
-			return fail(fmt.Errorf("checkout --ref %q in layout %s: %v", ref, url, err))
-		}
+
+	refspec := ref
+	if refspec == "" {
+		refspec = "HEAD"
+	}
+	target, err := fetchLayoutRef(tmp, url, refspec, ref)
+	if err != nil {
+		return fail(err)
+	}
+	if _, err := gitOutput(tmp, "checkout", "--quiet", "--detach", target); err != nil {
+		return fail(fmt.Errorf("checkout --ref %q in layout %s: %v", ref, url, err))
 	}
 	if _, err := gitOutput(tmp, "rev-parse", "--verify", "HEAD^{commit}"); err != nil {
 		return fail(fmt.Errorf("layout %s does not resolve to a commit: %v", url, err))
@@ -91,13 +105,44 @@ func cloneGitLayout(url, ref string) (*Source, error) {
 	return &Source{root: canonicalPath(tmp), url: url, ref: ref, cleanup: cleanup}, nil
 }
 
-// resolveGitRef maps a user-supplied branch, tag or commit in a fresh clone to
-// a commit SHA. Branches are fetched into refs/remotes/origin/* by clone, so a
-// plain branch name needs the remote-tracking fallback to resolve.
+// fetchLayoutRef fetches refspec at depth 1 and returns the revision to check
+// out. A ref the remote does not advertise is reported as a bad --ref rather
+// than a transport failure; a commit id the shallow fetch cannot serve goes
+// through fullFetchCommit.
+func fetchLayoutRef(root, url, refspec, ref string) (string, error) {
+	if _, err := gitOutput(root, "fetch", "--quiet", "--depth", "1", "--no-tags", "origin", "--", refspec); err != nil {
+		if ref != "" && looksLikeCommitID(ref) {
+			return fullFetchCommit(root, url, ref)
+		}
+		if ref != "" && remoteRefMissing(root, ref) {
+			return "", fmt.Errorf("--ref %q not found in layout %s", ref, url)
+		}
+		return "", fmt.Errorf("clone layout %s: %v", url, err)
+	}
+	return "FETCH_HEAD", nil
+}
+
+// fullFetchCommit is the slow path for a commit id the shallow fetch could not
+// serve: it fetches every branch and tag at full depth and resolves ref
+// locally, the way a full clone used to. It keeps abbreviated commit ids
+// working and keeps full ids working on servers that reject want-by-SHA.
+func fullFetchCommit(root, url, ref string) (string, error) {
+	if _, err := gitOutput(root, "fetch", "--quiet", "--no-tags", "origin",
+		"+refs/heads/*:refs/remotes/origin/*", "+refs/tags/*:refs/tags/*"); err != nil {
+		return "", fmt.Errorf("clone layout %s: %v", url, err)
+	}
+	return resolveGitRef(root, url, ref)
+}
+
+// resolveGitRef maps a branch, tag or abbreviated commit id in a full fetch to
+// a commit SHA. Branches are fetched into refs/remotes/origin/*, so a plain
+// branch name needs the remote-tracking fallback to resolve.
 func resolveGitRef(root, url, ref string) (string, error) {
 	candidates := []string{ref + "^{commit}"}
 	if !strings.HasPrefix(ref, "refs/") {
-		candidates = append(candidates, "refs/remotes/origin/"+ref+"^{commit}")
+		candidates = append(candidates,
+			"refs/remotes/origin/"+ref+"^{commit}",
+			"refs/tags/"+ref+"^{commit}")
 	}
 	for _, candidate := range candidates {
 		out, err := gitOutput(root, "rev-parse", "--verify", "--quiet", candidate)
@@ -106,6 +151,31 @@ func resolveGitRef(root, url, ref string) (string, error) {
 		}
 	}
 	return "", fmt.Errorf("--ref %q not found in layout %s", ref, url)
+}
+
+// looksLikeCommitID reports whether ref is a full or abbreviated hex object id
+// rather than a branch or tag name.
+func looksLikeCommitID(ref string) bool {
+	if len(ref) < 4 || len(ref) > 40 {
+		return false
+	}
+	for i := 0; i < len(ref); i++ {
+		c := ref[i]
+		if (c < '0' || c > '9') && (c < 'a' || c > 'f') && (c < 'A' || c > 'F') {
+			return false
+		}
+	}
+	return true
+}
+
+// remoteRefMissing distinguishes a mistyped --ref from a transport failure by
+// asking the remote whether it advertises a matching ref. Only the remote's
+// "no match" exit code counts as missing: a failing ls-remote (credentials,
+// network) keeps the fetch error, which names the underlying cause.
+func remoteRefMissing(root, ref string) bool {
+	err := exec.Command("git", "-C", root, "ls-remote", "--exit-code", "--", "origin", ref).Run()
+	exitErr, ok := errors.AsType[*exec.ExitError](err)
+	return ok && exitErr.ExitCode() == 2
 }
 
 // RequireGit fails early with an actionable error when the git executable is

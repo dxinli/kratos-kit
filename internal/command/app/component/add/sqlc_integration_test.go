@@ -61,7 +61,7 @@ func TestComponentAddSqlcBuilds(t *testing.T) {
 		"sqlc.yaml",
 		"migrations/0001_init.up.sql",
 		"migrations/0001_init.down.sql",
-		"data/queries/dummy.sql",
+		"internal/data/queries/dummy.sql",
 		"internal/conf/conf_postgres.proto",
 		"internal/data/postgres.go",
 	} {
@@ -77,10 +77,10 @@ func TestComponentAddSqlcBuilds(t *testing.T) {
 	for _, want := range []string{
 		"version: \"2\"",
 		"schema: migrations",
-		"queries: data/queries",
+		"queries: internal/data/queries",
 		"engine: postgresql",
 		"package: sqlcgen",
-		"out: data/sqlcgen",
+		"out: internal/data/sqlcgen",
 		"sql_package: pgx/v5",
 	} {
 		if !strings.Contains(string(yaml), want) {

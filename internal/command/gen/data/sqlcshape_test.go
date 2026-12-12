@@ -25,12 +25,12 @@ func TestSqlcAcceptsGeneratedQueries(t *testing.T) {
 	genWriteFile(t, root, "sqlc.yaml", `version: "2"
 sql:
   - schema: app/service/fulfillment/migrations
-    queries: app/service/fulfillment/data/queries
+    queries: app/service/fulfillment/internal/data/queries
     engine: postgresql
     gen:
       go:
         package: sqlcgen
-        out: app/service/fulfillment/data/sqlcgen
+        out: app/service/fulfillment/internal/data/sqlcgen
         sql_package: pgx/v5
         emit_pointers_for_null_types: true
 `)
@@ -64,7 +64,7 @@ CREATE TABLE stores (
 		if err != nil {
 			t.Fatalf("render %s: %v", td.Table, err)
 		}
-		genWriteFile(t, root, filepath.Join("app", "service", "fulfillment", "data", "queries", td.Snake+".sql"), content)
+		genWriteFile(t, root, filepath.Join("app", "service", "fulfillment", "internal", "data", "queries", td.Snake+".sql"), content)
 	}
 
 	cmd := exec.Command(sqlc, "generate")
@@ -74,14 +74,14 @@ CREATE TABLE stores (
 	}
 
 	for _, base := range []string{"stores", "orders"} {
-		queriesSQL := genReadFile(t, filepath.Join(root, "app", "service", "fulfillment", "data", "sqlcgen", base+".sql.go"))
+		queriesSQL := genReadFile(t, filepath.Join(root, "app", "service", "fulfillment", "internal", "data", "sqlcgen", base+".sql.go"))
 		for _, want := range []string{"func (q *Queries) Get" + newTableNameData(base).Pascal, "List" + newTableNameData(base).Pascal + "s"} {
 			if !strings.Contains(queriesSQL, want) {
 				t.Errorf("sqlc %s.sql.go lacks %q:\n%s", base, want, queriesSQL)
 			}
 		}
 	}
-	models := genReadFile(t, filepath.Join(root, "app", "service", "fulfillment", "data", "sqlcgen", "models.go"))
+	models := genReadFile(t, filepath.Join(root, "app", "service", "fulfillment", "internal", "data", "sqlcgen", "models.go"))
 	t.Logf("MODELS:\n%s", models)
 	for _, want := range []string{
 		"type Store struct {",

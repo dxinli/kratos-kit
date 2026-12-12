@@ -296,8 +296,10 @@ func TestComponentAddRedisServiceBuilds(t *testing.T) {
 	if err != nil {
 		t.Fatalf("read config.yaml: %v", err)
 	}
-	if !strings.Contains(string(config), "DEMO_DATA_REDIS_ADDR") {
-		t.Errorf("config.yaml lacks the env-prefixed data section after install:\n%s", config)
+	for _, want := range []string{"DEMO_DATA_REDIS_ADDR", `"${DATA_REDIS_ADDR:127.0.0.1:6379}"`} {
+		if !strings.Contains(string(config), want) {
+			t.Errorf("config.yaml lacks %q after install:\n%s", want, config)
+		}
 	}
 
 	if out, err := runCommand(t, root, "go", "build", "./..."); err != nil {
@@ -377,8 +379,10 @@ func TestComponentAddRedisInterfaceBuilds(t *testing.T) {
 	if err != nil {
 		t.Fatalf("read config.yaml: %v", err)
 	}
-	if !strings.Contains(string(config), "DEMO_DATA_REDIS_ADDR") {
-		t.Errorf("config.yaml lacks the env-prefixed data section after install:\n%s", config)
+	for _, want := range []string{"DEMO_DATA_REDIS_ADDR", `"${DATA_REDIS_ADDR:127.0.0.1:6379}"`} {
+		if !strings.Contains(string(config), want) {
+			t.Errorf("config.yaml lacks %q after install:\n%s", want, config)
+		}
 	}
 
 	if out, err := runCommand(t, root, "go", "build", "./..."); err != nil {

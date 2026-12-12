@@ -209,6 +209,15 @@ func checkRegistry(rec meta.Record, root string, catalog component.Catalog, stde
 				drifts = append(drifts, drift{app: app.Name, note: fmt.Sprintf("component %q is missing files or assembly seams: %s", c.Name, strings.Join(missing, ", "))})
 			}
 		}
+		// The opposite direction: component files on disk that the registry
+		// does not record. Files are evidence of an install, but registering
+		// them stays an explicit --adopt decision, so --check only reports
+		// the drift and the recovery command.
+		for _, name := range unregisteredComponents(root, app, catalog) {
+			drifts = append(drifts, drift{app: app.Name, note: fmt.Sprintf(
+				"component %q has files under %s but is not recorded in %s; run `kratos-kit app component add %s %s --adopt` to register it",
+				name, appPath(app), meta.FileName, app.Name, name)})
+		}
 	}
 
 	// A directory under a layer that the registry does not describe is
@@ -276,4 +285,60 @@ func missingComponentFiles(root string, app meta.App, manifest component.Manifes
 		}
 	}
 	return missing
+}
+
+// unregisteredComponents lists the catalog components whose owned files exist
+// under the app directory but which the app record does not list. A deleted
+// [[app.component]] entry leaves the files in place, so the install still
+// builds while gen data refuses it as missing; --check reports that state and
+// leaves registering it to an explicit --adopt.
+func unregisteredComponents(root string, app meta.App, catalog component.Catalog) []string {
+	if catalog == nil {
+		return nil
+	}
+	dir := filepath.Join(root, filepath.FromSlash(appPath(app)))
+	var names []string
+	for _, name := range catalog.Components() {
+		if appHasComponent(app.Components, name) {
+			continue
+		}
+		manifest, err := catalog.Manifest(name)
+		if err != nil {
+			continue
+		}
+		if componentFilesPresent(dir, manifest) {
+			names = append(names, name)
+		}
+	}
+	sort.Strings(names)
+	return names
+}
+
+// componentFilesPresent reports whether any file the manifest owns exists.
+// Any owned file is enough to demand the explicit adopt review; it does not
+// claim the install is complete (missingComponentFiles checks that side).
+func componentFilesPresent(dir string, manifest component.Manifest) bool {
+	files := make([]string, 0, len(manifest.Files)+len(manifest.ProtoFiles))
+	for _, file := range manifest.Files {
+		files = append(files, file.Dst)
+	}
+	for _, file := range manifest.ProtoFiles {
+		files = append(files, file.Dst)
+	}
+	for _, dst := range files {
+		if _, err := os.Stat(filepath.Join(dir, filepath.FromSlash(dst))); err == nil {
+			return true
+		}
+	}
+	return false
+}
+
+// appHasComponent reports whether the app record lists name.
+func appHasComponent(comps []meta.Component, name string) bool {
+	for _, c := range comps {
+		if c.Name == name {
+			return true
+		}
+	}
+	return false
 }

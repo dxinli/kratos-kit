@@ -100,6 +100,7 @@ func TestInstallRedisFresh(t *testing.T) {
 	shared := mustRead(t, root, "app/service/fulfillment/internal/conf/conf.proto")
 	for _, want := range []string{
 		"import \"app/service/fulfillment/internal/conf/conf_redis.proto\";",
+		"Data data = 2 [(buf.validate.field).required = true];",
 		"Redis redis = 2 [(buf.validate.field).required = true];",
 	} {
 		if !strings.Contains(shared, want) {
@@ -114,6 +115,8 @@ func TestInstallRedisFresh(t *testing.T) {
 		"// kratos-kit:data-fields",
 		"rdb *redis.Client",
 		"dataCfg *conf.Data,",
+		"if dataCfg == nil {",
+		`errors.New("data: configs/config.yaml 缺少 data 段")`,
 		"if dataCfg.Redis != nil && dataCfg.Redis.Addr != \"\" {",
 		"if d.rdb != nil {",
 		"_ = d.rdb.Close()",
@@ -137,11 +140,14 @@ func TestInstallRedisFresh(t *testing.T) {
 		}
 	}
 
-	// config.yaml gains the data root key with the env-prefixed addr.
+	// config.yaml gains the data root key from the env-source key: the real
+	// variable is FULFILLMENT_DATA_REDIS_ADDR, and env.NewSource strips the
+	// prefix before resolving ${DATA_REDIS_ADDR:...}.
 	config := mustRead(t, root, "app/service/fulfillment/configs/config.yaml")
 	for _, want := range []string{
 		"  # kratos-kit:config-data",
-		`"${FULFILLMENT_DATA_REDIS_ADDR:127.0.0.1:6379}"`,
+		"FULFILLMENT_DATA_REDIS_ADDR",
+		`"${DATA_REDIS_ADDR:127.0.0.1:6379}"`,
 	} {
 		if !strings.Contains(config, want) {
 			t.Errorf("config.yaml lacks %q:\n%s", want, config)
@@ -184,6 +190,7 @@ func TestInstallRedisIntoInterfaceApp(t *testing.T) {
 	shared := mustRead(t, root, "app/interface/staff/internal/conf/conf.proto")
 	for _, want := range []string{
 		"import \"app/interface/staff/internal/conf/conf_redis.proto\";",
+		"Data data = 2 [(buf.validate.field).required = true];",
 		"Redis redis = 2 [(buf.validate.field).required = true];",
 	} {
 		if !strings.Contains(shared, want) {
@@ -193,8 +200,11 @@ func TestInstallRedisIntoInterfaceApp(t *testing.T) {
 	if data := mustRead(t, root, "app/interface/staff/internal/data/data.go"); !strings.Contains(data, "dataCfg *conf.Data,") {
 		t.Errorf("interface data.go data-params seam not applied:\n%s", data)
 	}
-	if config := mustRead(t, root, "app/interface/staff/configs/config.yaml"); !strings.Contains(config, "STAFF_DATA_REDIS_ADDR") {
-		t.Errorf("interface config.yaml lacks the env-prefixed data section:\n%s", config)
+	config := mustRead(t, root, "app/interface/staff/configs/config.yaml")
+	for _, want := range []string{"STAFF_DATA_REDIS_ADDR", `"${DATA_REDIS_ADDR:127.0.0.1:6379}"`} {
+		if !strings.Contains(config, want) {
+			t.Errorf("interface config.yaml lacks %q:\n%s", want, config)
+		}
 	}
 	if wire := mustRead(t, root, "app/interface/staff/cmd/wire.go"); !strings.Contains(wire, "dataCfg *conf.Data,") {
 		t.Errorf("interface wire.go signature unchanged:\n%s", wire)

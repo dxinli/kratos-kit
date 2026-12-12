@@ -10,7 +10,7 @@ option go_package = "{{.Module}}/app/{{.Layer}}/{{.Name}}/internal/conf;conf";
 // Bootstrap 是 configs/config.yaml 的根，结构由本文件生成，默认值留在 YAML。
 message Bootstrap {
   Server server = 1 [(buf.validate.field).required = true];
-  Data data = 2 [(buf.validate.field).required = true];
+  // kratos-kit:bootstrap-data
 }
 
 message Server {

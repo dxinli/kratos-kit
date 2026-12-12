@@ -1,6 +1,7 @@
 package init
 
 import (
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -22,8 +23,9 @@ import (
 // --layout is recorded as a project-root-relative path; a git URL is recorded
 // with its resolved ref and commit, the same way project new records it.
 type initOptions struct {
-	layout string
-	ref    string
+	layout    string
+	ref       string
+	reconcile bool
 }
 
 // NewCommand returns the kratos-kit project init command.
@@ -37,7 +39,11 @@ fragments) and write the project registry kratos-kit.toml.
 
 Kit writes the registry; humans and agents read it. Components are left
 empty: use "kratos-kit app component add --adopt" to register existing
-component installations afterwards.`,
+component installations afterwards.
+
+--reconcile applies to a registry that already exists: it adds app entries
+the file system has but the registry does not describe, preserving the
+project entry and every existing app and component entry.`,
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			// Runtime errors are single-line; only usage errors print usage.
@@ -48,26 +54,38 @@ component installations afterwards.`,
 	}
 	cmd.Flags().StringVar(&opts.layout, "layout", "", "layout source: local path (relative to project root) or git URL")
 	cmd.Flags().StringVar(&opts.ref, "ref", "", "git ref for a remote layout (not supported for local layouts)")
+	cmd.Flags().BoolVar(&opts.reconcile, "reconcile", false, "add app entries missing from an existing registry; existing entries are preserved")
 	return cmd
 }
 
 // runInit takes over an existing project: it locates the project root by
 // walking up from the working directory to the nearest go.mod, infers
 // project and app entries from the filesystem, and writes kratos-kit.toml.
-// It refuses when a registry already exists, and never modifies code.
+// It refuses when a registry already exists unless --reconcile is set, and
+// never modifies code.
 func runInit(opts initOptions, stdout, stderr io.Writer) error {
 	root, err := gomod.FindProjectRoot(".")
 	if err != nil {
 		return err
 	}
-	if _, statErr := os.Stat(meta.ProjectRoot(root)); statErr == nil {
-		return fmt.Errorf("%s already exists; project init refuses to overwrite an existing registry (remove it to re-register)", meta.FileName)
-	}
-
 	module, err := gomod.Module(root)
 	if err != nil {
 		return err
 	}
+
+	existing, err := meta.Load(meta.ProjectRoot(root))
+	switch {
+	case err == nil:
+		if !opts.reconcile {
+			return fmt.Errorf("%s already exists; project init refuses to overwrite an existing registry (use --reconcile to add missing app entries, or remove it to re-register)", meta.FileName)
+		}
+		return reconcileRegistry(root, module, existing, opts, stdout)
+	case !errors.Is(err, meta.ErrMetadataMissing):
+		return err
+	case opts.reconcile:
+		return fmt.Errorf("%s does not exist; run `kratos-kit project init` without --reconcile first", meta.FileName)
+	}
+
 	project, err := initProject(root, module, opts)
 	if err != nil {
 		return err
@@ -88,6 +106,45 @@ func runInit(opts initOptions, stdout, stderr io.Writer) error {
 	}
 
 	printInitSummary(stdout, rec)
+	return nil
+}
+
+// reconcileRegistry adds app entries the filesystem has but the existing
+// registry does not describe. The project entry and every existing app and
+// component entry stand verbatim; components remain an explicit --adopt
+// decision. The registry is written only when an app entry is added, so a
+// reconcile with nothing to do stays byte-identical.
+func reconcileRegistry(root, module string, rec meta.Record, opts initOptions, stdout io.Writer) error {
+	if opts.layout != "" || opts.ref != "" {
+		return fmt.Errorf("project init --reconcile preserves the existing project entry; --layout and --ref are not allowed")
+	}
+	apps, err := scanApps(root, module)
+	if err != nil {
+		return err
+	}
+	added := make([]string, 0, len(apps))
+	for _, app := range apps {
+		if existing := rec.AppByName(app.Name); existing != nil {
+			if existing.Layer != app.Layer {
+				return fmt.Errorf("app %q is registered as %s but its directory is app/%s/%s; reconcile will not change the layer", app.Name, existing.Layer, app.Layer, app.Name)
+			}
+			continue
+		}
+		rec.Apps = append(rec.Apps, app)
+		added = append(added, app.Name)
+	}
+	if len(added) > 0 {
+		if err := meta.WriteFile(meta.ProjectRoot(root), rec); err != nil {
+			return err
+		}
+	}
+
+	printInitSummary(stdout, rec)
+	if len(added) == 0 {
+		fmt.Fprintln(stdout, "Reconcile: no missing app entries")
+	} else {
+		fmt.Fprintf(stdout, "Reconcile: registered %s\n", strings.Join(added, ", "))
+	}
 	return nil
 }
 

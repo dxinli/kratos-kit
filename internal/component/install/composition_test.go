@@ -90,7 +90,14 @@ func assertComposedServiceData(t *testing.T, root string) {
 		}
 	}
 	config := mustRead(t, root, "app/service/fulfillment/configs/config.yaml")
-	for _, want := range []string{"database:", "redis:", "FULFILLMENT_DATA_DATABASE_SOURCE", "FULFILLMENT_DATA_REDIS_ADDR"} {
+	for _, want := range []string{
+		"database:",
+		"redis:",
+		"FULFILLMENT_DATA_DATABASE_SOURCE",
+		"FULFILLMENT_DATA_REDIS_ADDR",
+		`"${DATA_DATABASE_SOURCE:}"`,
+		`"${DATA_REDIS_ADDR:127.0.0.1:6379}"`,
+	} {
 		if got := countNormalized(config, want); got != 1 {
 			t.Errorf("config.yaml has %q %d times, want exactly 1:\n%s", want, got, config)
 		}
@@ -168,7 +175,12 @@ func assertComposedInterfaceData(t *testing.T, root string) {
 		}
 	}
 	config := mustRead(t, root, "app/interface/staff/configs/config.yaml")
-	for _, want := range []string{"data:", "clients:", "STAFF_DATA_REDIS_ADDR"} {
+	for _, want := range []string{
+		"data:",
+		"clients:",
+		"STAFF_DATA_REDIS_ADDR",
+		`"${DATA_REDIS_ADDR:127.0.0.1:6379}"`,
+	} {
 		if got := countNormalized(config, want); got != 1 {
 			t.Errorf("config.yaml has %q %d times, want exactly 1:\n%s", want, got, config)
 		}

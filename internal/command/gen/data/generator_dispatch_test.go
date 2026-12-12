@@ -70,7 +70,7 @@ source = "embedded"
 	appDir := filepath.Join(root, "app", "service", "fulfillment")
 	for _, rel := range []string{
 		"internal/data/stores.go",
-		"data/queries/stores.sql",
+		"internal/data/queries/stores.sql",
 	} {
 		if _, err := os.Stat(filepath.Join(appDir, filepath.FromSlash(rel))); err == nil {
 			t.Errorf("%s written before the generator dispatch failed", rel)
