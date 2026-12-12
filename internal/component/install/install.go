@@ -126,6 +126,10 @@ type run struct {
 	// manifests is the resolved component order of this run, dependencies
 	// first, used for metadata registration under --adopt.
 	manifests []component.Manifest
+	// dataMessagePlanned reports whether this run already planned creation of
+	// the shared Data config message, so several data components in one
+	// install create it once.
+	dataMessagePlanned bool
 }
 
 // installData is the template value shared by component-owned templates and

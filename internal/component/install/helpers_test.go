@@ -304,9 +304,7 @@ message ServerGRPC {
   string timeout = 3;
 }
 
-message Data {
-  // kratos-kit:conf-fields
-}
+// kratos-kit:conf-messages
 `
 
 const configYAML = `server:
@@ -478,9 +476,7 @@ message ServerHTTP {
   string timeout = 3;
 }
 
-message Data {
-  // kratos-kit:conf-fields
-}
+// kratos-kit:conf-messages
 `
 
 const interfaceConfigYAML = `server:

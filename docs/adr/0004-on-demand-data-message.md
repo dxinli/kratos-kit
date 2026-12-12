@@ -1,6 +1,6 @@
 # 按需创建共享 Data 配置消息
 
-`app new` 不再生成空的 `message Data`。应用创建时并不知道是否需要数据后端，空消息只是中间态；共享 `conf.proto` 只保留 `Bootstrap`、`Server`、`conf-imports`、`bootstrap-data` 与 `conf-messages` 标记。首个声明 `Data` 字段的数据组件（postgres / redis）安装时，由 kit 在 `conf-messages` 处创建 `message Data { // kratos-kit:conf-fields }`，在 `bootstrap-data` 处写入 `Data data = 2 [(required)]`，随后写入该组件的字段与 `data:` 配置段；后续数据组件只追加字段。Data 始终留在共享文件里，字段号集中在一处；`Bootstrap` 的 1/2 继续保留给 `server` / `data`，组件字段从 3 起。
+`app new` 不再生成空的 `message Data`。应用创建时并不知道是否需要数据后端，空消息只是中间态；共享 `conf.proto` 只保留 `Bootstrap`、`Server`、`conf-imports`、`bootstrap-data` 与 `conf-messages` 标记。首个声明 `Data` 字段的数据组件（postgres / redis）安装时，由 kit 在 `conf-messages` 处创建 `message Data { // kratos-kit:conf-fields }`，在 `bootstrap-data` 处写入 `Data data = 2`，随后写入该组件的字段与 `data:` 配置段；后续数据组件只追加字段。Data 始终留在共享文件里，字段号集中在一处；`Bootstrap` 的 1/2 继续保留给 `server` / `data`，组件字段从 3 起。`Data` 字段不加 `required`：骨架期没有 `data:` 段时该字段为 nil；加 `required` 会让骨架或删掉 `data:` 段的项目启动即校验失败，而不是由组件 data-init 报出可诊断的错误。
 
 **Status**: accepted (2026-12-13). 修订 ADR-0002 与 ADR-0003 中“骨架保留空 Data 消息”的表述。
 

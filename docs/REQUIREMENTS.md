@@ -146,9 +146,9 @@ kratos-kit gen api <app> \
 - `conf.proto`：
   - `Bootstrap { Server server = 1; }`；`Server` 按层是扁平 `ServerGRPC` / `ServerHTTP`。`app new` 不写 `Data` 消息、`Data data = 2` 或 `Clients`。
   - 共享文件带 `// kratos-kit:conf-imports`、`// kratos-kit:bootstrap-data`、`// kratos-kit:conf-messages` 标记；`conf-messages` 是共享消息的插入点，骨架期没有 Data 类型。
-  - 首个声明 `Data` 字段的数据组件（postgres / redis）安装时，kit 在 `conf-messages` 处创建 `message Data { // kratos-kit:conf-fields }`，在 `bootstrap-data` 处写入 `Data data = 2 [(buf.validate.field).required = true]`，随后写入该组件的字段与 `config.yaml` 的 `data:` 段；后续数据组件只追加字段。interface 的 `Clients` 由 `grpc-client` 组件作为 `Bootstrap` 字段 3 添加，config 仍是根级 `clients:`。
+  - 首个声明 `Data` 字段的数据组件（postgres / redis）安装时，kit 在 `conf-messages` 处创建 `message Data { // kratos-kit:conf-fields }`，在 `bootstrap-data` 处写入 `Data data = 2`，随后写入该组件的字段与 `config.yaml` 的 `data:` 段；后续数据组件只追加字段。interface 的 `Clients` 由 `grpc-client` 组件作为 `Bootstrap` 字段 3 添加，config 仍是根级 `clients:`。
   - 消息形状与 layout 参考应用一致（`Data` 字段与配置段由组件补齐）；`Bootstrap.Validate()` 用 protovalidate；CEL 规则由组件安装时添加。
-  - `required` 与配置段同源：没有数据组件时 `Bootstrap` 不引用 `Data`，`config.yaml` 也没有 `data:`；数据组件安装后 `Data` 必填，手工删掉 `data:` 段会启动校验失败。组件的 data-init 另做 nil 兜底。
+  - 配置段与字段同源：没有数据组件时 `Bootstrap` 不引用 `Data`，`config.yaml` 也没有 `data:`；首个数据组件同时创建消息、字段与 `data:` 段。`Data data = 2` 不加 `required`：没有 `data:` 段（YAML null）时 `Data` 为 nil，由组件的 data-init 显式报错；手工删掉 `data:` 段得到明确错误而不是笼统的校验失败。
 - `configs/config.yaml`：只含 `server`；不含 `data`。数据配置由组件安装。
 - `internal/conf/helpers.go`：只提供层的 timeout 方法（service `ServerGRPC.GRPCTimeout()`，interface `ServerHTTP.HTTPTimeout()`）；`Database.ConnLifetime()` 由 postgres 组件添加。
 - `internal/server`：从 conf getter 取传输配置，调用层 timeout 方法，错误直接 `panic`；中间件含 `recovery.Recovery()` 与 `pkg/validation.Middleware()`；不做 nil 兜底分支。interface 的 `/healthz` 用 `srv.HandleFunc` 返回 200。
@@ -213,7 +213,7 @@ Kratos contrib（registry、config、tracing、metrics、auth、encoding、error
   4. 元数据无、但组件文件已存在：报错；`--adopt` 只登记并补装配缝，不重写叶子文件。
 - 版本策略：`go.mod` / `mise.toml` 已有条目原样保留，不覆盖、不升级；缺失时写入组件目录默认版本；低于组件声明的 `min_version` 时报错并给出升级命令。
 - 安装内容：按组件清单写叶子文件、`conf_<component>.proto`、共享 `conf.proto` 的 import 与字段（含首个数据组件按需创建 `Data` 消息）、`config.yaml` 的 data / clients 段、`data.go` 装配项、`wire.go` / `main.go` / server 中间件链、`go.mod` / `mise.toml`。
-- `grpc-client` 只安装 Clients 壳与接缝：`conf_grpc_client.proto` 的空 `Clients` 消息、`Bootstrap` 字段 3、`configs/config.yaml` 的 `clients:` 根、`data.go` 的 `data-downstreams` 标记与 `clientsCfg *conf.Clients` 参数、`wire.go` / `main.go` 接线。它不在 `Data` 里放连接 map，也不统一关闭；强类型下游字段、适配器与 endpoint 由 `gen data --downstream` 生成。
+- `grpc-client` 只安装 Clients 壳与接缝：`conf_grpc_client.proto` 的空 `Clients` 消息、`Bootstrap` 字段 3、`configs/config.yaml` 的 `clients: {}` 根（内联空映射，YAML null 会让 required 的 `Clients` 校验失败）、`data.go` 的 `data-downstreams` 标记与 `clientsCfg *conf.Clients` 参数、`wire.go` / `main.go` 接线；不装 leaf 文件、不装 `data-close`。它不在 `Data` 里放连接 map，也不统一关闭；强类型下游字段、适配器、连接与 endpoint 由 `gen data --downstream` 生成。
 - 执行顺序：内存渲染 → 快照 → 写盘 → `buf generate --path`（如改 proto）→ `go tool wire` → `go mod tidy` → `go build ./...` → 写元数据。
 - 失败回滚：恢复快照、删除新建文件；外部下载与模块缓存不回滚并报告。
 - `--dry-run` 打印将写的文件、proto 字段、依赖与工具变更；`--check` 不写，未安装或有漂移时非零退出。
@@ -274,7 +274,7 @@ data 生成按组件分派：
   - 视图字段类型：标量直传；`google.protobuf.Timestamp` → `*time.Time`；enum → `string`；其他 message → `any`（复杂字段手写补齐），保证骨架可编译
   - `internal/data/<service>.go`：按 RPC service 命名的适配器（`StoreService` → `store.go`），独占 `v1.<Service>Client` 与 `*grpc.ClientConn`；方法实现、`toBiz` 转换；无注解/复杂 RPC 的 TODO 骨架签名与 Repo 接口一致。两个下游应用有同名 service 时升级为 `<downstream>_<service>.go`，类型/字段/构造器用 `<downstream><Service>` 前缀。
   - `internal/data/data.go`：每个适配器一个强类型字段（`store *storeRepo`）、`data-init` 初始化、`data-close` 关闭、ProviderSet 条目；不使用 `map[string]*grpc.ClientConn`。
-  - `internal/conf/conf_grpc_client.proto`：在 `Clients` 的 `kratos-kit:clients-fields` 标记处追加强类型 message + 字段（字段号取当前最大号 +1）；`Clients` 壳由 `grpc-client` 组件作为 `Bootstrap` 字段 3 添加
+  - `internal/conf/conf_grpc_client.proto`：每个下游应用追加强类型 message（`fulfillment` → `message Fulfillment`）与 `Clients` 字段（字段号取当前最大号 +1）；`Clients` 壳由 `grpc-client` 组件作为 `Bootstrap` 字段 3 添加。`Clients` 按下游应用分组（endpoint 是应用级），`Data` 字段与适配器按 RPC service 命名
   - `configs/config.yaml`：对应 endpoint；首次生成时把组件的 `clients: {}` 展开为块
   - 跑 `buf generate --path` 与 `wire`
 - interface 应用不生成表 CRUD。

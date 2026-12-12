@@ -24,15 +24,14 @@ func TestNewGeneratesCoreOnlySkeleton(t *testing.T) {
 
 			confProto := apptest.MustRead(t, filepath.Join(root, confDir, "conf.proto"))
 			apptest.AssertContains(t, confProto, "Server server = 1")
-			// app new writes no data config: Bootstrap has no Data field, and
-			// the empty Data message is only the shared container a data
-			// component fills. The field and its required rule arrive with
-			// the component, like grpc-client's Clients.
+			// app new writes no data config and no Data type: the app does not
+			// know it needs a data backend. The Data message and the Data
+			// data = 2 field arrive on demand with the first data component.
 			apptest.AssertNotContains(t, confProto, "Data data = 2")
-			apptest.AssertContains(t, confProto, "message Data {")
+			apptest.AssertNotContains(t, confProto, "message Data")
+			apptest.AssertNotContains(t, confProto, "conf-fields")
 			apptest.AssertContains(t, confProto, "// kratos-kit:bootstrap-data")
-			// Data is an empty message extended by components at the marker.
-			apptest.AssertContains(t, confProto, "// kratos-kit:conf-fields")
+			apptest.AssertContains(t, confProto, "// kratos-kit:conf-messages")
 			apptest.AssertContains(t, confProto, "// kratos-kit:conf-imports")
 			apptest.AssertNotContains(t, confProto, "Database")
 			apptest.AssertNotContains(t, confProto, "driver")

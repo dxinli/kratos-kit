@@ -64,8 +64,19 @@ func groupSeams(entries []change) []seamGroup {
 // Fragments may carry `kratos-kit:import <path>` lines: the writer adds those
 // imports to the target's import block for every fragment that is applied
 // (newly inserted or already present).
+//
+// A `kratos-kit:conf-messages` change is the on-demand creation of an empty
+// shared message (`message <Name> { /* kratos-kit:<marker> */ }`): the message
+// is inserted at the marker before any other change runs, so later fragments
+// that insert at a marker inside the new message find it whatever order the
+// plan lists the components in.
 func renderSeams(target string, content string, changes []change, legacy bool) (string, error) {
 	lines := strings.Split(strings.TrimRight(content, "\n"), "\n")
+	for _, entry := range changes {
+		if entry.SeamMarker == "conf-messages" {
+			lines = insertMessage(lines, entry.Fragment)
+		}
+	}
 
 	// applied collects the fragments that are present in the finished target,
 	// so legacy skips do not leak their import directives into the target.
@@ -79,6 +90,12 @@ func renderSeams(target string, content string, changes []change, legacy bool) (
 			}
 			index, rootFound := configDataMarkerIndex(lines, rootKey)
 			if index >= 0 {
+				if len(fragmentBodyLines(entry.Fragment)) > 0 && index == configRootIndex(lines, rootKey) {
+					// The root key is an inline empty mapping (`clients: {}`)
+					// and a fragment is about to add entries: expand it to a
+					// block so the entries sit inside the root key.
+					lines, index = expandConfigRoot(lines, index, rootKey, "kratos-kit:"+entry.SeamMarker)
+				}
 				if !fragmentApplied(strings.Join(lines, "\n"), entry.Fragment) {
 					lines = insertAfter(lines, index, entry.Fragment)
 				}
@@ -100,9 +117,25 @@ func renderSeams(target string, content string, changes []change, legacy bool) (
 			if len(lines) > 0 {
 				lines = append(lines, "")
 			}
-			lines = append(lines, rootKey+":", "  # "+marker)
-			lines = append(lines, fragmentBodyLines(entry.Fragment)...)
+			if len(fragmentBodyLines(entry.Fragment)) == 0 {
+				// A body-less root (the grpc-client shell's `clients`) must
+				// be a present empty mapping, not YAML null: a required
+				// Clients message would fail validation on null.
+				lines = append(lines, rootKey+": {}  # "+marker)
+			} else {
+				lines = append(lines, rootKey+":", "  # "+marker)
+				lines = append(lines, fragmentBodyLines(entry.Fragment)...)
+			}
 			applied = append(applied, entry)
+			continue
+		}
+
+		if entry.SeamMarker == "conf-messages" {
+			// The message was created above; it is applied iff its body is
+			// in the target now.
+			if fragmentApplied(strings.Join(lines, "\n"), entry.Fragment) {
+				applied = append(applied, entry)
+			}
 			continue
 		}
 
@@ -125,6 +158,47 @@ func renderSeams(target string, content string, changes []change, legacy bool) (
 		lines = mergeImports(lines, fragmentImports(applied))
 	}
 	return strings.Join(lines, "\n") + "\n", nil
+}
+
+// insertMessage inserts a shared message fragment once, at the first
+// kratos-kit:conf-messages marker past the Bootstrap message. The marker line
+// stays above the message as its insertion anchor, and the fragment brings the
+// inner conf-fields marker that component fields append to.
+func insertMessage(lines []string, fragment string) []string {
+	body := fragmentBodyLines(fragment)
+	if len(body) == 0 || containsSequence(lines, body) {
+		return lines
+	}
+	start := 0
+	if bootstrap := indexOfMessage(lines, "Bootstrap"); bootstrap >= 0 {
+		start = bootstrap
+	}
+	anchor := -1
+	for i := start; i < len(lines); i++ {
+		if strings.Contains(lines[i], "kratos-kit:conf-messages") {
+			anchor = i
+			break
+		}
+	}
+	if anchor < 0 {
+		return lines
+	}
+	out := make([]string, 0, len(lines)+len(body))
+	out = append(out, lines[:anchor+1]...)
+	out = append(out, body...)
+	out = append(out, lines[anchor+1:]...)
+	return out
+}
+
+// indexOfMessage finds the line declaring a top-level proto message, or -1.
+func indexOfMessage(lines []string, name string) int {
+	for i, line := range lines {
+		fields := strings.Fields(strings.TrimSpace(line))
+		if len(fields) >= 2 && fields[0] == "message" && strings.TrimSuffix(fields[1], "{") == name {
+			return i
+		}
+	}
+	return -1
 }
 
 // fragmentImports collects the kratos-kit:import directives of a group from
@@ -269,15 +343,14 @@ func configDataRootKey(fragment string) (string, error) {
 // block. The second return reports whether the root key exists at all, so the
 // caller can tell "no section yet" from "hand-edited section without marker".
 func configDataMarkerIndex(lines []string, rootKey string) (int, bool) {
-	root := -1
-	for i, line := range lines {
-		if isTopLevelLine(line) && strings.TrimSpace(line) == rootKey+":" {
-			root = i
-			break
-		}
-	}
+	root := configRootIndex(lines, rootKey)
 	if root < 0 {
 		return -1, false
+	}
+	// A body-less root is written inline (`clients: {}  # marker`), so the
+	// marker may sit on the root line itself.
+	if strings.Contains(lines[root], "kratos-kit:config-data") {
+		return root, true
 	}
 	for i := root + 1; i < len(lines); i++ {
 		if isTopLevelLine(lines[i]) {
@@ -288,6 +361,33 @@ func configDataMarkerIndex(lines []string, rootKey string) (int, bool) {
 		}
 	}
 	return -1, true
+}
+
+// configRootIndex finds the line declaring one top-level YAML root key, in
+// block form (`clients:`) or inline empty-mapping form (`clients: {}`), or -1.
+func configRootIndex(lines []string, rootKey string) int {
+	prefix := rootKey + ":"
+	for i, line := range lines {
+		if !isTopLevelLine(line) {
+			continue
+		}
+		trimmed := strings.TrimSpace(line)
+		if trimmed == prefix || strings.HasPrefix(trimmed, prefix+" ") {
+			return i
+		}
+	}
+	return -1
+}
+
+// expandConfigRoot rewrites an inline empty root (`clients: {}  # marker`) as a
+// block root (`clients:` + indented marker) so entries can be inserted inside
+// it, returning the new lines and the marker's new index.
+func expandConfigRoot(lines []string, root int, rootKey, marker string) ([]string, int) {
+	out := make([]string, 0, len(lines)+1)
+	out = append(out, lines[:root]...)
+	out = append(out, rootKey+":", "  # "+marker)
+	out = append(out, lines[root+1:]...)
+	return out, root + 1
 }
 
 // isTopLevelLine reports whether a YAML line starts a top-level key (column

@@ -143,6 +143,9 @@ type genRun struct {
 
 	// planned holds one plan per generated table, sorted by table name.
 	planned []tablePlan
+	// appTargets maps one downstream application (`fulfillment`) to the
+	// service-derived adapter target its Clients field resolves to (store).
+	appTargets map[string]string
 	// changes holds the materialized file writes in order.
 	changes []rewrite.Change
 	// plannedContent maps each file this run plans to write to its planned

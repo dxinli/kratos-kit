@@ -55,8 +55,13 @@ func runGenDataDownstream(cmd *cobra.Command, root string, app meta.App, opts da
 		module:  module,
 	}
 
+	targets := planAdapterTargets(root, r.appDir, entries)
+	r.appTargets = map[string]string{}
 	for _, entry := range entries {
-		if err := r.addDownstream(entry); err != nil {
+		r.appTargets[entry.DownstreamApp] = targets[downstreamKey(entry)]
+	}
+	for _, entry := range entries {
+		if err := r.addDownstream(entry, targets[downstreamKey(entry)]); err != nil {
 			return err
 		}
 	}

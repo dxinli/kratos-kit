@@ -42,14 +42,14 @@ func TestGenDataDownstreamGeneratesAdapter(t *testing.T) {
 
 	// The data layer gains the downstream adapter: typed gRPC client, conn,
 	// Repo methods and the wire providers entry.
-	adapter := mustRead2(t, filepath.Join(appDir, "internal", "data", "fulfillment.go"))
+	adapter := mustRead2(t, filepath.Join(appDir, "internal", "data", "store.go"))
 	for _, want := range []string{
 		"// Package data 的下游适配器：fulfillment.StoreService 的出站 gRPC client。",
-		"type fulfillmentRepo struct {",
+		"type storeRepo struct {",
 		"client v1.StoreServiceClient",
 		"conn   *grpc.ClientConn",
-		"func NewFulfillmentRepo(d *Data) biz.StoreRepo",
-		"func newFulfillmentRepo(cfg *conf.Clients_Fulfillment) (*fulfillmentRepo, error)",
+		"func NewStoreRepo(d *Data) biz.StoreRepo",
+		"func newStoreRepo(cfg *conf.Clients_Fulfillment) (*storeRepo, error)",
 	} {
 		assertContains2(t, adapter, want)
 	}
@@ -82,10 +82,10 @@ func TestGenDataDownstreamGeneratesAdapter(t *testing.T) {
 	// data.go assembles the adapter: field, init, close, providers.
 	data := mustRead2(t, filepath.Join(appDir, "internal", "data", "data.go"))
 	for _, want := range []string{
-		"fulfillment *fulfillmentRepo",
-		"fulfillment, err := newFulfillmentRepo(clientsCfg.Fulfillment)",
-		"if d.fulfillment != nil {",
-		"NewFulfillmentRepo,",
+		"store *storeRepo",
+		"store, err := newStoreRepo(clientsCfg.Fulfillment)",
+		"if d.store != nil {",
+		"NewStoreRepo,",
 	} {
 		assertContains2(t, data, want)
 	}
@@ -190,14 +190,14 @@ func TestGenDataDryRunPrintsPlan(t *testing.T) {
 		t.Fatalf("dry run exit code = %d", code)
 	}
 	for _, want := range []string{
-		"data/fulfillment.go",
+		"data/store.go",
 		"internal/biz/repo.go",
 		"adapter",
 		"repo",
 	} {
 		assertContains2(t, stdout, want)
 	}
-	if _, err := readOptional(filepath.Join(root, genFixtureAppDir(), "internal", "data", "fulfillment.go")); err == nil {
+	if _, err := readOptional(filepath.Join(root, genFixtureAppDir(), "internal", "data", "store.go")); err == nil {
 		t.Errorf("dry run wrote files")
 	}
 }
@@ -245,3 +245,98 @@ clients:
 		t.Errorf("endpoint landed under the data root:\n%s", config)
 	}
 }
+
+// TestGenDataDownstreamExpandsInlineClientsRoot covers the grpc-client shell's
+// body-less config root: `clients: {}` becomes a block before the first
+// endpoint, keeping the endpoint under clients rather than under data.
+func TestGenDataDownstreamExpandsInlineClientsRoot(t *testing.T) {
+	root := newDownstreamProject(t)
+	appDir := filepath.Join(root, genFixtureAppDir())
+	configPath := filepath.Join(appDir, "configs", "config.yaml")
+	inline := strings.Replace(configYAMLFixture, "clients:\n  # kratos-kit:config-data\n", "clients: {}  # kratos-kit:config-data\n", 1)
+	writeGenTestFile(t, root, "app/interface/staff/configs/config.yaml", inline)
+
+	if _, stderr, code := run(t, "data", staffApp, "--downstream", "fulfillment.StoreService"); code != 0 {
+		t.Fatalf("gen data exit code = %d, want 0; stderr:\n%s", code, stderr)
+	}
+	config := mustRead2(t, configPath)
+	for _, want := range []string{
+		"clients:\n  # kratos-kit:config-data\n  fulfillment:\n    endpoint:",
+	} {
+		assertContains2(t, config, want)
+	}
+	if strings.Contains(config, "clients: {}") {
+		t.Errorf("inline clients root was not expanded:\n%s", config)
+	}
+}
+
+// TestGenDataDownstreamSameServiceCollision covers two downstream applications
+// exposing the same RPC service: both adapters upgrade to <downstream>_<service>
+// names, and their converters stay unique.
+func TestGenDataDownstreamSameServiceCollision(t *testing.T) {
+	root := newDownstreamProject(t)
+	writeGenTestFile(t, root, "api/warehouse/v1/store.proto", warehouseStoreProto)
+
+	if _, stderr, code := run(t, "data", staffApp, "--downstream", "fulfillment.StoreService", "--downstream", "warehouse.StoreService"); code != 0 {
+		t.Fatalf("gen data exit code = %d, want 0; stderr:\n%s", code, stderr)
+	}
+	appDir := filepath.Join(root, genFixtureAppDir())
+
+	fulfillment := mustRead2(t, filepath.Join(appDir, "internal", "data", "fulfillment_store.go"))
+	for _, want := range []string{
+		"type fulfillmentStoreRepo struct {",
+		"func NewFulfillmentStoreRepo(d *Data) biz.StoreRepo",
+		"func newFulfillmentStoreRepo(cfg *conf.Clients_Fulfillment) (*fulfillmentStoreRepo, error)",
+		"func toFulfillmentStore(s *v1.Store) *biz.Store {",
+	} {
+		assertContains2(t, fulfillment, want)
+	}
+	warehouse := mustRead2(t, filepath.Join(appDir, "internal", "data", "warehouse_store.go"))
+	for _, want := range []string{
+		"type warehouseStoreRepo struct {",
+		"func NewWarehouseStoreRepo(d *Data) biz.StoreRepo",
+		"func newWarehouseStoreRepo(cfg *conf.Clients_Warehouse) (*warehouseStoreRepo, error)",
+		"func toWarehouseStore(s *v1.Store) *biz.Store {",
+	} {
+		assertContains2(t, warehouse, want)
+	}
+
+	data := mustRead2(t, filepath.Join(appDir, "internal", "data", "data.go"))
+	for _, want := range []string{
+		"fulfillment_store *fulfillmentStoreRepo",
+		"warehouse_store *warehouseStoreRepo",
+		"fulfillment_store, err := newFulfillmentStoreRepo(clientsCfg.Fulfillment)",
+		"warehouse_store, err := newWarehouseStoreRepo(clientsCfg.Warehouse)",
+		"NewFulfillmentStoreRepo,",
+		"NewWarehouseStoreRepo,",
+	} {
+		assertContains2(t, data, want)
+	}
+}
+
+const warehouseStoreProto = `syntax = "proto3";
+
+package warehouse.v1;
+
+import "buf/validate/validate.proto";
+
+option go_package = "` + genModule + `/api/warehouse/v1;v1";
+
+// StoreService 是仓库侧的门店主数据契约；与 fulfillment 同名以覆盖命名冲突。
+service StoreService {
+  rpc GetStore(GetStoreRequest) returns (GetStoreResponse);
+}
+
+message GetStoreRequest {
+  string store_id = 1 [(buf.validate.field).string = {min_len: 1, max_len: 64}];
+}
+
+message GetStoreResponse {
+  Store store = 1 [(buf.validate.field).required = true];
+}
+
+message Store {
+  string store_id = 1;
+  string name = 2;
+}
+`

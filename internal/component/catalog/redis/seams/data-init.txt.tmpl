@@ -1,6 +1,7 @@
 // kratos-kit:import errors
 	if dataCfg == nil {
-		return nil, nil, errors.New("data: configs/config.yaml 缺少 data 段")
+		// 骨架期没有 data 段（Data 消息随首个数据组件出现）；显式 `data: {}` 才校验。
+		return nil, nil, errors.New("data: configs/config.yaml 缺少 data 段（需要显式 `data: {}`）")
 	}
 	if dataCfg.Redis != nil && dataCfg.Redis.Addr != "" {
 		client, err := newRedisClient(dataCfg.Redis)

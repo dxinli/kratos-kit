@@ -24,8 +24,4 @@ message ServerGRPC {
   string timeout = 3;
 }
 
-// Data 是骨架期的空消息：数据后端（数据库、Redis、下游 client）由组件
-// 安装时在 conf-fields 标记处追加字段，config.yaml 的 data 段随之补齐。
-message Data {
-  // kratos-kit:conf-fields
-}
+// kratos-kit:conf-messages

@@ -1,1 +1,2 @@
-  Data data = 2 [(buf.validate.field).required = true];
+  // 首个数据组件安装时由 kit 写入；无 data 段时 Data 为 nil，由 NewData 显式报错。
+  Data data = 2;

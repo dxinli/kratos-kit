@@ -16,8 +16,6 @@ func TestInstallGrpcClientIntoInterfaceApp(t *testing.T) {
 		t.Fatalf("install grpc-client: %v", err)
 	}
 
-	// Component-owned files.
-	assertFileExists(t, root, "app/interface/staff/internal/data/grpc_client.go")
 	gc := mustRead(t, root, "app/interface/staff/internal/conf/conf_grpc_client.proto")
 	for _, want := range []string{
 		"syntax = \"proto3\";",
@@ -45,7 +43,6 @@ func TestInstallGrpcClientIntoInterfaceApp(t *testing.T) {
 	data := mustRead(t, root, "app/interface/staff/internal/data/data.go")
 	for _, want := range []string{
 		"type Data struct {",
-		"clients map[string]*grpc.ClientConn",
 		"// kratos-kit:data-downstreams",
 		"clientsCfg *conf.Clients,",
 		"if clientsCfg == nil {",
@@ -66,10 +63,16 @@ func TestInstallGrpcClientIntoInterfaceApp(t *testing.T) {
 			t.Errorf("main.go lacks %q:\n%s", want, main)
 		}
 	}
+	// A body-less clients root is written as a present empty mapping, not
+	// YAML null, so the required Clients message exists at startup.
 	config := mustRead(t, root, "app/interface/staff/configs/config.yaml")
-	if !strings.Contains(config, "clients:") {
-		t.Errorf("config.yaml lacks the clients root key:\n%s", config)
+	if !strings.Contains(config, "clients: {}") {
+		t.Errorf("config.yaml lacks the empty clients mapping:\n%s", config)
 	}
+	if strings.Contains(data, "map[string]*grpc.ClientConn") {
+		t.Errorf("data.go holds a connection map; adapters own their connections:\n%s", data)
+	}
+	assertMissing(t, root, "app/interface/staff/internal/data/grpc_client.go")
 
 	// Metadata records the component, written last.
 	recorded := mustRead(t, root, "kratos-kit.toml")
