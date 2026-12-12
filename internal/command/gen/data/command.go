@@ -93,7 +93,7 @@ func runGenData(cmd *cobra.Command, appName string, opts dataOptions, runner too
 			return fmt.Errorf("gen data --downstream only generates downstream adapters in interface applications; app %q is a %s application", appName, app.Layer)
 		}
 		if !hasComponent(app, "grpc-client") {
-			return fmt.Errorf("app %q has no grpc-client component; run `kratos-kit app component add %s grpc-client` first", appName, appName)
+			return fmt.Errorf("app %q has no grpc-client component; run `kratos-kit app list --check` to detect an unregistered install, then re-register it with `kratos-kit app component add %s grpc-client --adopt`, or install it with `kratos-kit app component add %s grpc-client`", appName, appName, appName)
 		}
 		return runGenDataDownstream(cmd, root, *app, opts, runner, catalog)
 	}

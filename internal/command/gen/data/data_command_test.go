@@ -128,6 +128,46 @@ func TestGenDataDownstreamRejectsWithoutGrpcClient(t *testing.T) {
 	}
 }
 
+// TestGenDataNamesTheAdoptRecovery covers the refusal left by a deleted
+// [[app.component]] entry: the files stay on disk, so the error points at
+// app list --check and the explicit --adopt re-registration instead of
+// claiming the component was never installed.
+func TestGenDataNamesTheAdoptRecovery(t *testing.T) {
+	t.Run("data generator", func(t *testing.T) {
+		root := genFixtureApp(t)
+		metaPath := filepath.Join(root, "kratos-kit.toml")
+		meta := strings.Replace(genReadFile(t, metaPath), "\n[[app.component]]\nname = \"sqlc\"\nsource = \"embedded\"\n", "", 1)
+		genWriteFile(t, root, "kratos-kit.toml", meta)
+
+		_, stderr, code := runGenWith(t, &genFakeRunner{t: t}, root, "data", "fulfillment", "--all")
+		if code == 0 {
+			t.Fatal("gen data without the sqlc registration succeeded, want an error")
+		}
+		for _, want := range []string{"app list --check", "app component add fulfillment sqlc --adopt", "or install it with"} {
+			if !strings.Contains(stderr, want) {
+				t.Errorf("stderr = %q, want it to contain %q", stderr, want)
+			}
+		}
+	})
+
+	t.Run("postgres requires edge", func(t *testing.T) {
+		root := genFixtureApp(t)
+		metaPath := filepath.Join(root, "kratos-kit.toml")
+		meta := strings.Replace(genReadFile(t, metaPath), "\n[[app.component]]\nname = \"postgres\"\nsource = \"embedded\"\n", "", 1)
+		genWriteFile(t, root, "kratos-kit.toml", meta)
+
+		_, stderr, code := runGenWith(t, &genFakeRunner{t: t}, root, "data", "fulfillment", "--all")
+		if code == 0 {
+			t.Fatal("gen data without the postgres registration succeeded, want an error")
+		}
+		for _, want := range []string{"app list --check", "app component add fulfillment postgres --adopt"} {
+			if !strings.Contains(stderr, want) {
+				t.Errorf("stderr = %q, want it to contain %q", stderr, want)
+			}
+		}
+	})
+}
+
 // TestGenDataDownstreamRejectsServiceApp proves the layer refusal: a service
 // app cannot generate downstream adapters.
 func TestGenDataDownstreamRejectsServiceApp(t *testing.T) {

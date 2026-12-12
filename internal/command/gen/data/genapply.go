@@ -110,7 +110,7 @@ func findDataGenerator(catalog component.Catalog, app meta.App) (component.Manif
 		}
 	}
 	if len(found) == 0 {
-		return component.Manifest{}, fmt.Errorf("app %q has no data generator component; run `kratos-kit app component add %s sqlc` first", app.Name, app.Name)
+		return component.Manifest{}, fmt.Errorf("app %q has no data generator component; run `kratos-kit app list --check` to detect an unregistered install, then re-register it with `kratos-kit app component add %s sqlc --adopt`, or install it with `kratos-kit app component add %s sqlc`", app.Name, app.Name, app.Name)
 	}
 	if len(found) > 1 {
 		return component.Manifest{}, fmt.Errorf("app %q has multiple data generator components (%s); one is expected", app.Name, strings.Join(found, ", "))
@@ -126,7 +126,7 @@ func findPostgres(catalog component.Catalog, app meta.App) (component.Manifest, 
 			return catalog.Manifest(c.Name)
 		}
 	}
-	return component.Manifest{}, fmt.Errorf("app %q has no postgres component; run `kratos-kit app component add %s postgres` first", app.Name, app.Name)
+	return component.Manifest{}, fmt.Errorf("app %q has no postgres component; run `kratos-kit app list --check` to detect an unregistered install, then re-register it with `kratos-kit app component add %s postgres --adopt`, or install it with `kratos-kit app component add %s postgres`", app.Name, app.Name, app.Name)
 }
 
 // genRun carries one gen data run (table or downstream mode): the planned
