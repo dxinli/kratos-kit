@@ -1,6 +1,7 @@
 {{- $repo := .RepoName -}}
 {{- $repoLower := .RepoNameLower -}}
 {{- $view := .View -}}
+{{- $conv := .ConverterName -}}
 // Package data 的下游适配器：{{.Downstream}}.{{.ServiceName}} 的出站 gRPC client。
 //
 // 一个下游 RPC service 一个文件；每个适配器独占一条 gRPC 连接，
@@ -10,33 +11,39 @@ package data
 import (
 	"context"
 	stderrors "errors"
+	"fmt"
+	"time"
 
 	v1 "{{.Module}}/api/{{.Downstream}}/v1"
 	"{{.Module}}/app/{{.Layer}}/{{.AppName}}/internal/biz"
 	"{{.Module}}/app/{{.Layer}}/{{.AppName}}/internal/conf"
 
+	kgrpc "github.com/go-kratos/kratos/v3/transport/grpc"
 	"google.golang.org/grpc"
 )
 
 // {{ $repoLower }} 是 {{.Downstream}}.{{.ServiceName}} 的下游适配器，独占一条连接。
 type {{ $repoLower }} struct {
-	client v1.{{.ServiceName}}Client
+	client v1.{{ .ServiceName }}Client
 	conn   *grpc.ClientConn
 }
 
 // New{{ $repo }} 把下游适配器暴露为 biz.{{ $view }}Repo；具体类型不出 data 包。
 func New{{ $repo }}(d *Data) biz.{{ $view }}Repo {
-	return d.{{ lowerFirst .Downstream }}
+	return d.{{ .FieldName }}
 }
 
 // new{{ $repo }} 建立到 {{.Downstream}} 的连接；endpoint 缺失直接启动失败。
-func new{{ $repo }}(cfg *conf.Clients_{{ upperFirst .Downstream }}) (*{{ $repoLower }}, error) {
+func new{{ $repo }}(cfg *conf.{{ .ClientsMessage }}) (*{{ $repoLower }}, error) {
 	if cfg == nil || cfg.GetEndpoint() == "" {
-		return nil, stderrors.New("data: clients.{{ lowerFirst .Downstream }}.endpoint 未配置")
+		return nil, stderrors.New("data: clients.{{ .ClientsField }}.endpoint 未配置")
 	}
-	conn, err := connectClient(context.Background(), cfg.GetEndpoint())
+	conn, err := kgrpc.NewClient(context.Background(),
+		kgrpc.WithEndpoint(cfg.GetEndpoint()),
+		kgrpc.WithTimeout(2*time.Second),
+	)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("data: 建立下游 {{.Downstream}}.{{.ServiceName}} 连接: %w", err)
 	}
 	return &{{ $repoLower }}{client: v1.New{{ .ServiceName }}Client(conn), conn: conn}, nil
 }
@@ -57,7 +64,7 @@ func (r *{{ $repoLower }}) {{ .BizName }}(ctx context.Context, {{ .BizArgs }}) (
 	if err != nil {
 		return nil, err
 	}
-	return to{{ $view }}(resp.{{ .WrapperField }}()), nil
+	return {{ $conv }}(resp.{{ .WrapperField }}()), nil
 }
 
 {{- else}}
@@ -69,9 +76,9 @@ func (r *{{ $repoLower }}) {{ .BizName }}(ctx context.Context, {{ .BizArgs }}) (
 {{- end}}
 {{- end}}
 {{- with .Converter}}
-// to{{ $view }} 把下游契约映射成 biz 视图；标量直传，时间戳转 *time.Time，
+// {{ $conv }} 把下游契约映射成 biz 视图；标量直传，时间戳转 *time.Time，
 // 枚举转 string；消息字段先落到 any，复杂字段手写补齐。
-func to{{ $view }}(s *v1.{{ .RespMessage }}) *biz.{{ $view }} {
+func {{ $conv }}(s *v1.{{ .RespMessage }}) *biz.{{ $view }} {
 	if s == nil {
 		return &biz.{{ $view }}{}
 	}

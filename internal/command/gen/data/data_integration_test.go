@@ -60,7 +60,7 @@ func TestGenDataDownstreamBuilds(t *testing.T) {
 
 	dir := filepath.Join(root, "app", "interface", "staff")
 	for _, rel := range []string{
-		"internal/data/fulfillment.go",
+		"internal/data/store.go",
 		"internal/biz/repo.go",
 		"internal/conf/conf_grpc_client.pb.go",
 		"cmd/wire_gen.go",
