@@ -168,6 +168,123 @@ func TestInitRefusesExistingMetadata(t *testing.T) {
 	}
 }
 
+// TestInitReconcileAddsMissingAppEntry covers the recovery path for a deleted
+// [[app]] entry: the directory is still there, so reconcile re-adds it while
+// keeping every existing entry.
+func TestInitReconcileAddsMissingAppEntry(t *testing.T) {
+	root := initProject(t)
+	if _, _, code := runInit(t, "init"); code != 0 {
+		t.Fatalf("first init exit code = %d, want 0", code)
+	}
+	writeFile(t, filepath.Join(root, "app", "service", "orders", "configs", "config.yaml"),
+		"server:\n  grpc:\n    address: \"127.0.0.1:9010\"\n")
+
+	stdout, _, code := runInit(t, "init", "--reconcile")
+	if code != 0 {
+		t.Fatalf("project init --reconcile exit code = %d, want 0; stdout:\n%s", code, stdout)
+	}
+	got := mustRead(t, filepath.Join(root, "kratos-kit.toml"))
+	for _, want := range []string{`name = "orders"`, "port = 9010", `image = "xianke/orders"`, `name = "fulfillment"`, "port = 9004"} {
+		if !strings.Contains(got, want) {
+			t.Errorf("kratos-kit.toml missing %q:\n%s", want, got)
+		}
+	}
+	if !strings.Contains(stdout, "Reconcile: registered orders") {
+		t.Errorf("summary does not name the added app:\n%s", stdout)
+	}
+}
+
+// TestInitReconcilePreservesExistingEntries proves reconcile is additive: it
+// neither rewrites existing app values nor drops recorded components, and an
+// idle reconcile leaves the file byte-identical.
+func TestInitReconcilePreservesExistingEntries(t *testing.T) {
+	root := initProject(t)
+	if _, _, code := runInit(t, "init"); code != 0 {
+		t.Fatalf("first init exit code = %d, want 0", code)
+	}
+	metaPath := filepath.Join(root, "kratos-kit.toml")
+	rec := mustRead(t, metaPath)
+	rec = strings.Replace(rec, "port = 9004", "port = 9999", 1)
+	rec = strings.Replace(rec, `image = "xianke/fulfillment"`, `image = "custom/fulfillment"`, 1)
+	rec += "\n[[app.component]]\nname = \"postgres\"\nsource = \"embedded\"\n"
+	writeFile(t, metaPath, rec)
+
+	writeFile(t, filepath.Join(root, "app", "service", "orders", "main.go"), "package main\n")
+	if _, _, code := runInit(t, "init", "--reconcile"); code != 0 {
+		t.Fatalf("reconcile exit code = %d, want 0", code)
+	}
+	after := mustRead(t, metaPath)
+	if !strings.Contains(after, "port = 9999") || !strings.Contains(after, `image = "custom/fulfillment"`) {
+		t.Errorf("reconcile overwrote existing app values:\n%s", after)
+	}
+	if !strings.Contains(after, `name = "postgres"`) {
+		t.Errorf("reconcile dropped the recorded component:\n%s", after)
+	}
+
+	stdout, _, code := runInit(t, "init", "--reconcile")
+	if code != 0 {
+		t.Fatalf("second reconcile exit code = %d, want 0", code)
+	}
+	if idle := mustRead(t, metaPath); idle != after {
+		t.Errorf("idle reconcile rewrote the registry:\n%s\n--- vs ---\n%s", after, idle)
+	}
+	if !strings.Contains(stdout, "no missing app entries") {
+		t.Errorf("summary does not report an idle reconcile:\n%s", stdout)
+	}
+}
+
+func TestInitReconcileRequiresExistingRegistry(t *testing.T) {
+	root := initProject(t)
+	_, stderr, code := runInit(t, "init", "--reconcile")
+	if code == 0 {
+		t.Fatal("reconcile without a registry succeeded, want an error")
+	}
+	if !strings.Contains(stderr, "does not exist") {
+		t.Errorf("stderr = %q, want a missing-registry hint", stderr)
+	}
+	if _, err := os.Stat(filepath.Join(root, "kratos-kit.toml")); err == nil {
+		t.Fatal("reconcile without a registry wrote metadata")
+	}
+}
+
+func TestInitReconcileRejectsLayoutFlags(t *testing.T) {
+	root := initProject(t)
+	if _, _, code := runInit(t, "init"); code != 0 {
+		t.Fatalf("first init exit code = %d, want 0", code)
+	}
+	before := mustRead(t, filepath.Join(root, "kratos-kit.toml"))
+	_, stderr, code := runInit(t, "init", "--reconcile", "--layout", filepath.Join(root, "layout"))
+	if code == 0 {
+		t.Fatal("reconcile with --layout succeeded, want an error")
+	}
+	if !strings.Contains(stderr, "--layout") {
+		t.Errorf("stderr = %q, want a --layout refusal", stderr)
+	}
+	if after := mustRead(t, filepath.Join(root, "kratos-kit.toml")); after != before {
+		t.Errorf("rejected reconcile rewrote the registry:\n%s", after)
+	}
+}
+
+func TestInitReconcileRejectsLayerChange(t *testing.T) {
+	root := initProject(t)
+	if _, _, code := runInit(t, "init"); code != 0 {
+		t.Fatalf("first init exit code = %d, want 0", code)
+	}
+	before := mustRead(t, filepath.Join(root, "kratos-kit.toml"))
+	writeFile(t, filepath.Join(root, "app", "interface", "fulfillment", "main.go"), "package main\n")
+
+	_, stderr, code := runInit(t, "init", "--reconcile")
+	if code == 0 {
+		t.Fatal("reconcile with a layer conflict succeeded, want an error")
+	}
+	if !strings.Contains(stderr, "registered as service") {
+		t.Errorf("stderr = %q, want the layer conflict named", stderr)
+	}
+	if after := mustRead(t, filepath.Join(root, "kratos-kit.toml")); after != before {
+		t.Errorf("rejected reconcile rewrote the registry:\n%s", after)
+	}
+}
+
 func TestInitRejectsInvalidAppDirectory(t *testing.T) {
 	root := initProject(t)
 	writeFile(t, filepath.Join(root, "app", "service", "BadName"), "")

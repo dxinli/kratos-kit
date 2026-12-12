@@ -30,7 +30,7 @@
 
 ```text
 kratos-kit project new <dir> --layout <path|url> [--ref <ref>] --module <path> [--name <project>] [--env-prefix <PREFIX>]
-kratos-kit project init [--layout <path|url>] [--ref <ref>]
+kratos-kit project init [--layout <path|url>] [--ref <ref>] [--reconcile]
 kratos-kit app new <name> --service|--interface [--grpc-port 9000|--http-port 8080] [--image-prefix <prefix>]
 kratos-kit app list [--json] [--check]
 kratos-kit app component list [<app>] [--json]
@@ -45,7 +45,7 @@ kratos-kit gen api <app> \
   [--dry-run|--check]
 ```
 
-- `project init` 在已有项目写元数据；`kratos-kit.toml` 已存在时报错。
+- `project init` 在已有项目写元数据；`kratos-kit.toml` 已存在时报错，除非给 `--reconcile`：后者只补扫缺失的 app 条目，保留已有 project/app/组件条目，元数据不存在时反而报错。
 - `app list` / `app component list` 只读；`--check` 只读并做漂移检查。
 - `app component add` 的位置参数是应用名 + 一个或多个组件；依赖按 DAG 自动解析，按顺序安装；重复执行幂等。
 - `gen data` / `gen api` 是子命令；`gen --service/--server/--biz/--data` 层开关注销。
@@ -121,6 +121,7 @@ kratos-kit gen api <app> \
 - 组件先留空；用户之后用 `app component add --adopt` 登记已有安装。
 - 不修改代码、不跑 buf / wire。
 - 元数据已存在时报错。
+- `--reconcile`：仅用于元数据已存在的项目，补扫 `app/<layer>/*` 并追加缺失的 app 条目；保留 project 条目和已有 app/组件条目，不更新端口/image，不猜组件，不删除条目。与 `--layout` / `--ref` 互斥。没有缺失条目时不写文件。app 同名但层不同时报错。
 
 ### 3.4 `app new`
 
