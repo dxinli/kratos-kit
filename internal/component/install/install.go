@@ -126,9 +126,6 @@ type run struct {
 	// manifests is the resolved component order of this run, dependencies
 	// first, used for metadata registration under --adopt.
 	manifests []component.Manifest
-	// preExisting records every file under the app directory before the run,
-	// so a failed run can remove exactly the files this run introduced.
-	preExisting map[string]bool
 }
 
 // installData is the template value shared by component-owned templates and
