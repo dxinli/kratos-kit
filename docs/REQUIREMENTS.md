@@ -175,7 +175,8 @@ kratos-kit gen api <app> \
   - 元数据里的 app 目录不存在；
   - 目录存在但元数据没有登记；
   - 元数据里的组件缺文件或缺装配缝标记；
-  - 元数据引用了组件目录里已不存在的组件。
+  - 元数据引用了组件目录里已不存在的组件；
+  - 目录里存在组件的特征文件但元数据没有登记该组件：只报告漂移并提示 `app component add <app> <component> --adopt`，不自动登记。
 - 不比较 `port` / `image` 与 `config.yaml` / Compose 片段里的值。
 - 旧项目豁免：`conf.proto` 没有任何 `kratos-kit:` 标记的应用视为 v1 项目（`--adopt` 登记），`--check` 不检查其组件文件与装配缝，只检查 app 目录与组件名是否仍存在。
 

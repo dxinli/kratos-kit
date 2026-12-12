@@ -228,6 +228,26 @@ func TestListCheckFailsOnMissingComponentFiles(t *testing.T) {
 	}
 }
 
+// TestListCheckFailsOnUnregisteredComponentFiles covers the reverse drift: a
+// deleted [[app.component]] entry leaves the component files on disk, so the
+// install still builds but gen data no longer sees the component. --check
+// reports it and names the explicit --adopt recovery.
+func TestListCheckFailsOnUnregisteredComponentFiles(t *testing.T) {
+	root := registryFixture2(t)
+	apptest.WriteFile(t, root, "app/service/fulfillment/internal/conf/conf_postgres.proto", "syntax = \"proto3\";\n")
+	catalog := fakeAppCatalog{known: map[string]bool{"postgres": true}}
+
+	_, stderr, code := apptest.RunWithCatalog(t, &apptest.FakeToolRunner{T: t}, catalog, "list", "--check")
+	if code == 0 {
+		t.Fatal("app list --check passed with unregistered component files")
+	}
+	for _, want := range []string{"postgres", "not recorded", "--adopt"} {
+		if !strings.Contains(stderr, want) {
+			t.Errorf("stderr = %q, want %q", stderr, want)
+		}
+	}
+}
+
 func TestListCheckIgnoresPortAndImageDrift(t *testing.T) {
 	root := registryFixture2(t)
 	// config.yaml and the Compose fragment disagree with the registry on
