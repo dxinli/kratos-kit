@@ -50,8 +50,10 @@ func TestComponentAddInstallsPostgres(t *testing.T) {
 	if err != nil {
 		t.Fatalf("read config.yaml: %v", err)
 	}
-	if !strings.Contains(string(config), "DEMO_DATA_DATABASE_SOURCE") {
-		t.Errorf("config.yaml lacks the data section after install:\n%s", config)
+	for _, want := range []string{"DEMO_DATA_DATABASE_SOURCE", `"${DATA_DATABASE_SOURCE:}"`} {
+		if !strings.Contains(string(config), want) {
+			t.Errorf("config.yaml lacks %q after install:\n%s", want, config)
+		}
 	}
 	wire, err := os.ReadFile(filepath.Join(dir, "cmd", "wire.go"))
 	if err != nil {

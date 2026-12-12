@@ -19,6 +19,7 @@
 - 组件：v1 内置 `postgres`、`sqlc`、`redis`、`grpc-client`；`sqlc` 依赖 `postgres`；`postgres` / `sqlc` 只允许 service，`grpc-client` 只允许 interface，`redis` 两层都可。用户只看到一层组件；声明 `generator = "data"` 的组件供 `gen data` 分派；新数据后端（如 ent）随 kratos-kit 发布，不靠纯模板实现。
 - 组件安装：只允许修改声明的装配缝；依赖版本以 `go.mod` / `mise.toml` 为准，已有条目不改、不升级，缺失才写默认版本，低于声明的 `min_version` 报错。安装四态：齐全幂等、缺项补齐、全新安装、已有文件但未登记报错（`--adopt` 只登记并补装配缝）。顺序为渲染 → 快照 → 写盘 → buf → wire → tidy → build → 写元数据；失败回滚。
 - 配置 proto：共享 `internal/conf/conf.proto` 保留 `Bootstrap` / `Server` / 空 `Data`，带 `conf-imports` / `conf-fields` 标记；每个组件一个 `conf_<component>.proto`，组件只写 message 体，kit 生成文件头并维护 import 与字段号。`Bootstrap` 的 1、2 保留给 `server`、`data`，组件字段从 3 起；同一消息内字段号不得重复。
+- 配置环境变量：`main.go` 用 `env.NewSource("<EnvPrefix>_")`，kratos 去掉前缀与一个可选下划线后得到的 key（下划线不转点）才是 config.yaml 里 `${KEY:default}` 的 key；真实环境变量是 `<EnvPrefix>_<KEY>`。如环境变量 `FULFILLMENT_DATA_DATABASE_SOURCE` 对应 `source: "${DATA_DATABASE_SOURCE:}"`。
 - `project new --layout` 必填，v1 无默认模板地址；`app new` 的 `--image-prefix` 默认 module 最后一段；`EnvPrefix` 由 `<name>` 派生（大写，`-` → `_`）。
 - `--table` / `--downstream` / `--proto` 用 `StringSlice`；`--all` 与显式列表互斥；`--dry-run` / `--check` 互斥；`app component add` 支持 `--adopt`。
 - 文件级归属，不是目录级：

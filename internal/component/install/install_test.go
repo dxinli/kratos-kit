@@ -78,12 +78,15 @@ func TestInstallPostgresFresh(t *testing.T) {
 		}
 	}
 
-	// config.yaml gains the data root key from the env-prefixed placeholder.
+	// config.yaml gains the data root key from the env-source key: the real
+	// variable is FULFILLMENT_DATA_DATABASE_SOURCE, and env.NewSource strips
+	// the prefix before resolving ${DATA_DATABASE_SOURCE:}.
 	config := mustRead(t, root, "app/service/fulfillment/configs/config.yaml")
 	for _, want := range []string{
 		"data:",
 		"  # kratos-kit:config-data",
-		`"${FULFILLMENT_DATA_DATABASE_SOURCE:}"`,
+		"FULFILLMENT_DATA_DATABASE_SOURCE",
+		`"${DATA_DATABASE_SOURCE:}"`,
 	} {
 		if !strings.Contains(config, want) {
 			t.Errorf("config.yaml lacks %q:\n%s", want, config)

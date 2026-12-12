@@ -1,6 +1,8 @@
   database:
     driver: pgx
-    source: "{{"${"}}{{.EnvPrefix}}_DATA_DATABASE_SOURCE:}"  # 首个业务切片接库时由环境变量覆盖
+    # 真实环境变量是 {{.EnvPrefix}}_DATA_DATABASE_SOURCE；env source 去掉前缀后
+    # 成为根 key DATA_DATABASE_SOURCE，下面的占位符按该 key 取值。
+    source: "{{"${"}}DATA_DATABASE_SOURCE:}"  # 首个业务切片接库时由环境变量覆盖
     max_open_conns: 20
     max_idle_conns: 10
     conn_max_lifetime: 30m
