@@ -47,6 +47,9 @@ func TestInstallSqlcFresh(t *testing.T) {
 	assertFileExists(t, root, "app/service/fulfillment/migrations/0001_init.down.sql")
 	assertFileExists(t, root, "app/service/fulfillment/data/queries/dummy.sql")
 	yaml := mustRead(t, root, "app/service/fulfillment/sqlc.yaml")
+	if first, _, _ := strings.Cut(yaml, "\n"); strings.TrimSpace(first) == "" {
+		t.Errorf("sqlc.yaml starts with a blank line (a template comment must not leave its newline):\n%q", yaml)
+	}
 	for _, want := range []string{
 		"version: \"2\"",
 		"schema: migrations",
