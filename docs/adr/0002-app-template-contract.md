@@ -1,5 +1,9 @@
 # 应用模板契约
 
+## Update 2026-12-13
+
+`app new` 不再生成空 `message Data`；`Data` 消息与 `Data data = 2` 由首个声明 Data 字段的数据组件在安装时按需创建（ADR-0004）。`grpc-client` 仍保留为组件，但只安装 `Clients` 壳与接缝；`Data` 的强类型下游字段、按 RPC service 命名的适配器与 endpoint 由 `gen data --downstream` 生成，不再使用连接 map（ADR-0005）。下文涉及这两点的描述以本节为准。
+
 ## Update 2026-12-10
 
 `app new` 收缩为核心骨架：不再生成 `Data` / `Database` 配置字段、pgx 数据层、空 `migrations/`、`sqlc.yaml` 或 `queries/`；`internal/data/data.go` 保留为最小装配缝；新增 `deploy/docker/<name>.Dockerfile` 与 Compose 的 `build:`；成功后在 `kratos-kit.toml` 追加 app 条目。数据库、sqlc、Redis、下游 client 由 `app component add` 安装；组件协议与元数据见 `0003-project-metadata-and-components.md`。编译产物不再固定归 `app new`：任何修改 proto 或装配缝的命令都负责重新生成并纳入回滚。

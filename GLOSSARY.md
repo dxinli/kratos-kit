@@ -16,7 +16,7 @@ kratos-kit 的代码生成术语。
 
 ## 应用骨架
 
-`app new` 生成的一个应用单元核心：`cmd/`、`configs/`（仅 server）、`internal/`（含最小 `data.go` 装配缝）、`api/<name>/v1`、`deploy/compose/services/<name>.yml`、`deploy/docker/<name>.Dockerfile`、**元数据**条目，以及本单元的编译产物（`conf.pb.go`、`*.pb.go`、`wire_gen.go`）。不含 Data/DB 配置字段、sqlc、migrations；这些由**组件**安装。**避免**：应用单元（与数据/API 单元混淆）。
+`app new` 生成的一个应用单元核心：`cmd/`、`configs/`（仅 server）、`internal/`（含最小 `data.go` 装配缝）、`api/<name>/v1`、`deploy/compose/services/<name>.yml`、`deploy/docker/<name>.Dockerfile`、**元数据**条目，以及本单元的编译产物（`conf.pb.go`、`*.pb.go`、`wire_gen.go`）。不含 Data 消息、Data/DB 配置字段、sqlc、migrations；这些由**组件**安装。**避免**：应用单元（与数据/API 单元混淆）。
 
 ## 模板契约
 
@@ -48,7 +48,7 @@ Kratos transport middleware，如 `recovery`、`validation`、tracing、metrics�
 
 ## 装配缝
 
-应用骨架文件中用 `kratos-kit:` 注释标记出的插入点：`providers`、`data-fields`、`data-params`、`data-init`、`data-close`、`wire-params`、`composition-root`、`conf-imports`、`conf-fields`、`bootstrap-data`、`bootstrap-fields`、`clients-fields`、`data-downstreams`、`config-data`；**组件**只允许在标记处追加，标记之外不改。所有标记都是**插入**语义：标记位于它扩展的构造内部（结构体、参数列表、`wire.NewSet`、`wireApp` 调用、YAML 根键），片段行插在标记行之后。`config-data` 在根键不存在时创建根键与根内标记（`data:` 默认；`// kratos-kit:config-data-root <key>` 选择 `clients` 等根），已有根键但无标记视为手改、报错（旧项目豁免）。`bootstrap-data` 把共享的 `Data data = 2 [(required)]` 字段插进 `Bootstrap`（首个数据组件安装时写入，后续数据组件幂等跳过），`bootstrap-fields` 把组件自己的字段插进 `Bootstrap`，`data-downstreams` 标记留在 `Data` 结构体内供 `gen data --downstream` 追加适配器字段，`config-data-root` 是片段指令而非标记。片段可用 `// kratos-kit:import <path>` 行声明 Go 导入，由写入器并入目标导入块。幂等规则：片段的每个非指令、非空行都已出现（空白归一化）即视为已应用，不重复写入；重跑与 `gen data` 之后的状态不漂移，手改文件不被覆盖。**旧项目**（v1，无任何标记）的 `--adopt` 只登记已有安装：无标记的装配缝一律跳过，不补文件、不改 conf/config，`app list --check` 同样豁免其组件文件/装配缝检查。**避免**：扩展点、hook。
+应用骨架文件中用 `kratos-kit:` 注释标记出的插入点：`providers`、`data-fields`、`data-params`、`data-init`、`data-close`、`wire-params`、`composition-root`、`conf-imports`、`conf-fields`、`conf-messages`、`bootstrap-data`、`bootstrap-fields`、`clients-fields`、`data-downstreams`、`config-data`；**组件**只允许在标记处追加，标记之外不改。所有标记都是**插入**语义：标记位于它扩展的构造内部（结构体、参数列表、`wire.NewSet`、`wireApp` 调用、YAML 根键），片段行插在标记行之后。`config-data` 在根键不存在时创建根键与根内标记（`data:` 默认；`// kratos-kit:config-data-root <key>` 选择 `clients` 等根），已有根键但无标记视为手改、报错（旧项目豁免）。`bootstrap-data` 把共享的 `Data data = 2 [(required)]` 字段插进 `Bootstrap`（首个数据组件安装时写入，后续数据组件幂等跳过），`conf-messages` 是共享消息的插入点（首个数据组件在此创建 `Data` 消息与 `conf-fields` 标记），`bootstrap-fields` 把组件自己的字段插进 `Bootstrap`，`data-downstreams` 标记留在 `Data` 结构体内供 `gen data --downstream` 追加适配器字段，`config-data-root` 是片段指令而非标记。片段可用 `// kratos-kit:import <path>` 行声明 Go 导入，由写入器并入目标导入块。幂等规则：片段的每个非指令、非空行都已出现（空白归一化）即视为已应用，不重复写入；重跑与 `gen data` 之后的状态不漂移，手改文件不被覆盖。**旧项目**（v1，无任何标记）的 `--adopt` 只登记已有安装：无标记的装配缝一律跳过，不补文件、不改 conf/config，`app list --check` 同样豁免其组件文件/装配缝检查。**避免**：扩展点、hook。
 
 ## 项目骨架
 
@@ -64,7 +64,7 @@ Kratos transport middleware，如 `recovery`、`validation`、tracing、metrics�
 
 ## 叶子文件
 
-数据单元中按表、下游或组件拆分的实现文件，如 `internal/data/<table>.go`、`internal/data/<downstream>.go`、`internal/data/<component>.go`（表实现与 data.go 同包，wire 的 ProviderSet 同包引用）。**避免**：adapter（接入层的 adapter 是另一个概念）。
+数据单元中按表、下游 service 或组件拆分的实现文件，如 `internal/data/<table>.go`、`internal/data/<service>.go`、`internal/data/<component>.go`（表实现与 data.go 同包，wire 的 ProviderSet 同包引用）。**避免**：adapter（接入层的 adapter 是另一个概念）。
 
 ## 领域结构体
 
@@ -78,13 +78,17 @@ Kratos transport middleware，如 `recovery`、`validation`、tracing、metrics�
 
 `biz/<service>.go` 中的业务用例，由 API 单元拥有。**避免**：service 方法、handler。
 
+## 下游适配器
+
+接入层 `internal/data` 中按下游 RPC service 拆分的文件与类型，如 `fulfillment.StoreService` → `store.go` / `storeRepo` / `store`；一个适配器独占一条 gRPC 连接，`Data` 只做组装与关闭。由 `gen data --downstream` 生成；两个下游应用有同名 service 时升级为 `<downstream>_<service>`。**避免**：client pool、连接 map。
+
 ## 数据组装
 
-`internal/data/data.go` 的 `Data`、`NewData`、`Close` 与 `ProviderSet`；骨架与装配缝归 app new，**组件**加连接与装配项，`gen data` 加仓储实现条目。数据相关的 `conf.proto` / `config.yaml` 字段由组件拥有。**避免**：聚合。
+`internal/data/data.go` 的 `Data`、`NewData`、`Close` 与 `ProviderSet`；骨架与装配缝归 app new，**组件**装壳与装配项（数据组件加连接，grpc-client 加 `Clients` 壳与参数），`gen data` 加仓储实现与下游强类型字段/适配器条目。数据相关的 `conf.proto` / `config.yaml` 字段由组件拥有。**避免**：聚合。
 
 ## 数据配置
 
-`conf.proto` 的 `Data` / `Clients` 字段与 `config.yaml` 的 DSN / endpoint；由**组件**安装，`gen data` 表模式不改；`Clients` 的下游 message/字段由 `gen data --downstream` 追加。
+`conf.proto` 的 `Data` / `Clients` 与 `config.yaml` 的 DSN / endpoint；`Data` 消息由首个数据组件按需创建，`Clients` 壳由 grpc-client 安装，下游 message/字段与 endpoint 由 `gen data --downstream` 追加；表模式不改。
 
 ## API 组装
 

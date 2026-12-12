@@ -1,5 +1,9 @@
 # 项目元数据与组件模型
 
+## Update 2026-12-13
+
+`app new` 不再生成空 `message Data`；`Data` 消息与 `Bootstrap.data` 由首个数据组件按需创建（ADR-0004）。`grpc-client` 保留为组件，但只安装 `Clients` 壳、`clients:` 根与装配缝；强类型下游字段、适配器与 endpoint 归 `gen data --downstream`，适配器按 RPC service 命名，不再使用连接 map（ADR-0005）。下文关于“两层都保留 `Data data = 2`”以及 `Clients` 由 grpc-client 与 gen data 双重拥有的表述，以本节为准。
+
 kratos-kit 在项目根维护 `kratos-kit.toml` 作为唯一登记表，记录 layout 来源与每个应用的 name / layer / port / image / components；kit 是唯一写入者，人与 agent 只读。应用骨架收缩为五层 Ping 核心，数据库、sqlc、Redis、下游 client 等由 `app component add` 以组件形式安装；组件目录内嵌在 kit，项目不覆盖、不携带模板。组件只能通过 `kratos-kit:` 装配缝修改共享文件；配置 proto 采用每组件一个 `conf_<component>.proto`，由 kit 生成文件头并维护 import 与字段行。`gen data` 按声明了数据生成能力的组件分派后端。外部组件协议保留，v1 不启用；启用需同时满足受信来源、钉死 commit、staging diff + 显式 apply、禁止 hooks 与外部生成器。
 
 ## 元数据
