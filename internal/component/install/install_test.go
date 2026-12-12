@@ -43,6 +43,7 @@ func TestInstallPostgresFresh(t *testing.T) {
 	shared := mustRead(t, root, "app/service/fulfillment/internal/conf/conf.proto")
 	for _, want := range []string{
 		"import \"app/service/fulfillment/internal/conf/conf_postgres.proto\";",
+		"Data data = 2 [(buf.validate.field).required = true];",
 		"Database database = 1 [(buf.validate.field).required = true];",
 	} {
 		if !strings.Contains(shared, want) {
@@ -57,6 +58,8 @@ func TestInstallPostgresFresh(t *testing.T) {
 		"// kratos-kit:data-fields",
 		"db *pgxpool.Pool",
 		"dataCfg *conf.Data,",
+		"if dataCfg == nil {",
+		`errors.New("data: configs/config.yaml 缺少 data 段")`,
 		"if dataCfg.Database != nil && dataCfg.Database.Source != \"\" {",
 		"if d.db != nil {",
 		"d.db.Close()",

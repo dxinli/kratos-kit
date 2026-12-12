@@ -1,3 +1,7 @@
+// kratos-kit:import errors
+	if dataCfg == nil {
+		return nil, nil, errors.New("data: configs/config.yaml 缺少 data 段")
+	}
 	if dataCfg.Database != nil && dataCfg.Database.Source != "" {
 		pool, err := newDatabasePool(dataCfg.Database)
 		if err != nil {

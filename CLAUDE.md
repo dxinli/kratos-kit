@@ -30,7 +30,7 @@
   - 编译产物（`conf.pb.go`、`*.pb.go`、`wire_gen.go`）由最后修改 proto/装配缝的命令重新生成并纳入回滚；不再固定归 app new。
   - api 不写 `data/`，不写 conf/config；data 不写 api 文件。
 - `project new` 排除 `app/**`、`api/**`、`deploy/compose/services/**`、`tools/kratos-kit/templates/**`、`kratos-kit.toml`、`*.pb.go`、`clients/packages/types/src/gen/**`、`docs/openapi/openapi.yaml`；生成空目录。
-- `app new` 生成核心骨架、conf（仅 Server + 空 Data）、config（仅 server）、最小 `internal/data/data.go` 装配缝、`deploy/compose/services/<name>.yml`、`deploy/docker/<name>.Dockerfile`、元数据条目与本单元编译产物；不生成 Data/DB/sqlc/migrations/queries；占位 `Ping`；不接受组件参数。
+- `app new` 生成核心骨架、conf（仅 Server + 空 Data 容器；`Data data = 2` 与 data 段由数据组件安装）、config（仅 server）、最小 `internal/data/data.go` 装配缝、`deploy/compose/services/<name>.yml`、`deploy/docker/<name>.Dockerfile`、元数据条目与本单元编译产物；不生成 Data/DB/sqlc/migrations/queries；占位 `Ping`；不接受组件参数。
 - 应用骨架以 layout 参考应用 `app/service/fulfillment`、`app/interface/staff` 为准：`conf.proto` 用扁平 `ServerGRPC` / `ServerHTTP`；`Bootstrap.Validate()` 用 protovalidate；server 用 conf getter + 层 timeout 方法 + `recovery` / `validation` 中间件，不做 nil 兜底；占位 proto 为 `service <PascalName>`、`string msg`；service/usecase 文件为 `<name>.go`；`Makefile` 是 `include ../../../Makefile.svc`。`Database` 消息、CEL 与 `ConnLifetime()` 由 postgres 组件添加。
 - Dockerfile：`deploy/docker/<name>.Dockerfile`，构建上下文项目根；golang 构建 + alpine 运行，service 带 `grpc-health-probe`，interface 带 `curl`，非 root，`EXPOSE` 端口；Compose 片段含 `build:`。
 - `app new` / `app component add` / `gen data` 下游 / `gen api` 用项目级 `buf.gen.config.yaml` / `buf.gen.yaml` 加 `--path` 生成编译产物，不引入 app 专用 buf 模板；不更新 buf 配置；interface 的 TS/OpenAPI 由 layout 的 `buf.gen.client.yaml` 按 `app/interface/*` 生成。

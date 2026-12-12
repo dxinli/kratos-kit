@@ -100,6 +100,7 @@ func TestInstallRedisFresh(t *testing.T) {
 	shared := mustRead(t, root, "app/service/fulfillment/internal/conf/conf.proto")
 	for _, want := range []string{
 		"import \"app/service/fulfillment/internal/conf/conf_redis.proto\";",
+		"Data data = 2 [(buf.validate.field).required = true];",
 		"Redis redis = 2 [(buf.validate.field).required = true];",
 	} {
 		if !strings.Contains(shared, want) {
@@ -114,6 +115,8 @@ func TestInstallRedisFresh(t *testing.T) {
 		"// kratos-kit:data-fields",
 		"rdb *redis.Client",
 		"dataCfg *conf.Data,",
+		"if dataCfg == nil {",
+		`errors.New("data: configs/config.yaml 缺少 data 段")`,
 		"if dataCfg.Redis != nil && dataCfg.Redis.Addr != \"\" {",
 		"if d.rdb != nil {",
 		"_ = d.rdb.Close()",
@@ -187,6 +190,7 @@ func TestInstallRedisIntoInterfaceApp(t *testing.T) {
 	shared := mustRead(t, root, "app/interface/staff/internal/conf/conf.proto")
 	for _, want := range []string{
 		"import \"app/interface/staff/internal/conf/conf_redis.proto\";",
+		"Data data = 2 [(buf.validate.field).required = true];",
 		"Redis redis = 2 [(buf.validate.field).required = true];",
 	} {
 		if !strings.Contains(shared, want) {

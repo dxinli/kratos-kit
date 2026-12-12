@@ -291,7 +291,7 @@ option go_package = "` + fixtureModule + `/app/service/fulfillment/internal/conf
 
 message Bootstrap {
   Server server = 1 [(buf.validate.field).required = true];
-  Data data = 2 [(buf.validate.field).required = true];
+  // kratos-kit:bootstrap-data
 }
 
 message Server {
@@ -464,7 +464,7 @@ option go_package = "` + fixtureModule + `/app/interface/staff/internal/conf;con
 
 message Bootstrap {
   Server server = 1 [(buf.validate.field).required = true];
-  Data data = 2 [(buf.validate.field).required = true];
+  // kratos-kit:bootstrap-data
   // kratos-kit:bootstrap-fields
 }
 
