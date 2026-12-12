@@ -80,7 +80,7 @@ Kratos transport middleware，如 `recovery`、`validation`、tracing、metrics�
 
 ## 数据组装
 
-`data/data.go` 的 `Data`、`NewData`、`Close` 与 `ProviderSet`；骨架与装配缝归 app new，**组件**加连接与装配项，`gen data` 加仓储实现条目。数据相关的 `conf.proto` / `config.yaml` 字段由组件拥有。**避免**：聚合。
+`internal/data/data.go` 的 `Data`、`NewData`、`Close` 与 `ProviderSet`；骨架与装配缝归 app new，**组件**加连接与装配项，`gen data` 加仓储实现条目。数据相关的 `conf.proto` / `config.yaml` 字段由组件拥有。**避免**：聚合。
 
 ## 数据配置
 
@@ -140,4 +140,4 @@ proto RPC 名，按 API 规范命名；可与 Repo 方法名不同。
 
 ## ProviderSet
 
-wire 的 provider 集合；数据侧的 `ProviderSet` 在 `data/data.go`，由骨架、组件与 `gen data` 共同登记条目；API 侧的在 `biz/biz.go`、`service/service.go`。
+wire 的 provider 集合；数据侧的 `ProviderSet` 在 `internal/data/data.go`，由骨架、组件与 `gen data` 共同登记条目；API 侧的在 `biz/biz.go`、`service/service.go`。

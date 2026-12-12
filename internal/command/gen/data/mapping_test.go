@@ -35,7 +35,7 @@ func TestColumnDomainTypeMapping(t *testing.T) {
 }
 
 // TestTableNameIdentifiers pins the identifier derivation: stores -> Store,
-// storeRepo, data/stores.go, data/queries/stores.sql.
+// storeRepo, internal/data/stores.go, internal/data/queries/stores.sql.
 func TestTableNameIdentifiers(t *testing.T) {
 	td := newTableNameData("stores")
 	if td.RepoName != "StoreRepo" {
@@ -47,7 +47,7 @@ func TestTableNameIdentifiers(t *testing.T) {
 	if got := dataFileName(td); got != filepath.ToSlash(filepath.Join("internal", "data", "stores.go")) {
 		t.Errorf("dataFileName = %q", got)
 	}
-	if got := queriesFileName(td); got != filepath.ToSlash(filepath.Join("data", "queries", "stores.sql")) {
+	if got := queriesFileName(td); got != filepath.ToSlash(filepath.Join("internal", "data", "queries", "stores.sql")) {
 		t.Errorf("queriesFileName = %q", got)
 	}
 }

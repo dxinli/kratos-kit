@@ -30,15 +30,15 @@ func newTableNameData(table string) tableNameData {
 // dataFileName is the data-module file of one table: the app's data
 // assembly package (internal/data), next to data.go so the Repo
 // constructor is a same-package provider and wire wires it without an
-// import cycle. sqlcgen itself stays at data/sqlcgen.
+// import cycle. sqlcgen itself stays at internal/data/sqlcgen.
 func dataFileName(td tableNameData) string {
 	return filepath.ToSlash(filepath.Join("internal", "data", td.Snake+".go"))
 }
 
 // queriesFileName is the sqlc queries file of one table:
-// data/queries/<table>.sql.
+// internal/data/queries/<table>.sql.
 func queriesFileName(td tableNameData) string {
-	return filepath.ToSlash(filepath.Join("data", "queries", td.Snake+".sql"))
+	return filepath.ToSlash(filepath.Join("internal", "data", "queries", td.Snake+".sql"))
 }
 
 // pascalName upper-camel-cases a hyphen/space separated name.

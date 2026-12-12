@@ -45,7 +45,7 @@ func TestInstallSqlcFresh(t *testing.T) {
 	assertFileExists(t, root, "app/service/fulfillment/sqlc.yaml")
 	assertFileExists(t, root, "app/service/fulfillment/migrations/0001_init.up.sql")
 	assertFileExists(t, root, "app/service/fulfillment/migrations/0001_init.down.sql")
-	assertFileExists(t, root, "app/service/fulfillment/data/queries/dummy.sql")
+	assertFileExists(t, root, "app/service/fulfillment/internal/data/queries/dummy.sql")
 	yaml := mustRead(t, root, "app/service/fulfillment/sqlc.yaml")
 	if first, _, _ := strings.Cut(yaml, "\n"); strings.TrimSpace(first) == "" {
 		t.Errorf("sqlc.yaml starts with a blank line (a template comment must not leave its newline):\n%q", yaml)
@@ -53,10 +53,10 @@ func TestInstallSqlcFresh(t *testing.T) {
 	for _, want := range []string{
 		"version: \"2\"",
 		"schema: migrations",
-		"queries: data/queries",
+		"queries: internal/data/queries",
 		"engine: postgresql",
 		"package: sqlcgen",
-		"out: data/sqlcgen",
+		"out: internal/data/sqlcgen",
 		"sql_package: pgx/v5",
 		"emit_pointers_for_null_types: true",
 	} {
@@ -150,7 +150,7 @@ func TestInstallSqlcKeepsExistingMiseTool(t *testing.T) {
 func TestInstallSqlcAdoptsExistingSqlc(t *testing.T) {
 	root := newFixtureApp(t, "fulfillment")
 	writeFixtureFile(t, root, "app/service/fulfillment/sqlc.yaml", "version: \"2\"\n")
-	writeFixtureFile(t, root, "app/service/fulfillment/data/queries/dummy.sql", "-- hand-written\n")
+	writeFixtureFile(t, root, "app/service/fulfillment/internal/data/queries/dummy.sql", "-- hand-written\n")
 	opts := installOptions(root, "fulfillment", &recordingRunner{t: t}, "sqlc")
 	opts.Adopt = true
 	if err := Run(opts); err != nil {
@@ -159,7 +159,7 @@ func TestInstallSqlcAdoptsExistingSqlc(t *testing.T) {
 	if got := mustRead(t, root, "app/service/fulfillment/sqlc.yaml"); got != "version: \"2\"\n" {
 		t.Errorf("adopt rewrote the user's sqlc.yaml:\n%s", got)
 	}
-	if got := mustRead(t, root, "app/service/fulfillment/data/queries/dummy.sql"); got != "-- hand-written\n" {
+	if got := mustRead(t, root, "app/service/fulfillment/internal/data/queries/dummy.sql"); got != "-- hand-written\n" {
 		t.Errorf("adopt rewrote the user's dummy.sql:\n%s", got)
 	}
 	recorded := mustRead(t, root, "kratos-kit.toml")

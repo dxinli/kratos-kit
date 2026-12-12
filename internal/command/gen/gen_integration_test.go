@@ -224,10 +224,10 @@ func TestGenDataTableLayerBuilds(t *testing.T) {
 	}
 
 	for _, rel := range []string{
-		"data/queries/stores.sql",
+		"internal/data/queries/stores.sql",
 		"internal/data/stores.go",
-		"data/sqlcgen/models.go",
-		"data/sqlcgen/stores.sql.go",
+		"internal/data/sqlcgen/models.go",
+		"internal/data/sqlcgen/stores.sql.go",
 		"internal/biz/repo.go",
 	} {
 		if _, err := os.Stat(filepath.Join(dir, filepath.FromSlash(rel))); err != nil {

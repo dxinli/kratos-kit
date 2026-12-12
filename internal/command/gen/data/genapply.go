@@ -516,7 +516,7 @@ func (r *genRun) check() error {
 				drifted = true
 			}
 		}
-		modelsPath := filepath.ToSlash(filepath.Join(r.appDir, "data", "sqlcgen", "models.go"))
+		modelsPath := filepath.ToSlash(filepath.Join(r.appDir, "internal", "data", "sqlcgen", "models.go"))
 		if _, err := os.Stat(filepath.Join(r.root, filepath.FromSlash(modelsPath))); err != nil {
 			fmt.Fprintf(r.opts.Stdout, "drift: %s is missing\n", modelsPath)
 			drifted = true
@@ -555,7 +555,7 @@ func (r *genRun) reportWritten() {
 // loadModels reads the app's sqlc models.go; a missing file means sqlc has
 // never run, which is a drift the report names.
 func (r *genRun) loadModels() ([]modelTable, error) {
-	path := filepath.ToSlash(filepath.Join(r.appDir, "data", "sqlcgen", "models.go"))
+	path := filepath.ToSlash(filepath.Join(r.appDir, "internal", "data", "sqlcgen", "models.go"))
 	if _, err := os.Stat(filepath.Join(r.root, filepath.FromSlash(path))); err != nil {
 		return nil, fmt.Errorf("%s is missing; run `app component add %s sqlc` and gen data once to generate it", path, r.opts.App.Name)
 	}

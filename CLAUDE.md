@@ -23,8 +23,8 @@
 - `--table` / `--downstream` / `--proto` 用 `StringSlice`；`--all` 与显式列表互斥；`--dry-run` / `--check` 互斥；`app component add` 支持 `--adopt`。
 - 文件级归属，不是目录级：
   - app new 拥有核心骨架、`deploy/compose/services/<name>.yml`、`deploy/docker/<name>.Dockerfile`、元数据 app 条目与初始编译产物；不生成 Data/DB/sqlc/migrations。
-  - 组件拥有 `data/<component>.go`、`internal/conf/conf_<component>.proto`、共享 conf/config 的装配项、`data.go` / `wire.go` / `main.go` / server 装配缝、`go.mod` / `mise.toml` 条目。
-  - data 拥有 `biz/repo.go`、`internal/data/<table>.go`、`internal/data/<downstream>.go`、`data/queries/*.sql`、`data/data.go` 的 ProviderSet 条目；表实现与 data.go 同包（wire 同包引用，避免跨包循环）；下游模式追加 `Clients` 字段/config。
+  - 组件拥有 `internal/data/<component>.go`、`internal/conf/conf_<component>.proto`、共享 conf/config 的装配项、`internal/data/data.go` / `wire.go` / `main.go` / server 装配缝、`go.mod` / `mise.toml` 条目。
+  - data 拥有 `biz/repo.go`、`internal/data/<table>.go`、`internal/data/<downstream>.go`、`internal/data/queries/*.sql`、`internal/data/data.go` 的 ProviderSet 条目；表实现与 data.go 同包（wire 同包引用，避免跨包循环）；下游模式追加 `Clients` 字段/config。
   - api 拥有 `api/<app>/v1/*.proto`、`biz/<service>.go`、`service/<service>.go`、`server/*`、`biz/biz.go`、`service/service.go`。
   - 编译产物（`conf.pb.go`、`*.pb.go`、`wire_gen.go`）由最后修改 proto/装配缝的命令重新生成并纳入回滚；不再固定归 app new。
   - api 不写 `data/`，不写 conf/config；data 不写 api 文件。
@@ -33,7 +33,7 @@
 - 应用骨架以 layout 参考应用 `app/service/fulfillment`、`app/interface/staff` 为准：`conf.proto` 用扁平 `ServerGRPC` / `ServerHTTP`；`Bootstrap.Validate()` 用 protovalidate；server 用 conf getter + 层 timeout 方法 + `recovery` / `validation` 中间件，不做 nil 兜底；占位 proto 为 `service <PascalName>`、`string msg`；service/usecase 文件为 `<name>.go`；`Makefile` 是 `include ../../../Makefile.svc`。`Database` 消息、CEL 与 `ConnLifetime()` 由 postgres 组件添加。
 - Dockerfile：`deploy/docker/<name>.Dockerfile`，构建上下文项目根；golang 构建 + alpine 运行，service 带 `grpc-health-probe`，interface 带 `curl`，非 root，`EXPOSE` 端口；Compose 片段含 `build:`。
 - `app new` / `app component add` / `gen data` 下游 / `gen api` 用项目级 `buf.gen.config.yaml` / `buf.gen.yaml` 加 `--path` 生成编译产物，不引入 app 专用 buf 模板；不更新 buf 配置；interface 的 TS/OpenAPI 由 layout 的 `buf.gen.client.yaml` 按 `app/interface/*` 生成。
-- data 的 schema：sqlc 读 migrations（dummy query + `models.go`）；表名扫 `CREATE TABLE`；不接 PG、不用 `pg_query_go`。`migrations/`、`sqlc.yaml`、`queries/` 由 `app component add sqlc` 创建；`gen data` 不创建 `sqlc.yaml`。
+- data 的 schema：sqlc 读 migrations（dummy query + `models.go`）；表名扫 `CREATE TABLE`；不接 PG、不用 `pg_query_go`。`migrations/`、`sqlc.yaml`、`internal/data/queries/` 由 `app component add sqlc` 创建；`gen data` 不创建 `sqlc.yaml`。
 - 主键约定：`id` 或 `<单数表名>_id`；整数 identity / uuid 用 DB 默认，text 由调用方给；时间统一 `*time.Time`；enum 先按 string。
 - `biz/repo.go` 追加式生成：只追加缺失的结构体、接口、方法；不覆盖已有声明；手写类型可直接写在 `repo.go`，不建 `repo_custom.go`。
 - 注解 `// repo: Interface.Method`：有注解生成 service → usecase → Repo 调用链；无注解出 TODO 骨架；注解目标不存在直接报错。
