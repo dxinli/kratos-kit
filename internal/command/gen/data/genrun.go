@@ -16,7 +16,7 @@ import (
 
 // addDownstream plans one downstream service: scan its proto for typed
 // endpoints, render the adapter and the seams, and record the changes.
-func (r *genRun) addDownstream(entry dataDownstreamEntry) error {
+func (r *genRun) addDownstream(entry dataDownstreamEntry, target string) error {
 	appDir := filepath.Join("app", r.opts.App.Layer, r.opts.App.Name)
 
 	protoDir := filepath.Join("api", entry.DownstreamApp, "v1")
@@ -31,12 +31,15 @@ func (r *genRun) addDownstream(entry dataDownstreamEntry) error {
 
 	// conf_grpc_client.proto: the typed Clients message + field.
 	confPath := filepath.Join(appDir, "internal", "conf", "conf_grpc_client.proto")
-	conf, err := os.ReadFile(filepath.Join(r.root, filepath.FromSlash(confPath)))
+	conf, err := r.readTarget(confPath)
 	if err != nil {
 		return fmt.Errorf("read %s: %w", confPath, err)
 	}
+	// The Clients message stays keyed by downstream application: its endpoint
+	// is per downstream, whichever RPC services the adapter generates.
+	fieldName := naming.SnakeName(entry.DownstreamApp)
 	msgName := naming.PascalName(entry.DownstreamApp)
-	confContent, err := appendClientsMessage(string(conf), msgName, entry)
+	confContent, err := appendClientsMessage(string(conf), msgName, fieldName, entry)
 	if err != nil {
 		return err
 	}
@@ -46,11 +49,11 @@ func (r *genRun) addDownstream(entry dataDownstreamEntry) error {
 
 	// config.yaml: the endpoint under the clients root key.
 	configPath := filepath.Join(appDir, "configs", "config.yaml")
-	config, err := os.ReadFile(filepath.Join(r.root, filepath.FromSlash(configPath)))
+	config, err := r.readTarget(configPath)
 	if err != nil {
 		return fmt.Errorf("read %s: %w", configPath, err)
 	}
-	configContent, err := appendClientsConfig(string(config), entry, service)
+	configContent, err := appendClientsConfig(string(config), entry, service, fieldName)
 	if err != nil {
 		return err
 	}
@@ -58,12 +61,12 @@ func (r *genRun) addDownstream(entry dataDownstreamEntry) error {
 		r.changes = append(r.changes, rewrite.Change{Path: configPath, Content: configContent, Create: !rewrite.FileExists(r.root, configPath), Kind: "config-clients"})
 	}
 
-	// data/<downstream>.go: the adapter file, created once per downstream.
-	dataPath := filepath.Join(appDir, "internal", "data", entry.DownstreamApp+".go")
+	// data/<service>.go: the adapter file, created once per RPC service.
+	dataPath := filepath.Join(appDir, "internal", "data", target+".go")
 	if _, err := os.Stat(filepath.Join(r.root, filepath.FromSlash(dataPath))); err == nil {
 		return nil
 	}
-	adapter, err := renderDownstreamAdapter(service, methods, entry, r.opts.App, r.module)
+	adapter, err := renderDownstreamAdapter(service, methods, entry, r.opts.App, r.module, target)
 	if err != nil {
 		return err
 	}
@@ -71,7 +74,7 @@ func (r *genRun) addDownstream(entry dataDownstreamEntry) error {
 
 	// biz/repo.go: view struct + Repo interface, appended only.
 	bizPath := filepath.Join(appDir, "internal", "biz", "repo.go")
-	biz, err := os.ReadFile(filepath.Join(r.root, filepath.FromSlash(bizPath)))
+	biz, err := r.readTarget(bizPath)
 	if err != nil {
 		if os.IsNotExist(err) {
 			biz = []byte("package biz\n\nimport \"context\"\n")
@@ -89,11 +92,11 @@ func (r *genRun) addDownstream(entry dataDownstreamEntry) error {
 
 	// data.go: adapter field, construction, close, providers.
 	dataGoPath := filepath.Join(appDir, "internal", "data", "data.go")
-	dataGo, err := os.ReadFile(filepath.Join(r.root, filepath.FromSlash(dataGoPath)))
+	dataGo, err := r.readTarget(dataGoPath)
 	if err != nil {
 		return fmt.Errorf("read %s: %w", dataGoPath, err)
 	}
-	dataGoContent, err := appendDataGo(string(dataGo), service, entry, r.module)
+	dataGoContent, err := appendDataGo(string(dataGo), target, entry, r.module)
 	if err != nil {
 		return err
 	}
@@ -103,10 +106,25 @@ func (r *genRun) addDownstream(entry dataDownstreamEntry) error {
 	return nil
 }
 
+// readTarget returns a target's current bytes, preferring content this run
+// already planned for it: several --downstream entries compose into one file,
+// and the plan is applied only after every entry is planned.
+func (r *genRun) readTarget(path string) ([]byte, error) {
+	path = filepath.ToSlash(path)
+	for _, change := range r.changes {
+		if filepath.ToSlash(change.Path) == path {
+			return []byte(change.Content), nil
+		}
+	}
+	return os.ReadFile(filepath.Join(r.root, filepath.FromSlash(path)))
+}
+
 // appendClientsMessage appends the typed downstream message and its field to
 // the Clients message at the clients-fields marker; the field number is the
-// current maximum + 1 so repeated runs never collide.
-func appendClientsMessage(content, msgName string, entry dataDownstreamEntry) (string, error) {
+// current maximum + 1 so repeated runs never collide. The Clients field is
+// keyed by downstream application (fulfillment); adapters, not config, are
+// named after the RPC service.
+func appendClientsMessage(content, msgName, fieldName string, entry dataDownstreamEntry) (string, error) {
 	index := indexOfMarkerLine(strings.Split(content, "\n"), "clients-fields")
 	if index < 0 {
 		return "", fmt.Errorf("clients-fields marker is absent from conf_grpc_client.proto; install the grpc-client component first (kratos-kit app component add <app> grpc-client)")
@@ -117,8 +135,8 @@ func appendClientsMessage(content, msgName string, entry dataDownstreamEntry) (s
 
 	lines := strings.Split(content, "\n")
 	fieldNumber := nextClientsFieldNumber(lines, index)
-	field := fmt.Sprintf("  %s %s = %d [(buf.validate.field).required = true];", msgName, naming.SnakeName(entry.DownstreamApp), fieldNumber)
-	newMessage := fmt.Sprintf("message %s {\n  // 由 %s.%s 的 rpc 声明生成；endpoint 由 config.yaml 的 clients.%s.endpoint 提供。\n  string endpoint = 1 [(buf.validate.field).string.min_len = 1];\n}", msgName, entry.DownstreamApp, entry.Service, naming.SnakeName(entry.DownstreamApp))
+	field := fmt.Sprintf("  %s %s = %d [(buf.validate.field).required = true];", msgName, fieldName, fieldNumber)
+	newMessage := fmt.Sprintf("message %s {\n  // 由 %s.%s 的 rpc 声明生成；endpoint 由 config.yaml 的 clients.%s.endpoint 提供。\n  string endpoint = 1 [(buf.validate.field).string.min_len = 1];\n}", msgName, entry.DownstreamApp, entry.Service, fieldName)
 
 	out := make([]string, 0, len(lines)+3)
 	out = append(out, lines[:index+1]...)
@@ -155,8 +173,7 @@ func protoFieldNumber(line string) (int, bool) {
 // clients root specifically: an interface app may also carry a data root with
 // the same marker (redis), so a bare first-marker lookup would insert the
 // endpoint under data.
-func appendClientsConfig(content string, entry dataDownstreamEntry, service proto.DownstreamService) (string, error) {
-	name := naming.SnakeName(entry.DownstreamApp)
+func appendClientsConfig(content string, entry dataDownstreamEntry, service proto.DownstreamService, name string) (string, error) {
 	if strings.Contains(content, name+":") {
 		return content, nil
 	}
@@ -168,6 +185,12 @@ func appendClientsConfig(content string, entry dataDownstreamEntry, service prot
 		}
 		return "", fmt.Errorf("clients root key is absent from configs/config.yaml; install the grpc-client component first (kratos-kit app component add <app> grpc-client)")
 	}
+	if root := configRootIndex(lines, "clients"); root >= 0 && root == index {
+		// The grpc-client shell writes the root body-less (`clients: {}`):
+		// expand it to a block before the first endpoint sits inside it.
+		lines = expandConfigRoot(lines, root, "clients", "kratos-kit:config-data")
+		index++
+	}
 	out := make([]string, 0, len(lines)+2)
 	out = append(out, lines[:index+1]...)
 	out = append(out, "  "+name+":", "    endpoint: \"${CLIENTS_"+naming.EnvPrefixFromName(entry.DownstreamApp)+"_ENDPOINT:"+defaultEndpoint(service)+"}\"")
@@ -178,15 +201,12 @@ func appendClientsConfig(content string, entry dataDownstreamEntry, service prot
 // configDataMarkerForRoot finds the kratos-kit:config-data marker inside the
 // block of one top-level YAML root key, or -1.
 func configDataMarkerForRoot(lines []string, rootKey string) int {
-	root := -1
-	for i, line := range lines {
-		if isTopLevelYAMLLine(line) && strings.TrimSpace(line) == rootKey+":" {
-			root = i
-			break
-		}
-	}
+	root := configRootIndex(lines, rootKey)
 	if root < 0 {
 		return -1
+	}
+	if strings.Contains(lines[root], "kratos-kit:config-data") {
+		return root
 	}
 	for i := root + 1; i < len(lines); i++ {
 		if isTopLevelYAMLLine(lines[i]) {
@@ -199,14 +219,36 @@ func configDataMarkerForRoot(lines []string, rootKey string) int {
 	return -1
 }
 
-// hasTopLevelYAMLKey reports whether one top-level key exists.
-func hasTopLevelYAMLKey(lines []string, key string) bool {
-	for _, line := range lines {
-		if isTopLevelYAMLLine(line) && strings.TrimSpace(line) == key+":" {
-			return true
+// configRootIndex finds the line declaring one top-level YAML root key, in
+// block form (`clients:`) or inline empty-mapping form (`clients: {}`), or -1.
+func configRootIndex(lines []string, rootKey string) int {
+	prefix := rootKey + ":"
+	for i, line := range lines {
+		if !isTopLevelYAMLLine(line) {
+			continue
+		}
+		trimmed := strings.TrimSpace(line)
+		if trimmed == prefix || strings.HasPrefix(trimmed, prefix+" ") {
+			return i
 		}
 	}
-	return false
+	return -1
+}
+
+// expandConfigRoot rewrites an inline empty root (`clients: {}  # marker`) as a
+// block root (`clients:` + indented marker) so entries can be inserted inside
+// it, returning the new lines.
+func expandConfigRoot(lines []string, root int, rootKey, marker string) []string {
+	out := make([]string, 0, len(lines)+1)
+	out = append(out, lines[:root]...)
+	out = append(out, rootKey+":", "  # "+marker)
+	out = append(out, lines[root+1:]...)
+	return out
+}
+
+// hasTopLevelYAMLKey reports whether one top-level key exists.
+func hasTopLevelYAMLKey(lines []string, key string) bool {
+	return configRootIndex(lines, key) >= 0
 }
 
 // isTopLevelYAMLLine reports whether a line starts a top-level YAML key
@@ -316,10 +358,80 @@ func repoStructFields(service proto.DownstreamService) []proto.Field {
 	return service.ViewFields
 }
 
+// planAdapterTargets names every downstream adapter after its RPC service:
+// StoreService -> store, so the file, type, Data field and constructor are
+// store.go / storeRepo / store / newStoreRepo. Two downstream applications
+// exposing the same service name, or an existing adapter file that belongs to
+// another downstream, upgrade to <downstream>_<service> (fulfillment_store).
+func planAdapterTargets(root, appDir string, entries []dataDownstreamEntry) map[string]string {
+	dataDir := filepath.Join(root, filepath.FromSlash(filepath.Join(appDir, "internal", "data")))
+	counts := map[string]int{}
+	for _, entry := range entries {
+		counts[adapterBase(entry)]++
+	}
+	targets := make(map[string]string, len(entries))
+	for _, entry := range entries {
+		base := adapterBase(entry)
+		target := base
+		if counts[base] > 1 || adapterFileBelongsToOther(dataDir, base, entry) {
+			target = naming.SnakeName(entry.DownstreamApp) + "_" + base
+		}
+		targets[downstreamKey(entry)] = target
+	}
+	return targets
+}
+
+// adapterBase is the RPC-service-derived adapter name: StoreService -> store.
+func adapterBase(entry dataDownstreamEntry) string {
+	service := strings.TrimSuffix(entry.Service, "Service")
+	if service == "" {
+		service = entry.Service
+	}
+	return snakeCamel(service)
+}
+
+// adapterFileBelongsToOther reports whether data/<base>.go already exists and
+// was generated for a different downstream service.
+func adapterFileBelongsToOther(dataDir, base string, entry dataDownstreamEntry) bool {
+	content, err := os.ReadFile(filepath.Join(dataDir, base+".go"))
+	if err != nil {
+		return false
+	}
+	return !strings.Contains(string(content), "下游适配器："+downstreamKey(entry)+" ")
+}
+
+// downstreamKey is the <app>.<RpcService> identity of one --downstream entry.
+func downstreamKey(entry dataDownstreamEntry) string {
+	return entry.DownstreamApp + "." + entry.Service
+}
+
+// snakeCamel converts a PascalCase proto identifier to snake_case:
+// FulfillmentStore -> fulfillment_store, Store -> store.
+func snakeCamel(name string) string {
+	var b strings.Builder
+	for i, r := range name {
+		if r >= 'A' && r <= 'Z' {
+			if i > 0 {
+				b.WriteByte('_')
+			}
+			b.WriteRune(r - 'A' + 'a')
+			continue
+		}
+		b.WriteRune(r)
+	}
+	return b.String()
+}
+
 // appendDataGo appends the adapter's field, construction, close and ProviderSet
-// entry to data.go, at the component's markers.
-func appendDataGo(content string, service proto.DownstreamService, entry dataDownstreamEntry, module string) (string, error) {
-	repoField := naming.SnakeName(entry.DownstreamApp) + " *" + naming.SnakeName(entry.DownstreamApp) + "Repo"
+// entry to data.go, at the component's markers. The adapter type is the
+// service-named <target>Repo (store -> storeRepo, fulfillment_store ->
+// fulfillmentStoreRepo); the Data field keeps the snake target name.
+func appendDataGo(content, target string, entry dataDownstreamEntry, module string) (string, error) {
+	pascal := strings.ReplaceAll(naming.PascalName(strings.ReplaceAll(target, "_", "-")), "-", "")
+	provider := pascal + "Repo"
+	repoType := lowerFirst(provider)
+	constructor := "new" + provider
+	repoField := target + " *" + repoType
 	if strings.Contains(content, repoField) {
 		return content, nil
 	}
@@ -331,14 +443,21 @@ func appendDataGo(content string, service proto.DownstreamService, entry dataDow
 		return "", fmt.Errorf("kratos-kit:data-downstreams marker is absent from data.go; the grpc-client component must be installed first")
 	}
 
-	init := "\t" + fmt.Sprintf("%s, err := new%sRepo(clientsCfg.%s)\n\tif err != nil {\n\t\treturn nil, nil, err\n\t}\n\td.%s = %s", naming.SnakeName(entry.DownstreamApp), naming.PascalName(entry.DownstreamApp), naming.PascalName(entry.DownstreamApp), naming.SnakeName(entry.DownstreamApp), naming.SnakeName(entry.DownstreamApp))
+	init := "\t" + fmt.Sprintf("%s, err := %s(clientsCfg.%s)\n\tif err != nil {\n\t\treturn nil, nil, err\n\t}\n\td.%s = %s", target, constructor, naming.PascalName(entry.DownstreamApp), target, target)
+	// NewData assigns d before the data-init marker, so the construction
+	// blocks follow the marker rather than being dropped into the assignment
+	// expression.
 	if index := indexOfMarkerLine(lines, "data-init"); index >= 0 {
+		lines = insertAfterLines(lines, index, init)
+	} else if index := indexOfMarkerLine(lines, "data-params"); index >= 0 {
+		// An older skeleton without data-init: append the blocks before the
+		// closing parenthesis of the parameter list.
 		lines = insertAfterLines(lines, index, init)
 	} else {
 		return "", fmt.Errorf("kratos-kit:data-init marker is absent from data.go; the grpc-client component must be installed first")
 	}
 
-	closeLine := fmt.Sprintf("\tif d.%s != nil {\n\t\t_ = d.%s.close()\n\t}", naming.SnakeName(entry.DownstreamApp), naming.SnakeName(entry.DownstreamApp))
+	closeLine := fmt.Sprintf("\tif d.%s != nil {\n\t\t_ = d.%s.close()\n\t}", target, target)
 	if index := indexOfMarkerLine(lines, "data-close"); index >= 0 {
 		// The data-close marker sits inside the Close body, so the close
 		// lines follow it directly.
@@ -346,7 +465,7 @@ func appendDataGo(content string, service proto.DownstreamService, entry dataDow
 	}
 
 	if index := indexOfMarkerLine(lines, "providers"); index >= 0 {
-		entryName := "New" + naming.PascalName(entry.DownstreamApp) + "Repo"
+		entryName := "New" + provider
 		if !strings.Contains(strings.Join(lines, "\n"), entryName+",") {
 			lines = insertAfterLines(lines, index, "\t"+entryName+",")
 		}
@@ -363,9 +482,22 @@ type downstreamAdapterData struct {
 	Layer       string
 	Downstream  string
 	ServiceName string
-	RepoName    string
-	// RepoNameLower is the unexported adapter type name: FulfillmentRepo
-	// -> fulfillmentRepo.
+	// FieldName is the Data field of this adapter: store, or
+	// fulfillment_store on a service-name collision.
+	FieldName string
+	// ConverterName is the toBiz function name derived from the target:
+	// toStore, or toFulfillmentStore on a collision (two adapters must not
+	// declare the same converter).
+	ConverterName string
+	// ClientsField is the Clients config field this adapter reads: the
+	// downstream application key (fulfillment), shared by its services.
+	ClientsField string
+	// ClientsMessage is the generated Clients message type of this adapter:
+	// Clients_Store.
+	ClientsMessage string
+	RepoName       string
+	// RepoNameLower is the unexported adapter type name: StoreRepo ->
+	// storeRepo.
 	RepoNameLower string
 	// View is the biz view type name the adapter returns, e.g. Store.
 	View    string
@@ -466,19 +598,24 @@ var downstreamAdapterTemplate string
 
 // renderDownstreamAdapter renders data/<downstream>.go: the typed client,
 // connection, Repo methods and the toBiz conversions.
-func renderDownstreamAdapter(service proto.DownstreamService, methods []proto.DownstreamMethod, entry dataDownstreamEntry, app meta.App, module string) (string, error) {
+func renderDownstreamAdapter(service proto.DownstreamService, methods []proto.DownstreamMethod, entry dataDownstreamEntry, app meta.App, module, target string) (string, error) {
 	methodViews, converter := adapterMethods(service, methods)
+	pascal := strings.ReplaceAll(naming.PascalName(strings.ReplaceAll(target, "_", "-")), "-", "")
 	data := downstreamAdapterData{
-		Module:        module,
-		AppName:       app.Name,
-		Layer:         app.Layer,
-		Downstream:    entry.DownstreamApp,
-		ServiceName:   entry.Service,
-		RepoName:      naming.PascalName(entry.DownstreamApp) + "Repo",
-		RepoNameLower: strings.ToLower(naming.PascalName(entry.DownstreamApp)[:1]) + naming.PascalName(entry.DownstreamApp)[1:] + "Repo",
-		View:          service.ViewName,
-		Methods:       methodViews,
-		Converter:     converter,
+		Module:         module,
+		AppName:        app.Name,
+		Layer:          app.Layer,
+		Downstream:     entry.DownstreamApp,
+		ServiceName:    entry.Service,
+		FieldName:      target,
+		ConverterName:  "to" + pascal,
+		ClientsField:   naming.SnakeName(entry.DownstreamApp),
+		ClientsMessage: "Clients_" + naming.PascalName(entry.DownstreamApp),
+		RepoName:       pascal + "Repo",
+		RepoNameLower:  lowerFirst(pascal) + "Repo",
+		View:           service.ViewName,
+		Methods:        methodViews,
+		Converter:      converter,
 	}
 	out, err := render.Text("downstream_adapter.go.tmpl", downstreamAdapterTemplate, data)
 	if err != nil {
@@ -585,4 +722,12 @@ func lineWithImports(line string, paths []string) string {
 		}
 	}
 	return block + "\n)"
+}
+
+// lowerFirst lower-cases the first byte of a name.
+func lowerFirst(s string) string {
+	if s == "" {
+		return s
+	}
+	return strings.ToLower(s[:1]) + s[1:]
 }

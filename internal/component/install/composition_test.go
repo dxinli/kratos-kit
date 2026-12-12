@@ -147,7 +147,6 @@ func assertComposedInterfaceData(t *testing.T, root string) {
 	data := mustRead(t, root, "app/interface/staff/internal/data/data.go")
 	for _, want := range []string{
 		"rdb *redis.Client",
-		"clients map[string]*grpc.ClientConn",
 		"// kratos-kit:data-downstreams",
 		"dataCfg *conf.Data,",
 		"clientsCfg *conf.Clients,",
@@ -174,10 +173,13 @@ func assertComposedInterfaceData(t *testing.T, root string) {
 			t.Errorf("conf.proto has %q %d times, want exactly 1:\n%s", want, got, shared)
 		}
 	}
+	if strings.Contains(data, "map[string]*grpc.ClientConn") {
+		t.Errorf("data.go holds a connection map; adapters own their connections:\n%s", data)
+	}
 	config := mustRead(t, root, "app/interface/staff/configs/config.yaml")
 	for _, want := range []string{
 		"data:",
-		"clients:",
+		"clients: {}  # kratos-kit:config-data",
 		"STAFF_DATA_REDIS_ADDR",
 		`"${DATA_REDIS_ADDR:127.0.0.1:6379}"`,
 	} {
