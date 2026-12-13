@@ -92,6 +92,55 @@ func TestGenDataDownstreamGeneratesAdapter(t *testing.T) {
 
 }
 
+// TestGenDataDownstreamPlaceholderPingUsesServiceView is the regression for a
+// placeholder downstream rpc: PingResponse{string msg} must not turn the
+// scalar type into a biz view named "string". The generated adapter and Repo
+// stay on the service base name (Fulfillment) and compile as a TODO skeleton.
+func TestGenDataDownstreamPlaceholderPingUsesServiceView(t *testing.T) {
+	root := newDownstreamProject(t)
+	appDir := filepath.Join(root, genFixtureAppDir())
+
+	stdout, stderr, code := run(t, "data", staffApp, "--downstream", "fulfillment.Fulfillment")
+	if code != 0 {
+		t.Fatalf("gen data exit code = %d, want 0; stdout:\n%s\nstderr:\n%s", code, stdout, stderr)
+	}
+
+	bizRepo := mustRead2(t, filepath.Join(appDir, "internal", "biz", "repo.go"))
+	for _, want := range []string{
+		"// Fulfillment 是 fulfillment.Fulfillment 的视图：适配器返回的领域结构。",
+		"type Fulfillment struct {",
+		"type FulfillmentRepo interface {",
+		"Ping(ctx context.Context, msg string) (*Fulfillment, error)",
+	} {
+		assertContains2(t, bizRepo, want)
+	}
+	for _, unwanted := range []string{"type string ", "type stringRepo"} {
+		if strings.Contains(bizRepo, unwanted) {
+			t.Errorf("biz/repo.go contains %q; a scalar field type became a view name:\n%s", unwanted, bizRepo)
+		}
+	}
+
+	adapter := mustRead2(t, filepath.Join(appDir, "internal", "data", "fulfillment.go"))
+	for _, want := range []string{
+		"func NewFulfillmentRepo(d *Data) biz.FulfillmentRepo",
+		"func (r *fulfillmentRepo) Ping(ctx context.Context, msg string) (*biz.Fulfillment, error)",
+	} {
+		assertContains2(t, adapter, want)
+	}
+	if strings.Contains(adapter, "biz.string") {
+		t.Errorf("adapter refers to biz.string:\n%s", adapter)
+	}
+
+	data := mustRead2(t, filepath.Join(appDir, "internal", "data", "data.go"))
+	for _, want := range []string{
+		"fulfillment *fulfillmentRepo",
+		"fulfillment, err := newFulfillmentRepo(clientsCfg.Fulfillment)",
+		"NewFulfillmentRepo,",
+	} {
+		assertContains2(t, data, want)
+	}
+}
+
 // TestGenDataDownstreamIdempotent runs the same downstream twice and asserts
 // the tree is byte-identical and only reads the files it owns.
 func TestGenDataDownstreamIdempotent(t *testing.T) {

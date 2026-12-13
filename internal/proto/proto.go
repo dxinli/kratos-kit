@@ -156,10 +156,10 @@ func ScanService(dir, serviceName string) (DownstreamService, error) {
 			Request: rpc.Request,
 		}
 		responder := messages[rpc.Response]
-		if request != nil && responder != nil && allStringFields(request) && responderWraps(responder) {
+		if request != nil && responder != nil && allStringFields(request) && responderWraps(responder, messages) {
 			method.Typed = true
 			method.WrapperField = naming.GoGetterName(responder.Fields[0].Name)
-			method.RespMessage = strings.TrimPrefix(responder.Fields[0].Type, ".")
+			method.RespMessage = trimMessageName(responder.Fields[0].Type)
 			wrapper := messages[method.RespMessage]
 			if wrapper != nil {
 				for _, field := range wrapper.Fields {
@@ -178,16 +178,15 @@ func ScanService(dir, serviceName string) (DownstreamService, error) {
 	}
 
 	// The view name of the first response message: GetStoreResponse.store
-	// leads to a "store" view when it names a message, else the service
-	// base name.
+	// leads to a "store" view when it names a declared message, else the
+	// service base name. A scalar field type (PingResponse{string msg}) is
+	// not a message name and must not become the view name.
 	service.ViewName = service.BaseName
-	if n := len(service.RespMessages); n > 0 {
-		if view := firstMessageView(service.RespMessages[0]); view != "" {
-			service.ViewName = view
-			if wrapper := wrapperMessage(messages, service.RespMessages[0]); wrapper != nil {
-				service.ViewFields = wrapper.Fields
-				service.ViewMessage = wrapper.Name
-			}
+	if n := len(service.RespMessages); n > 0 && strings.HasSuffix(service.RespMessages[0].Name, "Response") {
+		if wrapper := wrapperMessage(messages, service.RespMessages[0]); wrapper != nil {
+			service.ViewName = wrapper.Name
+			service.ViewFields = wrapper.Fields
+			service.ViewMessage = wrapper.Name
 		}
 	}
 	return service, nil
@@ -195,35 +194,16 @@ func ScanService(dir, serviceName string) (DownstreamService, error) {
 
 // wrapperMessage resolves the wrapped message field of one response message
 // against the scanned messages, or nil when the response carries no single
-// message field.
+// declared message field. Scalar and repeated types never resolve.
 func wrapperMessage(messages map[string]*message, message message) *message {
 	if len(message.Fields) != 1 {
 		return nil
 	}
 	field := message.Fields[0]
-	if field.Type == "string" || strings.HasPrefix(field.Type, "repeated") {
+	if strings.HasPrefix(field.Type, "repeated") {
 		return nil
 	}
-	name := strings.TrimPrefix(field.Type, ".")
-	for _, candidate := range messages {
-		if candidate.Name == name {
-			return candidate
-		}
-	}
-	return nil
-}
-
-// firstMessageView derives the view name from one response message: the
-// message's name minus "Response" when it wraps a single message field,
-// otherwise "".
-func firstMessageView(message message) string {
-	if strings.HasSuffix(message.Name, "Response") && len(message.Fields) == 1 {
-		field := message.Fields[0]
-		if !strings.Contains(field.Type, ".") && !strings.HasPrefix(field.Type, "repeated") {
-			return trimMessageName(field.Type)
-		}
-	}
-	return ""
+	return messages[trimMessageName(field.Type)]
 }
 
 // trimMessageName reduces a message type reference to its base name.
@@ -431,15 +411,19 @@ func allStringFields(message *message) bool {
 	return true
 }
 
-// responderWraps reports whether a response message wraps exactly one message
-// field (e.g. GetStoreResponse{Store store}), so the Repo method can convert
-// it through toBiz directly.
-func responderWraps(message *message) bool {
+// responderWraps reports whether a response message wraps exactly one declared
+// message field (e.g. GetStoreResponse{Store store}), so the Repo method can
+// convert it through toBiz directly. Scalar and repeated fields never wrap a
+// message, whatever their type name happens to be.
+func responderWraps(message *message, messages map[string]*message) bool {
 	if message == nil || len(message.Fields) != 1 {
 		return false
 	}
 	field := message.Fields[0]
-	return field.Type != "string" && !strings.HasPrefix(field.Type, "repeated")
+	if strings.HasPrefix(field.Type, "repeated") {
+		return false
+	}
+	return messages[trimMessageName(field.Type)] != nil
 }
 
 // settersFrom renders the request literal's assignments from a request

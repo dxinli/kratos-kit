@@ -57,10 +57,16 @@ func TestGenDataDownstreamBuilds(t *testing.T) {
 	if _, stderr, code := runGen(t, "gen", "data", "staff", "--downstream", "fulfillment.StoreService"); code != 0 {
 		t.Fatalf("gen data exit code = %d, want 0; stderr:\n%s", code, stderr)
 	}
+	// The placeholder Ping service is the regression for a scalar response
+	// field being mistaken for a wrapped message.
+	if _, stderr, code := runGen(t, "gen", "data", "staff", "--downstream", "fulfillment.Fulfillment"); code != 0 {
+		t.Fatalf("placeholder gen data exit code = %d, want 0; stderr:\n%s", code, stderr)
+	}
 
 	dir := filepath.Join(root, "app", "interface", "staff")
 	for _, rel := range []string{
 		"internal/data/store.go",
+		"internal/data/fulfillment.go",
 		"internal/biz/repo.go",
 		"internal/conf/conf_grpc_client.pb.go",
 		"cmd/wire_gen.go",
@@ -84,6 +90,9 @@ func TestGenDataDownstreamBuilds(t *testing.T) {
 	before := treeSnapshot2(t, root)
 	if _, stderr, code := runGen(t, "gen", "data", "staff", "--downstream", "fulfillment.StoreService"); code != 0 {
 		t.Fatalf("second gen data exit code = %d, want 0; stderr:\n%s", code, stderr)
+	}
+	if _, stderr, code := runGen(t, "gen", "data", "staff", "--downstream", "fulfillment.Fulfillment"); code != 0 {
+		t.Fatalf("second placeholder gen data exit code = %d, want 0; stderr:\n%s", code, stderr)
 	}
 	if after := treeSnapshot2(t, root); before != after {
 		t.Errorf("repeated --downstream changed the tree:\n%s\n--\n%s", before, after)
