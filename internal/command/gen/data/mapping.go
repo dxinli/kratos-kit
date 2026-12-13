@@ -103,6 +103,23 @@ func isDBDefaultPk(sqlcType string) bool {
 type modelColumn struct {
 	Name string
 	Type string // sqlc Go type, e.g. pgtype.Timestamptz
+	// Enum marks a declared sqlc enum type: sqlc emits PostgreSQL enums as
+	// named Go string types (type StoreBusinessStatus string), and the biz
+	// domain maps them to string per the REQUIREMENTS type table.
+	Enum bool
+}
+
+// domainColumnType maps one model column to the biz domain type: a declared
+// enum maps to string (or *string when nullable); everything else follows the
+// type table.
+func domainColumnType(c modelColumn) string {
+	if c.Enum {
+		if strings.HasPrefix(strings.TrimSpace(c.Type), "*") {
+			return "*string"
+		}
+		return "string"
+	}
+	return domainType(c.Type)
 }
 
 // modelTable is one table as read from sqlc's generated models.go.

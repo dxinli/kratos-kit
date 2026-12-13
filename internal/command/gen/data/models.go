@@ -16,18 +16,44 @@ func parseSqlcModels(path string) ([]modelTable, error) {
 	if err != nil {
 		return nil, fmt.Errorf("read sqlc models %s: %w", path, err)
 	}
+	src := string(data)
+	enums := enumTypes(src)
 	var tables []modelTable
-	for _, block := range structBlocks(string(data)) {
+	for _, block := range structBlocks(src) {
 		t := modelTable{Name: pluralize(strings.ToLower(block.name))}
 		for _, field := range block.fields {
 			if field.embedded {
 				continue
 			}
-			t.Columns = append(t.Columns, modelColumn{Name: snakeName(field.name), Type: field.typ})
+			t.Columns = append(t.Columns, modelColumn{
+				Name: snakeName(field.name),
+				Type: field.typ,
+				Enum: isEnumType(field.typ, enums),
+			})
 		}
 		tables = append(tables, t)
 	}
 	return tables, nil
+}
+
+// enumTypes collects the named string types sqlc emits for PostgreSQL enums:
+// `type StoreBusinessStatus string`. Null wrappers (`type NullX struct`) and
+// table structs are not enums.
+func enumTypes(src string) map[string]bool {
+	enums := map[string]bool{}
+	for _, line := range strings.Split(src, "\n") {
+		parts := strings.Fields(strings.TrimSpace(line))
+		if len(parts) == 3 && parts[0] == "type" && parts[2] == "string" {
+			enums[parts[1]] = true
+		}
+	}
+	return enums
+}
+
+// isEnumType reports whether one sqlc column type names a declared enum, with
+// or without the null pointer marker (`*StoreBusinessStatus`).
+func isEnumType(sqlcType string, enums map[string]bool) bool {
+	return enums[strings.TrimPrefix(strings.TrimSpace(sqlcType), "*")]
 }
 
 // structBlock is one `type <Name> struct { ... }` region of a Go file.

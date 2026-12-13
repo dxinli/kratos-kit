@@ -168,7 +168,7 @@ func isIntPk(p tablePlan) bool {
 func (p tablePlan) domainTypes() string {
 	types := make([]string, 0, len(p.cols))
 	for _, c := range p.cols {
-		types = append(types, domainType(c.Type))
+		types = append(types, domainColumnType(c))
 	}
 	return strings.Join(types, " ")
 }
@@ -183,10 +183,16 @@ func (p tablePlan) colsTypes() string {
 }
 
 // conversionExpr renders the toBiz expression of one column given its sqlc
-// type: timestamps become *time.Time, UUID / Numeric become strings, and
-// pgtype nullable types deconstruct through .Valid.
-func conversionExpr(modelType, rowField string) string {
-	t := strings.TrimSpace(modelType)
+// type: enums become string, timestamps become *time.Time, UUID / Numeric
+// become strings, and pgtype nullable types deconstruct through .Valid.
+func conversionExpr(c modelColumn, rowField string) string {
+	if c.Enum {
+		if strings.HasPrefix(strings.TrimSpace(c.Type), "*") {
+			return "func() *string { if " + rowField + " != nil { s := string(*" + rowField + "); return &s }; return nil }()"
+		}
+		return "string(" + rowField + ")"
+	}
+	t := strings.TrimSpace(c.Type)
 	switch {
 	case strings.HasPrefix(t, "*"):
 		return rowField
@@ -210,10 +216,17 @@ func conversionExpr(modelType, rowField string) string {
 }
 
 // argExpr renders one params-struct field for Create/Update given the biz
-// field expression and the sqlc type the query expects.
-func argExpr(bizType, modelType, expr string) string {
-	t := strings.TrimSpace(modelType)
+// field expression and the sqlc column the query expects. A declared enum
+// casts back to its sqlcgen type.
+func argExpr(c modelColumn, expr string) string {
+	bizType := domainColumnType(c)
+	t := strings.TrimSpace(c.Type)
 	switch {
+	case c.Enum && bizType == "string":
+		return "sqlcgen." + t + "(" + expr + ")"
+	case c.Enum && bizType == "*string":
+		enum := strings.TrimPrefix(t, "*")
+		return "func() *sqlcgen." + enum + " { if " + expr + " == nil { return nil }; v := sqlcgen." + enum + "(*" + expr + "); return &v }()"
 	case t == bizType:
 		return expr
 	case t == "pgtype.Text" && bizType == "*string":

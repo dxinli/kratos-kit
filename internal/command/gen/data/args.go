@@ -76,7 +76,7 @@ func renderCreate(p tablePlan) (args string, call string) {
 		if c.Name == p.pk && p.pkDBDefault {
 			continue
 		}
-		expr := argExpr(domainType(c.Type), c.Type, "m."+naming.GoFieldName(c.Name))
+		expr := argExpr(c, "m."+naming.GoFieldName(c.Name))
 		exprs = append(exprs, expr)
 		b.WriteString("\t\t" + naming.GoFieldName(c.Name) + ": " + expr + ",\n")
 	}
@@ -94,7 +94,7 @@ func renderUpdate(p tablePlan) (args string, call string) {
 		if c.Name == p.pk {
 			continue
 		}
-		expr := argExpr(domainType(c.Type), c.Type, "m."+naming.GoFieldName(c.Name))
+		expr := argExpr(c, "m."+naming.GoFieldName(c.Name))
 		exprs = append(exprs, expr)
 		b.WriteString("\t\t" + naming.GoFieldName(c.Name) + ": " + expr + ",\n")
 	}
@@ -109,7 +109,7 @@ func renderUpdate(p tablePlan) (args string, call string) {
 func renderBizFields(p tablePlan) string {
 	var b strings.Builder
 	for _, c := range p.cols {
-		b.WriteString("\t\t" + naming.GoFieldName(c.Name) + ": " + conversionExpr(c.Type, "row."+naming.GoFieldName(c.Name)) + ",\n")
+		b.WriteString("\t\t" + naming.GoFieldName(c.Name) + ": " + conversionExpr(c, "row."+naming.GoFieldName(c.Name)) + ",\n")
 	}
 	return b.String()
 }

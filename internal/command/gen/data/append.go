@@ -33,7 +33,7 @@ func (r *genRun) appendRepo(content string, p tablePlan) (string, error) {
 	b.WriteString("// " + p.td.Pascal + " 是表 " + p.td.Table + " 的领域结构：主键、主数据列与 *time.Time 时间列。\n")
 	b.WriteString("type " + p.td.Pascal + " struct {\n")
 	for _, c := range p.cols {
-		b.WriteString("\t" + naming.GoFieldName(c.Name) + " " + domainType(c.Type) + "\n")
+		b.WriteString("\t" + naming.GoFieldName(c.Name) + " " + domainColumnType(c) + "\n")
 	}
 	b.WriteString("}\n\n")
 	b.WriteString("// " + listPage + " 是 " + p.td.Pascal + " 的 keyset 分页结果。\n")
