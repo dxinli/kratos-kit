@@ -139,6 +139,17 @@ func renderSeams(target string, content string, changes []change, legacy bool) (
 			continue
 		}
 
+		if entry.SeamMarker == "bootstrap-data" {
+			// The shared Bootstrap field is kit-owned: when an app written
+			// before Data became required already carries the field, rewrite
+			// it in place instead of appending a second field.
+			if replaced, ok := replaceBootstrapData(lines, entry.Fragment); ok {
+				lines = replaced
+				applied = append(applied, entry)
+				continue
+			}
+		}
+
 		index := indexOfMarker(lines, entry.SeamMarker)
 		if index < 0 {
 			if legacy {
@@ -158,6 +169,33 @@ func renderSeams(target string, content string, changes []change, legacy bool) (
 		lines = mergeImports(lines, fragmentImports(applied))
 	}
 	return strings.Join(lines, "\n") + "\n", nil
+}
+
+// replaceBootstrapData rewrites the shared Bootstrap Data field in place. The
+// bootstrap-data marker is followed only by kit-owned comment lines and the
+// field itself; replacing that run keeps an app written before Data became
+// required upgradeable without appending a duplicate field.
+func replaceBootstrapData(lines []string, fragment string) ([]string, bool) {
+	marker := indexOfMarker(lines, "bootstrap-data")
+	if marker < 0 {
+		return lines, false
+	}
+	for i := marker + 1; i < len(lines); i++ {
+		trimmed := strings.TrimSpace(lines[i])
+		if trimmed == "" || strings.HasPrefix(trimmed, "//") {
+			continue
+		}
+		if !strings.HasPrefix(trimmed, "Data data =") {
+			return lines, false
+		}
+		body := fragmentBodyLines(fragment)
+		out := make([]string, 0, len(lines)-(i-marker)+len(body))
+		out = append(out, lines[:marker+1]...)
+		out = append(out, body...)
+		out = append(out, lines[i+1:]...)
+		return out, true
+	}
+	return lines, false
 }
 
 // insertMessage inserts a shared message fragment once, at the first

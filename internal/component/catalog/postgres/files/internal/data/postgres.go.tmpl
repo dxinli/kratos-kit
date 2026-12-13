@@ -18,7 +18,7 @@ import (
 // newDatabasePool 建连接池并 ping 一次；DSN 为空时返回 nil（骨架期不接库，
 // 首个业务切片再落库）。失败即启动失败，由调用方退出进程。
 func newDatabasePool(db *conf.Database) (*pgxpool.Pool, error) {
-	if db == nil || db.Source == "" {
+	if db.Source == "" {
 		return nil, nil
 	}
 	pc, err := pgxpool.ParseConfig(db.Source)

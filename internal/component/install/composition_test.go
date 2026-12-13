@@ -58,8 +58,8 @@ func assertComposedServiceData(t *testing.T, root string) {
 		"db *pgxpool.Pool",
 		"rdb *redis.Client",
 		"dataCfg *conf.Data,",
-		"if dataCfg.Database != nil && dataCfg.Database.Source != \"\" {",
-		"if dataCfg.Redis != nil && dataCfg.Redis.Addr != \"\" {",
+		"pool, err := newDatabasePool(dataCfg.Database)",
+		"client, err := newRedisClient(dataCfg.Redis)",
 		"d.db.Close()",
 		"_ = d.rdb.Close()",
 	} {

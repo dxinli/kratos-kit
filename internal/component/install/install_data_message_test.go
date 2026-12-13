@@ -23,7 +23,7 @@ func TestInstallCreatesDataMessageOnDemand(t *testing.T) {
 		"message Data {",
 		"  // kratos-kit:conf-fields",
 		"  Database database = 1 [(buf.validate.field).required = true];",
-		"  Data data = 2;",
+		"  Data data = 2 [(buf.validate.field).required = true];",
 	} {
 		if !strings.Contains(shared, want) {
 			t.Errorf("conf.proto lacks %q:\n%s", want, shared)
@@ -45,7 +45,7 @@ func TestInstallCreatesDataMessageOnDemand(t *testing.T) {
 	if got := strings.Count(shared, "message Data {"); got != 1 {
 		t.Fatalf("conf.proto declares Data %d times, want 1:\n%s", got, shared)
 	}
-	if got := strings.Count(shared, "  Data data = 2;"); got != 1 {
+	if got := strings.Count(shared, "  Data data = 2 [(buf.validate.field).required = true];"); got != 1 {
 		t.Fatalf("Bootstrap declares Data data 2 %d times, want 1:\n%s", got, shared)
 	}
 	if !strings.Contains(shared, "  Redis redis = 2 [(buf.validate.field).required = true];") {
@@ -100,6 +100,31 @@ func TestInstallKeepsExistingDataMessage(t *testing.T) {
 	}
 	if !strings.Contains(shared, "  Database database = 1 [(buf.validate.field).required = true];") {
 		t.Errorf("conf.proto lacks the Database field:\n%s", shared)
+	}
+}
+
+// TestInstallUpgradesUnvalidatedDataField covers an app written before Data
+// became required: install rewrites the existing Bootstrap field in place
+// instead of appending a second field.
+func TestInstallUpgradesUnvalidatedDataField(t *testing.T) {
+	root := newFixtureApp(t, "fulfillment")
+	path := "app/service/fulfillment/internal/conf/conf.proto"
+	old := mustRead(t, root, path)
+	old = strings.Replace(old, "// kratos-kit:bootstrap-data\n",
+		"// kratos-kit:bootstrap-data\n  // 旧注释\n  Data data = 2;\n", 1)
+	writeFixtureFile(t, root, path, old)
+	if err := Run(installOptions(root, "fulfillment", &recordingRunner{t: t}, "postgres")); err != nil {
+		t.Fatalf("install postgres: %v", err)
+	}
+	shared := mustRead(t, root, path)
+	if got := strings.Count(shared, "Data data = 2"); got != 1 {
+		t.Fatalf("Bootstrap declares Data data 2 %d times, want 1:\n%s", got, shared)
+	}
+	if !strings.Contains(shared, "Data data = 2 [(buf.validate.field).required = true];") {
+		t.Errorf("Data field did not gain the required rule:\n%s", shared)
+	}
+	if strings.Contains(shared, "旧注释") {
+		t.Errorf("obsolete field comment survived the upgrade:\n%s", shared)
 	}
 }
 

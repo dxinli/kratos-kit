@@ -10,7 +10,6 @@ package data
 
 import (
 	"context"
-	stderrors "errors"
 	"fmt"
 	"time"
 
@@ -33,11 +32,9 @@ func New{{ $repo }}(d *Data) biz.{{ $view }}Repo {
 	return d.{{ .FieldName }}
 }
 
-// new{{ $repo }} 建立到 {{.Downstream}} 的连接；endpoint 缺失直接启动失败。
+// new{{ $repo }} 建立到 {{.Downstream}} 的连接；endpoint 由 protovalidate
+// 在启动校验中保证非空。
 func new{{ $repo }}(cfg *conf.{{ .ClientsMessage }}) (*{{ $repoLower }}, error) {
-	if cfg == nil || cfg.GetEndpoint() == "" {
-		return nil, stderrors.New("data: clients.{{ .ClientsField }}.endpoint 未配置")
-	}
 	conn, err := kgrpc.NewClient(context.Background(),
 		kgrpc.WithEndpoint(cfg.GetEndpoint()),
 		kgrpc.WithTimeout(2*time.Second),

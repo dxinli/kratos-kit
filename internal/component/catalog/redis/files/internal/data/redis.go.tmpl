@@ -13,12 +13,9 @@ import (
 	"{{.Module}}/app/{{.Layer}}/{{.Name}}/internal/conf"
 )
 
-// newRedisClient 建 redis 客户端并 ping 一次；Addr 为空时返回 nil（骨架期
-// 不接缓存，首个业务切片再接入）。失败即启动失败，由调用方退出进程。
+// newRedisClient 建 redis 客户端并 ping 一次；addr 由 Bootstrap.Validate 的
+// protovalidate 规则保证非空。失败即启动失败，由调用方退出进程。
 func newRedisClient(cfg *conf.Redis) (*redis.Client, error) {
-	if cfg == nil || cfg.Addr == "" {
-		return nil, nil
-	}
 	opts := &redis.Options{
 		Addr:         cfg.Addr,
 		DB:           int(cfg.Db),
