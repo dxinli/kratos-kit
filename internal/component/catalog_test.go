@@ -3,6 +3,7 @@ package component
 import (
 	"io/fs"
 	"reflect"
+	"strings"
 	"testing"
 	"testing/fstest"
 )
@@ -116,6 +117,48 @@ func TestEmbeddedCatalogManifestsAreValid(t *testing.T) {
 		}
 		if len(m.ProtoFields) != expect.fieldCount {
 			t.Errorf("%s proto_fields = %d, want %d", name, len(m.ProtoFields), expect.fieldCount)
+		}
+	}
+}
+
+// TestDataComponentsFollowStartupContract pins the cross-component contract:
+// a data component validates its required config in its conf proto and its
+// templates never return a nil handle as a success value. New data components
+// (for example an MQ integration) inherit these assertions automatically.
+func TestDataComponentsFollowStartupContract(t *testing.T) {
+	catalog := EmbeddedCatalog{}
+	for _, name := range catalog.Components() {
+		m, err := catalog.Manifest(name)
+		if err != nil {
+			t.Fatalf("manifest %s: %v", name, err)
+		}
+		if m.Category != "data" {
+			continue
+		}
+		fsys, err := catalog.Open(name)
+		if err != nil {
+			t.Fatalf("open %s: %v", name, err)
+		}
+		for _, protoFile := range m.ProtoFiles {
+			data, err := fs.ReadFile(fsys, protoFile.Src)
+			if err != nil {
+				t.Fatalf("%s: read %s: %v", name, protoFile.Src, err)
+			}
+			if !strings.Contains(string(data), "(buf.validate") {
+				t.Errorf("%s: %s has no protovalidate rule; required config must fail Bootstrap.Validate()", name, protoFile.Src)
+			}
+		}
+		for _, file := range m.Files {
+			if !strings.HasSuffix(file.Src, ".go.tmpl") {
+				continue
+			}
+			data, err := fs.ReadFile(fsys, file.Src)
+			if err != nil {
+				t.Fatalf("%s: read %s: %v", name, file.Src, err)
+			}
+			if strings.Contains(string(data), "return nil, nil") {
+				t.Errorf("%s: %s returns (nil, nil); the contract requires a usable handle or an error", name, file.Src)
+			}
 		}
 	}
 }

@@ -33,7 +33,8 @@ func New{{ $repo }}(d *Data) biz.{{ $view }}Repo {
 }
 
 // new{{ $repo }} 建立到 {{.Downstream}} 的连接；endpoint 由 protovalidate
-// 在启动校验中保证非空。
+// 在启动校验中保证非空。连接是惰性的：NewClient 只创建连接，首次 RPC
+// 失败时暴露，不阻塞启动。
 func new{{ $repo }}(cfg *conf.{{ .ClientsMessage }}) (*{{ $repoLower }}, error) {
 	conn, err := kgrpc.NewClient(context.Background(),
 		kgrpc.WithEndpoint(cfg.GetEndpoint()),

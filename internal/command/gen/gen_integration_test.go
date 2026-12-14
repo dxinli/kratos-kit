@@ -1,12 +1,14 @@
 package gen
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/spf13/cobra"
 
@@ -261,6 +263,64 @@ func TestGenDataTableLayerBuilds(t *testing.T) {
 		t.Fatalf("go build ./... failed after gen data:\n%s", out)
 	}
 	_ = buildErr
+
+	// The startup contract: an empty DSN must fail Bootstrap.Validate() before
+	// wire. Build the app and run it with the env var explicitly empty.
+	bin := filepath.Join(t.TempDir(), "fulfillment")
+	build := exec.Command("go", "build", "-o", bin, "./cmd/...")
+	build.Dir = dir
+	if out, err := build.CombinedOutput(); err != nil {
+		t.Fatalf("go build -o %s ./cmd/... failed:\n%s", bin, out)
+	}
+	baseEnv := func() []string {
+		env := make([]string, 0, len(os.Environ())+1)
+		for _, kv := range os.Environ() {
+			if strings.HasPrefix(kv, "FULFILLMENT_DATA_DATABASE_SOURCE=") {
+				continue
+			}
+			env = append(env, kv)
+		}
+		return env
+	}
+	runApp := func(t *testing.T, source string) []byte {
+		t.Helper()
+		ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+		defer cancel()
+		run := exec.CommandContext(ctx, bin)
+		run.Dir = dir
+		run.Env = append(baseEnv(), "FULFILLMENT_DATA_DATABASE_SOURCE="+source)
+		out, err := run.CombinedOutput()
+		if ctx.Err() != nil {
+			t.Fatalf("app did not exit; startup validation did not run:\n%s", out)
+		}
+		if err == nil {
+			t.Fatalf("app started with source %q; want a startup validation error:\n%s", source, out)
+		}
+		return out
+	}
+
+	runOut := runApp(t, "")
+	if !strings.Contains(string(runOut), "must be at least 1 characters") {
+		t.Fatalf("startup error does not report the empty DSN:\n%s", runOut)
+	}
+
+	// The pool knobs are validated by protovalidate too: a non-positive
+	// lifetime must fail at validation, before the pool tries to dial.
+	confPath := filepath.Join(dir, "configs", "config.yaml")
+	confData := genReadFile(t, confPath)
+	if !strings.Contains(confData, "conn_max_lifetime: 30m") {
+		t.Fatalf("config.yaml lacks the expected conn_max_lifetime:\n%s", confData)
+	}
+	for _, lifetime := range []string{"-5m", "0s"} {
+		badConf := strings.Replace(confData, "conn_max_lifetime: 30m", "conn_max_lifetime: "+lifetime, 1)
+		if err := os.WriteFile(confPath, []byte(badConf), 0o644); err != nil {
+			t.Fatalf("write config.yaml: %v", err)
+		}
+		out := runApp(t, "postgres://user:pass@127.0.0.1:1/db")
+		if !strings.Contains(string(out), "conn_max_lifetime 必须为正数时长") {
+			t.Fatalf("lifetime %q was not rejected by protovalidate:\n%s", lifetime, out)
+		}
+	}
 }
 
 // TestGenApiLayerBuilds is the real-tool half of gen api: it runs app new

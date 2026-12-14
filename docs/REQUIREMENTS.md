@@ -219,6 +219,14 @@ Kratos contrib（registry、config、tracing、metrics、auth、encoding、error
 - `--dry-run` 打印将写的文件、proto 字段、依赖与工具变更；`--check` 不写，未安装或有漂移时非零退出。
 - v1 不暴露 `--from`；外部组件协议见 4.3。
 
+**数据组件启动契约**（postgres、redis、grpc-client 与后续 MQ 共用，详见 ADR-0006）：
+
+- 配置：必填字符串用 `string.min_len = 1`，必填 message 段用 `required = true`，数值用 `gte` / `lte`，跨字段用 message CEL。`Bootstrap.Validate()` 在 `wireApp` 之前执行；生成代码不写 nil / 空值检查，也不用 `> 0` / `!= ""` 作“未设置”哨兵——可选语义用 proto3 `optional` 的 presence。
+- 构造：组件构造函数返回可用句柄或 error；禁止 `(nil, nil)`、nil 句柄与 typed-nil 进接口。构造成功的句柄必须可直接使用。
+- 连通性：同步存储（postgres、redis）启动探测，失败即退出；客户端（grpc-client 的下游适配器、后续 MQ）可惰性连接，错误在首次使用时暴露。模式写进组件文档。
+- 禁用态：v1 不支持“装了但禁用”；需要就安装，不需要就不安装。某个依赖允许运行期不可用，用惰性客户端，不用空配置。
+- 默认值：非敏感地址可有本地默认；DSN、凭据、密钥由环境变量提供，YAML 留空默认，显式空值也失败，不做静默回落。
+
 ### 3.7 `gen data`
 
 data 生成按组件分派：

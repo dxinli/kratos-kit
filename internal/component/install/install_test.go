@@ -31,11 +31,39 @@ func TestInstallPostgresFresh(t *testing.T) {
 		"package fulfillment.conf.v1;",
 		"message Database {",
 		"option (buf.validate.message).cel = {",
-		"string source = 2;",
+		"string source = 2 [(buf.validate.field).string.min_len = 1];",
 		"int32 max_open_conns = 3 [(buf.validate.field).int32.gte = 1];",
+		"string conn_max_lifetime = 5 [(buf.validate.field).string.min_len = 1];",
+		"database.lifetime_positive",
 	} {
 		if !strings.Contains(pg, want) {
 			t.Errorf("conf_postgres.proto lacks %q:\n%s", want, pg)
+		}
+	}
+
+	// The startup contract: the constructor assumes a validated non-empty DSN
+	// and never returns a nil pool. A nil pool must not reach sqlcgen.New.
+	pgData := mustRead(t, root, "app/service/fulfillment/internal/data/postgres.go")
+	for _, want := range []string{
+		"pc, err := pgxpool.ParseConfig(conf.Source)",
+		"pc.MaxConns = conf.MaxOpenConns",
+		"pc.MinConns = conf.MaxIdleConns",
+		"pc.MaxConnLifetime = lifetime",
+		"protovalidate 规则保证非空",
+	} {
+		if !strings.Contains(pgData, want) {
+			t.Errorf("postgres.go lacks %q:\n%s", want, pgData)
+		}
+	}
+	for _, bad := range []string{
+		`conf.Source == ""`,
+		"MaxOpenConns > 0",
+		"MaxIdleConns > 0",
+		"lifetime > 0",
+		"return nil, nil",
+	} {
+		if strings.Contains(pgData, bad) {
+			t.Errorf("postgres.go still contains %q; the constructor must return a usable pool or an error:\n%s", bad, pgData)
 		}
 	}
 

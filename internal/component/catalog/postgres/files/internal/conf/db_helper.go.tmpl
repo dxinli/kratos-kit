@@ -7,17 +7,12 @@ import (
 	"time"
 )
 
-// ConnLifetime 解析 data.database.conn_max_lifetime；空值表示用驱动默认。
-func (d *Database) ConnLifetime() (time.Duration, error) {
-	if d.ConnMaxLifetime == "" {
-		return 0, nil
-	}
-	life, err := time.ParseDuration(d.ConnMaxLifetime)
+// ConnLifetime 解析 data.database.conn_max_lifetime；非空与为正由
+// conf_postgres.proto 的 protovalidate 规则保证，这里只做语法解析。
+func (c *Database) ConnLifetime() (time.Duration, error) {
+	life, err := time.ParseDuration(c.ConnMaxLifetime)
 	if err != nil {
-		return 0, fmt.Errorf("conf: data.database.conn_max_lifetime = %q 不是合法时长: %w", d.ConnMaxLifetime, err)
-	}
-	if life < 0 {
-		return 0, fmt.Errorf("conf: data.database.conn_max_lifetime 不能为负")
+		return 0, fmt.Errorf("conf: data.database.conn_max_lifetime = %q 不是合法时长: %w", c.ConnMaxLifetime, err)
 	}
 	return life, nil
 }
