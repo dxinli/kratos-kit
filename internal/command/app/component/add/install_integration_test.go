@@ -70,12 +70,18 @@ func TestComponentAddPostgresBuilds(t *testing.T) {
 		"internal/data/postgres.go",
 		"internal/conf/conf_postgres.proto",
 		"internal/conf/conf_postgres.pb.go",
-		"internal/conf/db_helper.go",
 		"internal/data/data.go",
 	} {
 		if _, err := os.Stat(filepath.Join(dir, filepath.FromSlash(rel))); err != nil {
 			t.Fatalf("expected %s after install: %v", rel, err)
 		}
+	}
+	helpers, err := os.ReadFile(filepath.Join(dir, "internal", "conf", "helpers.go"))
+	if err != nil {
+		t.Fatalf("read helpers.go: %v", err)
+	}
+	if !strings.Contains(string(helpers), "func (c *Database) ConnLifetime() (time.Duration, error) {") {
+		t.Fatalf("helpers.go lacks the postgres conf-helpers fragment:\n%s", helpers)
 	}
 	shared, err := os.ReadFile(filepath.Join(dir, "internal", "conf", "conf.proto"))
 	if err != nil {

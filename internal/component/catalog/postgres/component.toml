@@ -12,7 +12,6 @@ modules = [
 tools = []
 files = [
   { src = "files/internal/data/postgres.go.tmpl", dst = "internal/data/postgres.go" },
-  { src = "files/internal/conf/db_helper.go.tmpl", dst = "internal/conf/db_helper.go" },
 ]
 proto_files = [
   { src = "proto/postgres.proto.tmpl", dst = "internal/conf/conf_postgres.proto" },
@@ -29,6 +28,7 @@ seams = [
   { target = "internal/conf/conf.proto", marker = "conf-imports", template = "seams/conf-imports.txt.tmpl" },
   { target = "internal/conf/conf.proto", marker = "bootstrap-data", template = "seams/bootstrap-data.txt.tmpl" },
   { target = "internal/conf/conf.proto", marker = "conf-fields", template = "seams/conf-fields.txt.tmpl" },
+  { target = "internal/conf/helpers.go", marker = "conf-helpers", template = "seams/conf-helpers.txt.tmpl" },
   { target = "configs/config.yaml", marker = "config-data", template = "seams/config-data.yaml.tmpl" },
   { target = "cmd/wire.go", marker = "wire-params", template = "seams/wire-params.txt.tmpl" },
   { target = "cmd/main.go", marker = "composition-root", template = "seams/main.txt.tmpl" },

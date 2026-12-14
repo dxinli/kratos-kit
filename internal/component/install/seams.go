@@ -1,6 +1,7 @@
 package install
 
 import (
+	"errors"
 	"fmt"
 	"io/fs"
 	"os"
@@ -146,10 +147,15 @@ func (r *run) applySeam(manifest component.Manifest, seam component.Seam, fragme
 	}
 	current, err := r.readTarget(seam.Target)
 	if err != nil {
-		if os.IsNotExist(err) {
-			// A seam target the component declares but the app lacks (for
-			// example config.yaml before the first data component) is a
-			// generation bug, not an adopt case: fail loudly.
+		if errors.Is(err, os.ErrNotExist) {
+			// --adopt never creates files, so a pre-component (v1) app may
+			// legitimately lack a file the current skeleton carries (for
+			// example internal/conf/helpers.go); its handwritten install does
+			// not need the fragment. Any other run missing a declared seam
+			// target is a generation bug and fails loudly.
+			if r.opts.Adopt {
+				return nil
+			}
 			return fmt.Errorf("seam target %s of component %q does not exist", seam.Target, manifest.Name)
 		}
 		return err

@@ -44,7 +44,7 @@ internal/command/app/new/internal/templates/
 | `deploy/docker/{{.Name}}.Dockerfile` | | ✓ | ✓ |
 | `kratos-kit.toml` app 条目 | | ✓ | ✓ |
 
-`internal/conf/helpers.go` 按层提供时长解析：service 是 `ServerGRPC.GRPCTimeout()`，interface 是 `ServerHTTP.HTTPTimeout()`；两层共用 `parseDur` 的层内副本。`Database.ConnLifetime()` 由 postgres 组件添加。`cmd/main.go` 与 `cmd/wire.go` 保持按层模板：两层的传输依赖、`wireApp` 签名与组合根不同；核心签名是 `wireApp(*conf.Server, *slog.Logger)`，组件通过装配缝追加 `*conf.Data` 等参数。
+`internal/conf/helpers.go` 按层提供时长解析：service 是 `ServerGRPC.GRPCTimeout()`，interface 是 `ServerHTTP.HTTPTimeout()`；两层共用 `parseDur` 的层内副本。`Database.ConnLifetime()` 由 postgres 组件经 `conf-helpers` 装配缝追加到同一文件，helper 保持单文件、不按组件拆分（与 `conf_<component>.proto` 不同）。`cmd/main.go` 与 `cmd/wire.go` 保持按层模板：两层的传输依赖、`wireApp` 签名与组合根不同；核心签名是 `wireApp(*conf.Server, *slog.Logger)`，组件通过装配缝追加 `*conf.Data` 等参数。
 
 `internal/service/<name>.go` 在 base 定义，两层都嵌入生成的 `v1.Unimplemented<PascalName>Server`：layout 的项目级 `buf.gen.yaml` 对 api 契约同时生成 Go / gRPC / HTTP，interface 层的 proto 也有 `_grpc.pb.go`，因此不需要按层 overlay。
 

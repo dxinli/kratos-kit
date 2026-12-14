@@ -23,8 +23,11 @@ func TestInstallPostgresFresh(t *testing.T) {
 
 	// Component-owned files.
 	assertFileExists(t, root, "app/service/fulfillment/internal/data/postgres.go")
-	assertFileExists(t, root, "app/service/fulfillment/internal/conf/db_helper.go")
 	assertFileExists(t, root, "app/service/fulfillment/internal/conf/conf_postgres.proto")
+	helpers := mustRead(t, root, "app/service/fulfillment/internal/conf/helpers.go")
+	if !strings.Contains(helpers, "func (c *Database) ConnLifetime() (time.Duration, error) {") {
+		t.Errorf("helpers.go lacks the postgres conf-helpers fragment:\n%s", helpers)
+	}
 	pg := mustRead(t, root, "app/service/fulfillment/internal/conf/conf_postgres.proto")
 	for _, want := range []string{
 		"syntax = \"proto3\";",
@@ -190,18 +193,24 @@ func TestInstallPostgresPartialFillsMissing(t *testing.T) {
 	if err := Run(installOptions(root, "fulfillment", &recordingRunner{t: t}, "postgres")); err != nil {
 		t.Fatalf("first install: %v", err)
 	}
-	// Simulate a hand edit plus a missing leaf file.
+	// Simulate a hand edit plus a missing seam fragment.
 	edited := mustRead(t, root, "app/service/fulfillment/internal/data/data.go")
 	edited = strings.Replace(edited, "d.db = pool", "d.db = pool // hand edit", 1)
 	writeFixtureFile(t, root, "app/service/fulfillment/internal/data/data.go", edited)
-	removeFixtureFile(t, root, "app/service/fulfillment/internal/conf/db_helper.go")
+	helpers := mustRead(t, root, "app/service/fulfillment/internal/conf/helpers.go")
+	if i := strings.Index(helpers, "// ConnLifetime 解析"); i >= 0 {
+		helpers = helpers[:i]
+	}
+	writeFixtureFile(t, root, "app/service/fulfillment/internal/conf/helpers.go", helpers)
 	if err := Run(installOptions(root, "fulfillment", &recordingRunner{t: t}, "postgres")); err != nil {
 		t.Fatalf("partial install: %v", err)
 	}
 	if data := mustRead(t, root, "app/service/fulfillment/internal/data/data.go"); !strings.Contains(data, "// hand edit") {
 		t.Errorf("partial install overwrote existing data.go:\n%s", data)
 	}
-	assertFileExists(t, root, "app/service/fulfillment/internal/conf/db_helper.go")
+	if helpers := mustRead(t, root, "app/service/fulfillment/internal/conf/helpers.go"); !strings.Contains(helpers, "func (c *Database) ConnLifetime() (time.Duration, error) {") {
+		t.Errorf("partial install did not restore the conf-helpers fragment:\n%s", helpers)
+	}
 }
 
 // TestInstallPostgresAdoptsExistingFiles registers a component whose files the
@@ -323,6 +332,7 @@ func TestInstallPostgresDryRun(t *testing.T) {
 		"component postgres",
 		"write internal/data/postgres.go",
 		"write internal/conf/conf_postgres.proto",
+		"seam conf-helpers -> internal/conf/helpers.go",
 		"seam data-fields -> internal/data/data.go",
 		"add go.mod github.com/jackc/pgx/v5",
 	} {

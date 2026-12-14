@@ -201,17 +201,21 @@ func TestGenDataTableLayerBuilds(t *testing.T) {
 	}
 
 	dir := filepath.Join(root, "app", "service", "fulfillment")
-	migration := `CREATE TABLE stores (
+	migration := `-- +goose Up
+CREATE TABLE stores (
 	id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
 	name text NOT NULL,
 	email text,
 	created_at timestamptz NOT NULL DEFAULT now()
 );
+
+-- +goose Down
+DROP TABLE stores;
 `
 	if err := os.MkdirAll(filepath.Join(dir, "migrations"), 0o755); err != nil {
 		t.Fatalf("mkdir migrations: %v", err)
 	}
-	if err := os.WriteFile(filepath.Join(dir, "migrations", "0002_stores.up.sql"), []byte(migration), 0o644); err != nil {
+	if err := os.WriteFile(filepath.Join(dir, "migrations", "00002_stores.sql"), []byte(migration), 0o644); err != nil {
 		t.Fatalf("write migration: %v", err)
 	}
 
@@ -361,17 +365,21 @@ func TestGenApiLayerBuilds(t *testing.T) {
 	}
 
 	dir := filepath.Join(root, "app", "service", "fulfillment")
-	migration := `CREATE TABLE stores (
+	migration := `-- +goose Up
+CREATE TABLE stores (
 	id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
 	name text NOT NULL,
 	email text,
 	created_at timestamptz NOT NULL DEFAULT now()
 );
+
+-- +goose Down
+DROP TABLE stores;
 `
 	if err := os.MkdirAll(filepath.Join(dir, "migrations"), 0o755); err != nil {
 		t.Fatalf("mkdir migrations: %v", err)
 	}
-	if err := os.WriteFile(filepath.Join(dir, "migrations", "0002_stores.up.sql"), []byte(migration), 0o644); err != nil {
+	if err := os.WriteFile(filepath.Join(dir, "migrations", "00002_stores.sql"), []byte(migration), 0o644); err != nil {
 		t.Fatalf("write migration: %v", err)
 	}
 
@@ -381,6 +389,9 @@ func TestGenApiLayerBuilds(t *testing.T) {
 	if code := integrationRun(t, integrationGenCmd(), "data", "fulfillment", "--all"); code != 0 {
 		t.Fatalf("gen data exit code = %d", code)
 	}
+	if code := integrationRun(t, integrationGenCmd(), "proto", "fulfillment", "--all"); code != 0 {
+		t.Fatalf("gen proto exit code = %d", code)
+	}
 	if code := integrationRun(t, integrationGenCmd(), "api", "fulfillment", "--all"); code != 0 {
 		t.Fatalf("gen api exit code = %d", code)
 	}
@@ -389,9 +400,6 @@ func TestGenApiLayerBuilds(t *testing.T) {
 		"api/fulfillment/v1/store.proto",
 		"api/fulfillment/v1/store.pb.go",
 		"api/fulfillment/v1/store_grpc.pb.go",
-	if code := integrationRun(t, integrationGenCmd(), "proto", "fulfillment", "--all"); code != 0 {
-		t.Fatalf("gen proto exit code = %d", code)
-	}
 		"app/service/fulfillment/internal/biz/store.go",
 		"app/service/fulfillment/internal/service/store.go",
 		"app/service/fulfillment/internal/server/grpc.go",

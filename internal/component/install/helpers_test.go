@@ -62,6 +62,7 @@ func newFixtureApp(t *testing.T, appName string) string {
 	writeFixtureFile(t, root, "app/service/"+appName+"/cmd/main.go", mainGo)
 	writeFixtureFile(t, root, "app/service/"+appName+"/internal/data/data.go", dataGo)
 	writeFixtureFile(t, root, "app/service/"+appName+"/internal/conf/conf.proto", confProto)
+	writeFixtureFile(t, root, "app/service/"+appName+"/internal/conf/helpers.go", helpersGo)
 	writeFixtureFile(t, root, "app/service/"+appName+"/internal/server/grpc.go", grpcServer)
 	writeFixtureFile(t, root, "app/service/"+appName+"/configs/config.yaml", configYAML)
 	rec := meta.Record{
@@ -89,6 +90,7 @@ func newFixtureInterfaceApp(t *testing.T, appName string) string {
 	writeFixtureFile(t, root, "app/interface/"+appName+"/cmd/main.go", interfaceMainGo)
 	writeFixtureFile(t, root, "app/interface/"+appName+"/internal/data/data.go", interfaceDataGo)
 	writeFixtureFile(t, root, "app/interface/"+appName+"/internal/conf/conf.proto", interfaceConfProto)
+	writeFixtureFile(t, root, "app/interface/"+appName+"/internal/conf/helpers.go", interfaceHelpersGo)
 	writeFixtureFile(t, root, "app/interface/"+appName+"/internal/server/http.go", httpServer)
 	writeFixtureFile(t, root, "app/interface/"+appName+"/configs/config.yaml", interfaceConfigYAML)
 	rec := meta.Record{
@@ -307,6 +309,37 @@ message ServerGRPC {
 // kratos-kit:conf-messages
 `
 
+// helpersGo mirrors the app-new service skeleton: the layer timeout method and
+// the conf-helpers marker components append their derived methods at.
+const helpersGo = `package conf
+
+import (
+	"fmt"
+	"time"
+)
+
+// GRPCTimeout 解析 server.grpc.timeout。
+func (s *ServerGRPC) GRPCTimeout() (time.Duration, error) {
+	return parseDur(s.GetTimeout(), "server.grpc.timeout")
+}
+
+func parseDur(s, field string) (time.Duration, error) {
+	if s == "" {
+		return 0, nil
+	}
+	d, err := time.ParseDuration(s)
+	if err != nil {
+		return 0, fmt.Errorf("conf: %s = %q 不是合法时长: %w", field, s, err)
+	}
+	if d < 0 {
+		return 0, fmt.Errorf("conf: %s 不能为负", field)
+	}
+	return d, nil
+}
+
+// kratos-kit:conf-helpers
+`
+
 const configYAML = `server:
   grpc:
     network: tcp
@@ -477,6 +510,37 @@ message ServerHTTP {
 }
 
 // kratos-kit:conf-messages
+`
+
+// interfaceHelpersGo mirrors the app-new interface skeleton: the layer timeout
+// method and the conf-helpers marker.
+const interfaceHelpersGo = `package conf
+
+import (
+	"fmt"
+	"time"
+)
+
+// HTTPTimeout 解析 server.http.timeout。
+func (s *ServerHTTP) HTTPTimeout() (time.Duration, error) {
+	return parseDur(s.GetTimeout(), "server.http.timeout")
+}
+
+func parseDur(s, field string) (time.Duration, error) {
+	if s == "" {
+		return 0, nil
+	}
+	d, err := time.ParseDuration(s)
+	if err != nil {
+		return 0, fmt.Errorf("conf: %s = %q 不是合法时长: %w", field, s, err)
+	}
+	if d < 0 {
+		return 0, fmt.Errorf("conf: %s 不能为负", field)
+	}
+	return d, nil
+}
+
+// kratos-kit:conf-helpers
 `
 
 const interfaceConfigYAML = `server:

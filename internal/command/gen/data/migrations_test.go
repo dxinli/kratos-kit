@@ -23,13 +23,18 @@ func writeMigrations(t *testing.T, dir string, files map[string]string) {
 
 // TestParseMigrationsTables proves the hand-rolled parser extracts the table
 // name, columns, and primary key markers from CREATE TABLE statements, with
-// the two conventions: a plain `id` and `<singular>_id`.
+// the two conventions: a plain `id` and `<singular>_id`. Migrations are
+// single-file goose files: the Down section's statements are ignored.
 func TestParseMigrationsTables(t *testing.T) {
 	dir := t.TempDir()
 	writeMigrations(t, dir, map[string]string{
-		"0001_init.up.sql": `-- no tables yet
+		"00001_init.sql": `-- +goose Up
+-- no tables yet
+
+-- +goose Down
 `,
-		"0002_stores.up.sql": `CREATE TABLE stores (
+		"00002_stores.sql": `-- +goose Up
+CREATE TABLE stores (
 	id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
 	name text NOT NULL,
 	email text UNIQUE,
@@ -42,8 +47,11 @@ CREATE TABLE orders (
 	amount numeric,
 	placed_at timestamptz
 );
-`,
-		"0002_stores.down.sql": `DROP TABLE stores;
+
+-- +goose Down
+CREATE TABLE down_only (id bigint PRIMARY KEY);
+DROP TABLE orders;
+DROP TABLE stores;
 `,
 	})
 
@@ -86,6 +94,43 @@ CREATE TABLE orders (
 	}
 	if len(orders.Columns) != 4 {
 		t.Errorf("orders columns = %+v, want 4", orders.Columns)
+	}
+}
+
+// TestParseMigrationsSkipsRollback proves down material never becomes schema:
+// single-file goose Down sections are ignored, legacy *.down.sql files are
+// skipped, and legacy *.up.sql files without goose markers still parse.
+func TestParseMigrationsSkipsRollback(t *testing.T) {
+	dir := t.TempDir()
+	writeMigrations(t, dir, map[string]string{
+		"0001_init.up.sql": `-- legacy split file without goose markers
+`,
+		"0002_legacy.up.sql": `CREATE TABLE legacy (
+	id bigint PRIMARY KEY
+);
+`,
+		"0002_legacy.down.sql": `CREATE TABLE rollback_only (id bigint PRIMARY KEY);
+`,
+		"0003_single.sql": `-- +goose Up
+CREATE TABLE single (
+	id bigint PRIMARY KEY
+);
+
+-- +goose Down
+CREATE TABLE down_only (id bigint PRIMARY KEY);
+`,
+	})
+
+	tables, err := parseMigrationsTables(filepath.Join(dir, "migrations"))
+	if err != nil {
+		t.Fatalf("parse migrations: %v", err)
+	}
+	var names []string
+	for _, table := range tables {
+		names = append(names, table.Name)
+	}
+	if got, want := strings.Join(names, ","), "legacy,single"; got != want {
+		t.Fatalf("tables = %s, want %s", got, want)
 	}
 }
 

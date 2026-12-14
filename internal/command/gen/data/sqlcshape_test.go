@@ -34,19 +34,26 @@ sql:
         sql_package: pgx/v5
         emit_pointers_for_null_types: true
 `)
-	genWriteFile(t, root, filepath.Join("app", "service", "fulfillment", "migrations", "0002_stores.up.sql"), `-- noop
+	genWriteFile(t, root, filepath.Join("app", "service", "fulfillment", "migrations", "00002_stores.sql"), `-- +goose Up
 CREATE TABLE stores (
 	id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
 	name text NOT NULL,
 	email text,
 	created_at timestamptz NOT NULL DEFAULT now()
 );
+
+-- +goose Down
+DROP TABLE stores;
 `)
-	genWriteFile(t, root, filepath.Join("app", "service", "fulfillment", "migrations", "0003_orders.up.sql"), `CREATE TABLE orders (
+	genWriteFile(t, root, filepath.Join("app", "service", "fulfillment", "migrations", "00003_orders.sql"), `-- +goose Up
+CREATE TABLE orders (
 	order_id text PRIMARY KEY,
 	qty integer NOT NULL,
 	amount numeric
 );
+
+-- +goose Down
+DROP TABLE orders;
 `)
 	for _, td := range []tableNameData{newTableNameData("stores"), newTableNameData("orders")} {
 		cols := []modelColumn{}

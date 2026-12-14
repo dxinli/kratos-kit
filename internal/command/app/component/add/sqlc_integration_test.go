@@ -59,8 +59,7 @@ func TestComponentAddSqlcBuilds(t *testing.T) {
 	dir := filepath.Join(root, "app", "service", "demo")
 	for _, rel := range []string{
 		"sqlc.yaml",
-		"migrations/0001_init.up.sql",
-		"migrations/0001_init.down.sql",
+		"migrations/00001_init.sql",
 		"internal/data/queries/dummy.sql",
 		"internal/conf/conf_postgres.proto",
 		"internal/data/postgres.go",

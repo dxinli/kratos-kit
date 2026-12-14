@@ -1,12 +1,3 @@
-// Package conf 的 postgres 组件（文件级归属：组件拥有 internal/conf/db_helper.go）：
-// Database 配置消息的派生方法，data 装配读取连接池参数时使用。
-package conf
-
-import (
-	"fmt"
-	"time"
-)
-
 // ConnLifetime 解析 data.database.conn_max_lifetime；非空与为正由
 // conf_postgres.proto 的 protovalidate 规则保证，这里只做语法解析。
 func (c *Database) ConnLifetime() (time.Duration, error) {

@@ -25,13 +25,22 @@ func TestComponentAddInstallsPostgres(t *testing.T) {
 		t.Fatalf("component add exit code = %d, want 0; stdout:\n%s\nstderr:\n%s", code, stdout, stderr)
 	}
 	dir := filepath.Join(root, "app", "service", "demo")
-	for _, rel := range []string{
-		"internal/data/postgres.go",
-		"internal/conf/conf_postgres.proto",
-		"internal/conf/db_helper.go",
+	type postgresFile struct {
+		rel  string
+		want string
+	}
+	for _, file := range []postgresFile{
+		{rel: "internal/data/postgres.go", want: "package data"},
+		{rel: "internal/conf/conf_postgres.proto", want: "message Database {"},
+		{rel: "internal/conf/helpers.go", want: "func (c *Database) ConnLifetime() (time.Duration, error) {"},
 	} {
-		if _, err := os.Stat(filepath.Join(dir, filepath.FromSlash(rel))); err != nil {
-			t.Errorf("component file %s missing after install: %v", rel, err)
+		data, err := os.ReadFile(filepath.Join(dir, filepath.FromSlash(file.rel)))
+		if err != nil {
+			t.Errorf("component file %s missing after install: %v", file.rel, err)
+			continue
+		}
+		if !strings.Contains(string(data), file.want) {
+			t.Errorf("%s lacks %q after install:\n%s", file.rel, file.want, data)
 		}
 	}
 	shared, err := os.ReadFile(filepath.Join(dir, "internal", "conf", "conf.proto"))

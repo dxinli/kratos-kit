@@ -25,8 +25,11 @@ type table struct {
 	Primary string
 }
 
-// parseMigrationsTables reads migrations/*.up.sql and extracts every CREATE
-// TABLE with its columns and primary-key markers. The parser is hand-rolled
+// parseMigrationsTables reads migrations/*.sql and extracts every CREATE
+// TABLE with its columns and primary-key markers. Migrations are single-file
+// goose files (Up and Down sections in one file): only the Up section
+// contributes, and legacy *.up.sql files without goose markers are read whole.
+// *.down.sql rollback files are skipped. The parser is hand-rolled
 // (statement boundaries by semicolon, balanced-paren capture for the column
 // block, top-level-comma split for entries): kit never connects to PG and
 // never pulls pg_query_go. Inline PRIMARY KEY constraints and table-level
@@ -38,14 +41,14 @@ func parseMigrationsTables(dir string) ([]table, error) {
 	}
 	var sql strings.Builder
 	for _, file := range files {
-		if file.IsDir() || !strings.HasSuffix(file.Name(), ".up.sql") {
+		if file.IsDir() || !strings.HasSuffix(file.Name(), ".sql") || strings.HasSuffix(file.Name(), ".down.sql") {
 			continue
 		}
 		data, err := os.ReadFile(filepath.Join(dir, file.Name()))
 		if err != nil {
 			return nil, fmt.Errorf("read %s: %w", file.Name(), err)
 		}
-		sql.WriteString(stripLineComments(string(data)))
+		sql.WriteString(stripLineComments(gooseUpSection(string(data))))
 		sql.WriteString("\n")
 	}
 
@@ -61,6 +64,29 @@ func parseMigrationsTables(dir string) ([]table, error) {
 	}
 	sort.SliceStable(tables, func(i, j int) bool { return tables[i].Name < tables[j].Name })
 	return tables, nil
+}
+
+// gooseUpSection returns the statements a migration runs on up: the lines
+// between `-- +goose Up` and `-- +goose Down`. A file without a goose Up
+// marker (a legacy *.up.sql file) is returned whole; everything before the
+// marker (goose directives and prose) contributes nothing.
+func gooseUpSection(src string) string {
+	lines := strings.Split(src, "\n")
+	start := -1
+	for i, line := range lines {
+		switch strings.TrimSpace(line) {
+		case "-- +goose Up":
+			start = i + 1
+		case "-- +goose Down":
+			if start >= 0 {
+				return strings.Join(lines[start:i], "\n")
+			}
+		}
+	}
+	if start >= 0 {
+		return strings.Join(lines[start:], "\n")
+	}
+	return src
 }
 
 // stripLineComments removes `--` line comments so constraint scanning sees

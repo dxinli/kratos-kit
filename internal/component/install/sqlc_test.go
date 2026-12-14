@@ -41,11 +41,18 @@ func TestInstallSqlcFresh(t *testing.T) {
 	assertFileExists(t, root, "app/service/fulfillment/internal/conf/conf_postgres.proto")
 	assertFileExists(t, root, "app/service/fulfillment/internal/data/postgres.go")
 
-	// sqlc-owned scaffolding.
+	// sqlc-owned scaffolding: one goose migration file, not split up/down.
 	assertFileExists(t, root, "app/service/fulfillment/sqlc.yaml")
-	assertFileExists(t, root, "app/service/fulfillment/migrations/0001_init.up.sql")
-	assertFileExists(t, root, "app/service/fulfillment/migrations/0001_init.down.sql")
+	assertFileExists(t, root, "app/service/fulfillment/migrations/00001_init.sql")
 	assertFileExists(t, root, "app/service/fulfillment/internal/data/queries/dummy.sql")
+	assertMissing(t, root, "app/service/fulfillment/migrations/00001_init.up.sql")
+	assertMissing(t, root, "app/service/fulfillment/migrations/00001_init.down.sql")
+	migration := mustRead(t, root, "app/service/fulfillment/migrations/00001_init.sql")
+	for _, want := range []string{"-- +goose Up", "-- +goose Down", "00002_<topic>.sql"} {
+		if !strings.Contains(migration, want) {
+			t.Errorf("00001_init.sql lacks %q:\n%s", want, migration)
+		}
+	}
 	yaml := mustRead(t, root, "app/service/fulfillment/sqlc.yaml")
 	if first, _, _ := strings.Cut(yaml, "\n"); strings.TrimSpace(first) == "" {
 		t.Errorf("sqlc.yaml starts with a blank line (a template comment must not leave its newline):\n%q", yaml)
