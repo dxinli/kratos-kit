@@ -7,7 +7,9 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/dxinli/kratos-kit/internal/crudproto"
 	"github.com/dxinli/kratos-kit/internal/proto"
+	bizrepo "github.com/dxinli/kratos-kit/internal/repo"
 )
 
 // newAPIServiceProject writes a service application exactly like app new
@@ -38,6 +40,25 @@ func newAPIServiceProject(t *testing.T) string {
 	writeGenTestFile(t, root, filepath.Join(appDir, "internal", "service", "fulfillment.go"), apiServiceImplFixture)
 	writeGenTestFile(t, root, filepath.Join("api", "fulfillment", "v1", "fulfillment.proto"), apiPlaceholderProtoFixture)
 	return root
+}
+
+// writeStoreProto writes the standard CRUD proto gen proto would leave in the
+// fixture app, so gen api has a contract to wire. The renderer is the same one
+// gen proto uses; its content is asserted by the gen proto tests.
+func writeStoreProto(t *testing.T, root string) {
+	t.Helper()
+	repos, err := bizrepo.Scan(apiRepoFixture)
+	if err != nil {
+		t.Fatalf("scan fixture repo: %v", err)
+	}
+	if len(repos) != 1 {
+		t.Fatalf("fixture declares %d Repos, want 1", len(repos))
+	}
+	content, err := crudproto.Render(apiApp, genModule, repos[0])
+	if err != nil {
+		t.Fatalf("render store proto: %v", err)
+	}
+	writeGenTestFile(t, root, filepath.Join("api", apiApp, "v1", "store.proto"), content)
 }
 
 // newAPIInterfaceProject writes an interface application with a hand-written
@@ -545,40 +566,16 @@ func runAPI(t *testing.T, args ...string) (stdout, stderr string, code int) {
 	return out.String(), errOut.String(), code
 }
 
-// TestGenApiAllGeneratesCrudProtoAndChain proves the happy path of a service
-// app: gen api --all generates the standard CRUD proto of the missing Repo
-// with // repo: annotations, then the annotated service → usecase → Repo
-// chain in its own files, the server registration and both ProviderSets.
-func TestGenApiAllGeneratesCrudProtoAndChain(t *testing.T) {
-	newAPIServiceProject(t)
+// TestGenApiAllGeneratesChain proves the happy path of a service app: gen api
+// --all consumes the standard CRUD proto gen proto left, then generates the
+// annotated service → usecase → Repo chain in its own files, the server
+// registration and both ProviderSets.
+func TestGenApiAllGeneratesChain(t *testing.T) {
+	writeStoreProto(t, newAPIServiceProject(t))
 
 	stdout, stderr, code := runAPI(t, "api", apiApp, "--all")
 	if code != 0 {
 		t.Fatalf("gen api exit code = %d; stdout:\n%s\nstderr:\n%s", code, stdout, stderr)
-	}
-
-	// The standard CRUD proto: every conventional RPC annotated to the Repo.
-	proto := mustRead2(t, filepath.Join("api", apiApp, "v1", "store.proto"))
-	for _, want := range []string{
-		"package fulfillment.v1;",
-		"option go_package = \"" + genModule + "/api/fulfillment/v1;v1\";",
-		"message Store {",
-		"  string name = 4;",
-		"  google.protobuf.Timestamp created_at = 2;",
-		"rpc CreateStore(CreateStoreRequest) returns (CreateStoreResponse);",
-		"// repo: StoreRepo.Create",
-		"rpc GetStore(GetStoreRequest) returns (GetStoreResponse);",
-		"// repo: StoreRepo.FindByID",
-		"rpc ListStores(ListStoresRequest) returns (ListStoresResponse);",
-		"// repo: StoreRepo.List",
-		"rpc UpdateStore(UpdateStoreRequest) returns (UpdateStoreResponse);",
-		"// repo: StoreRepo.Update",
-		"rpc DeleteStore(DeleteStoreRequest) returns (DeleteStoreResponse);",
-		"// repo: StoreRepo.Delete",
-		"  int64 id = 1",
-		"google.protobuf.FieldMask update_mask = 2;",
-	} {
-		assertContains2(t, proto, want)
 	}
 
 	// The usecase: the annotated link calls the Repo port.
@@ -649,6 +646,7 @@ func TestGenApiAllGeneratesCrudProtoAndChain(t *testing.T) {
 // stays byte-identical.
 func TestGenApiIdempotent(t *testing.T) {
 	root := newAPIServiceProject(t)
+	writeStoreProto(t, root)
 	if _, _, code := runAPI(t, "api", apiApp, "--all"); code != 0 {
 		t.Fatalf("first run failed")
 	}
@@ -664,7 +662,8 @@ func TestGenApiIdempotent(t *testing.T) {
 // TestGenApiHandEditedBodiesSurvive proves append-only methods: a hand-edited
 // usecase method body is never overwritten by a re-run.
 func TestGenApiHandEditedBodiesSurvive(t *testing.T) {
-	newAPIServiceProject(t)
+	root := newAPIServiceProject(t)
+	writeStoreProto(t, root)
 	if _, _, code := runAPI(t, "api", apiApp, "--all"); code != 0 {
 		t.Fatalf("first run failed")
 	}
@@ -699,7 +698,8 @@ func TestGenApiProtoOnly(t *testing.T) {
 // TestGenApiCheckPasses proves --check reads without writing and passes on an
 // up-to-date API layer, running the stale-conf check step.
 func TestGenApiCheckPasses(t *testing.T) {
-	newAPIServiceProject(t)
+	root := newAPIServiceProject(t)
+	writeStoreProto(t, root)
 	if _, _, code := runAPI(t, "api", apiApp, "--all"); code != 0 {
 		t.Fatalf("generate failed")
 	}
@@ -715,7 +715,8 @@ func TestGenApiCheckPasses(t *testing.T) {
 // regenerates the canonical content; a hand-edited artifact no longer
 // matches).
 func TestGenApiCheckDetectsStaleConf(t *testing.T) {
-	newAPIServiceProject(t)
+	root := newAPIServiceProject(t)
+	writeStoreProto(t, root)
 	if _, _, code := runAPI(t, "api", apiApp, "--all"); code != 0 {
 		t.Fatalf("generate failed")
 	}
@@ -736,7 +737,8 @@ func TestGenApiCheckDetectsStaleConf(t *testing.T) {
 // TestGenApiCheckDetectsMissingImpl proves --check fails when a generated
 // method is missing from the installed tree.
 func TestGenApiCheckDetectsMissingImpl(t *testing.T) {
-	newAPIServiceProject(t)
+	root := newAPIServiceProject(t)
+	writeStoreProto(t, root)
 	if _, _, code := runAPI(t, "api", apiApp, "--all"); code != 0 {
 		t.Fatalf("generate failed")
 	}
@@ -877,16 +879,33 @@ func TestGenApiInterfaceAllProcessesHandwrittenProto(t *testing.T) {
 
 // TestGenApiDryRunPrintsPlan proves --dry-run only prints the plan.
 func TestGenApiDryRunPrintsPlan(t *testing.T) {
-	newAPIServiceProject(t)
+	root := newAPIServiceProject(t)
+	writeStoreProto(t, root)
 	stdout, _, code := runAPI(t, "api", apiApp, "--all", "--dry-run")
 	if code != 0 {
 		t.Fatalf("dry run exit code = %d", code)
 	}
-	for _, want := range []string{"store.proto", "crud proto", "usecase"} {
+	for _, want := range []string{"store.go", "usecase", "service"} {
 		assertContains2(t, stdout, want)
 	}
-	if _, err := readOptional(filepath.Join("api", apiApp, "v1", "store.proto")); err == nil {
+	if _, err := readOptional(filepath.Join(appServiceDir(), "internal", "biz", "store.go")); err == nil {
 		t.Errorf("dry run wrote files")
+	}
+}
+
+// TestGenApiWithoutProtosHintsGenProto proves the split contract: gen api
+// consumes the proto contract and names gen proto when there is none.
+func TestGenApiWithoutProtosHintsGenProto(t *testing.T) {
+	root := newAPIServiceProject(t)
+	if err := os.Remove(filepath.Join(root, "api", apiApp, "v1", "fulfillment.proto")); err != nil {
+		t.Fatalf("remove placeholder proto: %v", err)
+	}
+	_, stderr, code := runAPI(t, "api", apiApp, "--all")
+	if code == 0 {
+		t.Fatalf("gen api without protos succeeded; want the gen proto hint")
+	}
+	if !strings.Contains(stderr, "gen proto "+apiApp+" --all") {
+		t.Errorf("stderr = %q, want the gen proto hint", stderr)
 	}
 }
 

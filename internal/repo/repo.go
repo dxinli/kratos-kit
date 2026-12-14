@@ -1,46 +1,48 @@
-package api
+// Package repo parses a generated project's biz/repo.go: the Repo ports,
+// their methods, and the entity structs those methods return. gen data owns
+// the file; gen proto and gen api read it without rewriting it.
+package repo
 
 import (
 	"fmt"
-	"github.com/dxinli/kratos-kit/internal/rewrite"
 	"strings"
+
+	"github.com/dxinli/kratos-kit/internal/rewrite"
 )
 
-// apiRepoInterface is one Repo port plus the entity struct parsed from
-// biz/repo.go.
-type apiRepoInterface struct {
+// Interface is one Repo port plus the entity struct parsed from biz/repo.go.
+type Interface struct {
 	Name   string // StoreRepo
 	Entity string // Store
 	// EntityFields are the entity struct's fields as parsed: Go names and
 	// biz types, e.g. ID -> int64, CreatedAt -> *time.Time.
-	EntityFields []apiRepoField
-	Methods      []apiRepoMethod
+	EntityFields []Field
+	Methods      []Method
 }
 
-// apiRepoMethod is one Repo method: its arguments (after ctx) and results.
-type apiRepoMethod struct {
+// Method is one Repo method: its arguments (after ctx) and results.
+type Method struct {
 	Name    string
-	Args    []apiRepoArg
+	Args    []Arg
 	Results string // raw results, e.g. "(*Store, error)"
 }
 
-// apiRepoArg is one method argument.
-type apiRepoArg struct {
+// Arg is one method argument.
+type Arg struct {
 	Name string // ID
 	Type string // int64
 }
 
-// apiRepoField is one entity struct field as parsed from biz/repo.go.
-type apiRepoField struct {
+// Field is one entity struct field as parsed from biz/repo.go.
+type Field struct {
 	Name string // ID
 	Type string // int64, *string, *time.Time
 }
 
-// scanRepoInterfaces parses biz/repo.go: every Repo interface with its
-// methods, the entity struct each interface returns, and the entity's
-// fields. Adjustments REQUIREMENTS ﾧ7: hand-written declarations are kept,
-// only parsed here.
-func scanRepoInterfaces(content string) ([]apiRepoInterface, error) {
+// Scan parses biz/repo.go: every Repo interface with its methods, the entity
+// struct each interface returns, and the entity's fields. Hand-written
+// declarations are kept; only parsed here.
+func Scan(content string) ([]Interface, error) {
 	if !strings.HasPrefix(strings.TrimSpace(content), "package ") {
 		return nil, fmt.Errorf("biz/repo.go has no package declaration")
 	}
@@ -48,8 +50,8 @@ func scanRepoInterfaces(content string) ([]apiRepoInterface, error) {
 
 	// First pass: interfaces with methods, structs with fields.
 	var (
-		repos   []apiRepoInterface
-		structs = map[string][]apiRepoField{}
+		repos   []Interface
+		structs = map[string][]Field{}
 		inBody  bool
 		kind    string
 		name    string
@@ -74,7 +76,7 @@ func scanRepoInterfaces(content string) ([]apiRepoInterface, error) {
 				continue
 			}
 			if len(repos) == 0 || repos[len(repos)-1].Name != name {
-				repos = append(repos, apiRepoInterface{Name: name})
+				repos = append(repos, Interface{Name: name})
 			}
 			repo := &repos[len(repos)-1]
 			repo.Methods = append(repo.Methods, method)
@@ -136,36 +138,36 @@ func looksLikeRepoMethod(line string) bool {
 
 // parseRepoMethodLine splits one Repo method line into name, args (ctx
 // excluded) and the raw results clause.
-func parseRepoMethodLine(line string) (apiRepoMethod, bool) {
+func parseRepoMethodLine(line string) (Method, bool) {
 	paren := strings.Index(line, "(")
 	if paren < 0 {
-		return apiRepoMethod{}, false
+		return Method{}, false
 	}
 	name := strings.TrimSpace(line[:paren])
 	close := strings.Index(line[paren+1:], ")")
 	if close < 0 {
-		return apiRepoMethod{}, false
+		return Method{}, false
 	}
 	argsRaw := line[paren+1 : paren+1+close]
 	results := strings.TrimSpace(line[paren+close+2:])
 	if results != "" && results[len(results)-1] == '}' {
 		results = results[:len(results)-1]
 	}
-	args := []apiRepoArg{}
+	args := []Arg{}
 	for _, arg := range rewrite.SplitTopLevelArgs(argsRaw) {
 		parts := strings.Fields(arg)
 		if len(parts) < 2 || parts[0] == "ctx" {
 			continue
 		}
-		args = append(args, apiRepoArg{Name: parts[0], Type: parts[1]})
+		args = append(args, Arg{Name: parts[0], Type: parts[1]})
 	}
-	return apiRepoMethod{Name: name, Args: args, Results: results}, true
+	return Method{Name: name, Args: args, Results: results}, true
 }
 
 // parseStructFieldLine splits one struct field line: "ID int64" -> ID, int64.
-func parseStructFieldLine(line string) (apiRepoField, bool) {
+func parseStructFieldLine(line string) (Field, bool) {
 	if line == "" || strings.HasPrefix(line, "//") {
-		return apiRepoField{}, false
+		return Field{}, false
 	}
 	eq := strings.Index(line, "=")
 	if eq >= 0 {
@@ -173,9 +175,9 @@ func parseStructFieldLine(line string) (apiRepoField, bool) {
 	}
 	parts := strings.Fields(line)
 	if len(parts) < 2 {
-		return apiRepoField{}, false
+		return Field{}, false
 	}
-	return apiRepoField{Name: parts[0], Type: strings.Join(parts[1:], " ")}, true
+	return Field{Name: parts[0], Type: strings.Join(parts[1:], " ")}, true
 }
 
 // entityFromResults derives the entity name from one method's results:

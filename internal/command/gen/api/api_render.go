@@ -7,228 +7,12 @@ import (
 
 	"github.com/dxinli/kratos-kit/internal/naming"
 	"github.com/dxinli/kratos-kit/internal/proto"
+	bizrepo "github.com/dxinli/kratos-kit/internal/repo"
 )
-
-// renderCrudProto renders the standard CRUD proto of one entity: the entity
-// message from the biz struct, and the five CRUD RPCs annotated to the Repo.
-func renderCrudProto(appName, module string, repo apiRepoInterface) (string, error) {
-	entity := repo.Entity
-	if entity == "" {
-		return "", fmt.Errorf("repo %s returns no entity struct", repo.Name)
-	}
-	fields := make([]proto.Field, 0, len(repo.EntityFields))
-	for _, field := range repo.EntityFields {
-		typ, ok := entityProtoType(field.Type)
-		if !ok {
-			return "", fmt.Errorf("entity %s field %s: unsupported type %s for proto generation", entity, field.Name, field.Type)
-		}
-		fields = append(fields, proto.Field{Name: entityProtoName(field.Name), Type: typ})
-	}
-	if len(fields) == 0 {
-		return "", fmt.Errorf("entity %s carries no proto-able fields", entity)
-	}
-	sorted := crudFieldOrder(fields)
-	pk := primaryProtoField(sorted)
-	plural := entity + "s"
-
-	var b strings.Builder
-	fmt.Fprintf(&b, "syntax = \"proto3\";\n\n")
-	fmt.Fprintf(&b, "package %s.v1;\n\n", naming.ProtoPkg(appName))
-	b.WriteString("import \"buf/validate/validate.proto\";\n")
-	if usesTimestamp(sorted) {
-		b.WriteString("import \"google/protobuf/timestamp.proto\";\n")
-	}
-	b.WriteString("import \"google/protobuf/field_mask.proto\";\n")
-	b.WriteString("\noption go_package = \"" + module + "/api/" + appName + "/v1;v1\";\n\n")
-
-	fmt.Fprintf(&b, "// %s 是 %s 的标准 CRUD 契约：Create / Get / List / Update / Delete，\n", entity, entity)
-	fmt.Fprintf(&b, "// 每条 rpc 的 // repo: 注解指向 biz/repo.go 的 %s.%s，service 层按注解\n", repo.Name, crudRepoMethod(entity))
-	fmt.Fprintf(&b, "// 生成 service → usecase → Repo 调用链。\n")
-	fmt.Fprintf(&b, "service %sService {\n", entity)
-	for _, rpc := range crudRPCs(entity) {
-		fmt.Fprintf(&b, "  // repo: %s.%s\n", repo.Name, rpc.method)
-		fmt.Fprintf(&b, "  rpc %s(%s) returns (%s);\n", rpc.name, rpc.request, rpc.response)
-	}
-	b.WriteString("}\n\n")
-
-	fmt.Fprintf(&b, "message %s {\n", entity)
-	for i, field := range sorted {
-		validate := ""
-		if field.Name == pk.Name {
-			validate = " [(buf.validate.field)." + pkValidateRule(field.Type) + "]"
-		}
-		fmt.Fprintf(&b, "  %s %s = %d%s;\n", field.Type, field.Name, i+1, validate)
-	}
-	b.WriteString("}\n\n")
-
-	// Create: the request carries the entity; the response returns it.
-	fmt.Fprintf(&b, "message Create%sRequest {\n", entity)
-	fmt.Fprintf(&b, "  %s %s = 1 [(buf.validate.field).required = true];\n", entity, naming.LowerFirst(entity))
-	b.WriteString("}\n\n")
-	fmt.Fprintf(&b, "message Create%sResponse {\n", entity)
-	fmt.Fprintf(&b, "  %s %s = 1;\n", entity, naming.LowerFirst(entity))
-	b.WriteString("}\n\n")
-
-	// Get: the request carries the primary key.
-	fmt.Fprintf(&b, "message Get%sRequest {\n", entity)
-	fmt.Fprintf(&b, "  %s %s = 1 [(buf.validate.field).required = true];\n", pk.Type, pk.Name)
-	b.WriteString("}\n\n")
-	fmt.Fprintf(&b, "message Get%sResponse {\n", entity)
-	fmt.Fprintf(&b, "  %s %s = 1;\n", entity, naming.LowerFirst(entity))
-	b.WriteString("}\n\n")
-
-	// List: page_size + page_token, keyset by the primary key.
-	fmt.Fprintf(&b, "message List%sRequest {\n", plural)
-	b.WriteString("  int32 page_size = 1 [(buf.validate.field).int32.gt = 0];\n")
-	b.WriteString("  string page_token = 2;\n")
-	b.WriteString("}\n\n")
-	fmt.Fprintf(&b, "message List%sResponse {\n", plural)
-	fmt.Fprintf(&b, "  repeated %s items = 1;\n", entity)
-	b.WriteString("  string next_token = 2;\n")
-	b.WriteString("}\n\n")
-
-	// Update: the entity plus an update_mask; the service applies fieldmask
-	// semantics before the Update call.
-	fmt.Fprintf(&b, "message Update%sRequest {\n", entity)
-	fmt.Fprintf(&b, "  %s %s = 1 [(buf.validate.field).required = true];\n", entity, naming.LowerFirst(entity))
-	b.WriteString("  google.protobuf.FieldMask update_mask = 2;\n")
-	b.WriteString("}\n\n")
-	fmt.Fprintf(&b, "message Update%sResponse {\n", entity)
-	fmt.Fprintf(&b, "  %s %s = 1;\n", entity, naming.LowerFirst(entity))
-	b.WriteString("}\n\n")
-
-	// Delete: the request carries the primary key only.
-	fmt.Fprintf(&b, "message Delete%sRequest {\n", entity)
-	fmt.Fprintf(&b, "  %s %s = 1 [(buf.validate.field).required = true];\n", pk.Type, pk.Name)
-	b.WriteString("}\n\n")
-	fmt.Fprintf(&b, "message Delete%sResponse {\n", entity)
-	b.WriteString("}\n\n")
-	return b.String(), nil
-}
-
-// crudRPCs lists the five standard CRUD RPCs of one entity.
-func crudRPCs(entity string) []struct{ name, request, response, method string } {
-	return []struct{ name, request, response, method string }{
-		{"Create" + entity, "Create" + entity + "Request", "Create" + entity + "Response", "Create"},
-		{"Get" + entity, "Get" + entity + "Request", "Get" + entity + "Response", "FindByID"},
-		{"List" + entity + "s", "List" + entity + "sRequest", "List" + entity + "sResponse", "List"},
-		{"Update" + entity, "Update" + entity + "Request", "Update" + entity + "Response", "Update"},
-		{"Delete" + entity, "Delete" + entity + "Request", "Delete" + entity + "Response", "Delete"},
-	}
-}
-
-// crudRepoMethod maps one CRUD verb's proto rpc to its Repo method name.
-func crudRepoMethod(_ string) string { return "FindByID" }
-
-// crudFieldOrder orders one entity's proto fields: the primary key first
-// (field number 1 by convention), the rest sorted for stable numbers.
-func crudFieldOrder(fields []proto.Field) []proto.Field {
-	out := append([]proto.Field(nil), fields...)
-	pk := primaryProtoField(out)
-	sort.SliceStable(out, func(i, j int) bool { return out[i].Name < out[j].Name })
-	if len(out) > 1 && out[0].Name != pk.Name {
-		for i, field := range out {
-			if field.Name == pk.Name {
-				out = append([]proto.Field{field}, append(out[:i], out[i+1:]...)...)
-				break
-			}
-		}
-	}
-	return out
-}
-
-// entityProtoName converts one biz Go field name to its proto snake name:
-// StoreID -> store_id, CreatedAt -> created_at.
-func entityProtoName(goName string) string {
-	var b strings.Builder
-	runes := []rune(goName)
-	for i, r := range runes {
-		if r >= 'A' && r <= 'Z' {
-			if i > 0 && (runes[i-1] >= 'a' && runes[i-1] <= 'z' || i+1 < len(runes) && runes[i+1] >= 'a' && runes[i+1] <= 'z') {
-				b.WriteByte('_')
-			}
-		}
-		b.WriteRune(r)
-	}
-	return strings.ToLower(b.String())
-}
-
-// entityProtoType maps one biz Go field type to its proto type; ok is false
-// for types kit cannot render into a proto field.
-func entityProtoType(goType string) (string, bool) {
-	switch strings.TrimSpace(goType) {
-	case "string", "int32", "int64", "bool", "uint32", "uint64", "float32", "float64", "int":
-		return strings.TrimSpace(goType), true
-	case "*string":
-		return "string", true
-	case "*bool":
-		return "bool", true
-	case "*int32":
-		return "int32", true
-	case "*int64":
-		return "int64", true
-	case "*time.Time":
-		return "google.protobuf.Timestamp", true
-	default:
-		return "", false
-	}
-}
-
-// primaryProtoField finds the primary key field of one entity message: the
-// pk convention prefers "id", then "<entity>_id".
-func primaryProtoField(fields []proto.Field) proto.Field {
-	for _, field := range fields {
-		if field.Name == "id" {
-			return field
-		}
-	}
-	for _, field := range fields {
-		if field.Name == entityBase(fields)+"_id" {
-			return field
-		}
-	}
-	return fields[0]
-}
-
-// entityBase derives the entity base name of one field set.
-func entityBase(fields []proto.Field) string {
-	if len(fields) == 0 {
-		return ""
-	}
-	name := fields[0].Name
-	if idx := strings.Index(name, "_"); idx >= 0 {
-		return name[:idx]
-	}
-	return name
-}
-
-// usesTimestamp reports whether any field serializes as a timestamp.
-func usesTimestamp(fields []proto.Field) bool {
-	for _, field := range fields {
-		if field.Type == "google.protobuf.Timestamp" {
-			return true
-		}
-	}
-	return false
-}
-
-// pkValidateRule derives the buf.validate rule of one primary key field.
-func pkValidateRule(protoType string) string {
-	switch protoType {
-	case "int64":
-		return "int64.gt = 0"
-	case "int32":
-		return "int32.gt = 0"
-	case "string":
-		return "string = {min_len: 1}"
-	default:
-		return ""
-	}
-}
 
 // renderBizUsecaseHeader renders the header of one annotated service's biz
 // usecase file: package, imports, struct and constructor.
-func renderBizUsecaseHeader(s apiServicePlan, repo apiRepoInterface) string {
+func renderBizUsecaseHeader(s apiServicePlan, repo bizrepo.Interface) string {
 	var b strings.Builder
 	b.WriteString("// Package biz 是用例与纯逻辑层：注解驱动的 service → usecase → Repo 调用链。\n")
 	b.WriteString("package biz\n\n")
@@ -246,13 +30,13 @@ func renderBizUsecaseHeader(s apiServicePlan, repo apiRepoInterface) string {
 
 // renderBizUsecaseMethods renders the usecase method blocks of one annotated
 // service: one method per annotated RPC calling its Repo method.
-func renderBizUsecaseMethods(s apiServicePlan, repo apiRepoInterface) []string {
+func renderBizUsecaseMethods(s apiServicePlan, repo bizrepo.Interface) []string {
 	blocks := []string{}
 	for _, rpc := range s.RPCs {
 		if rpc.Annotation == "" {
 			continue
 		}
-		method, ok := repoMethod([]apiRepoInterface{repo}, rpc.Annotation)
+		method, ok := repoMethod([]bizrepo.Interface{repo}, rpc.Annotation)
 		if !ok {
 			continue
 		}
@@ -271,7 +55,7 @@ func renderBizUsecaseMethods(s apiServicePlan, repo apiRepoInterface) []string {
 }
 
 // argsDecl renders one method's argument list: ", ID int64, m *Store".
-func argsDecl(method apiRepoMethod) string {
+func argsDecl(method bizrepo.Method) string {
 	args := []string{}
 	for _, arg := range method.Args {
 		args = append(args, fmt.Sprintf(", %s %s", arg.Name, arg.Type))
@@ -280,7 +64,7 @@ func argsDecl(method apiRepoMethod) string {
 }
 
 // trimmedResults strips a trailing brace from one results clause.
-func trimmedResults(method apiRepoMethod) string {
+func trimmedResults(method bizrepo.Method) string {
 	return strings.TrimSuffix(strings.TrimSpace(method.Results), "}")
 }
 
@@ -291,7 +75,7 @@ func rpcDoc(rpc apiRPCPlan) string {
 
 // renderServiceHeader renders the header of one annotated service's service
 // file: package, imports, struct and constructor.
-func renderServiceHeader(s apiServicePlan, repo apiRepoInterface) string {
+func renderServiceHeader(s apiServicePlan, repo bizrepo.Interface) string {
 	imports := []string{"\"context\""}
 	imports = append(imports, fmt.Sprintf("v1 %q", s.Module+"/api/"+s.AppName+"/v1"))
 	imports = append(imports, fmt.Sprintf("%q", s.Module+"/app/"+s.AppLayer+"/"+s.AppName+"/internal/biz"))
@@ -320,14 +104,14 @@ func renderServiceHeader(s apiServicePlan, repo apiRepoInterface) string {
 
 // renderServiceMethods renders the handler blocks of one annotated service:
 // one handler per annotated RPC plus the entity converters they reference.
-func renderServiceMethods(s apiServicePlan, repo apiRepoInterface) ([]string, error) {
+func renderServiceMethods(s apiServicePlan, repo bizrepo.Interface) ([]string, error) {
 	entities := map[string]struct{}{}
 	blocks := []string{}
 	for _, rpc := range s.RPCs {
 		if rpc.Annotation == "" {
 			continue
 		}
-		if _, ok := repoMethod([]apiRepoInterface{repo}, rpc.Annotation); !ok {
+		if _, ok := repoMethod([]bizrepo.Interface{repo}, rpc.Annotation); !ok {
 			return nil, fmt.Errorf("annotation target %s no longer resolves", rpc.Annotation)
 		}
 		var b strings.Builder
@@ -347,8 +131,8 @@ func renderServiceMethods(s apiServicePlan, repo apiRepoInterface) ([]string, er
 
 // renderAnnotatedHandler renders one annotated RPC handler: the request →
 // usecase conversion, the call, and the response.
-func renderAnnotatedHandler(b *strings.Builder, s apiServicePlan, rpc apiRPCPlan, repo apiRepoInterface, entities map[string]struct{}) error {
-	method, ok := repoMethod([]apiRepoInterface{repo}, rpc.Annotation)
+func renderAnnotatedHandler(b *strings.Builder, s apiServicePlan, rpc apiRPCPlan, repo bizrepo.Interface, entities map[string]struct{}) error {
+	method, ok := repoMethod([]bizrepo.Interface{repo}, rpc.Annotation)
 	if !ok {
 		return fmt.Errorf("annotation target %s no longer resolves", rpc.Annotation)
 	}
@@ -454,7 +238,7 @@ func hasGetRPC(s apiServicePlan) bool {
 // reprEntityName resolves the entity message name of one annotated service:
 // the wrapped message of its Get response, falling back to the Create request
 // entity.
-func reprEntityName(s apiServicePlan, repo apiRepoInterface) string {
+func reprEntityName(s apiServicePlan, repo bizrepo.Interface) string {
 	for _, rpc := range s.RPCs {
 		if msg := wrappedMessageName(s, rpc); msg != "" {
 			return msg
@@ -478,7 +262,7 @@ func maskApplierName(base string) string {
 // renderConverters renders the entity converters of one proto message as a
 // block: the biz struct fields map onto the message's proto snake fields;
 // nullable scalars keep their pointers and convert conditionally.
-func renderConverters(message string, fields []proto.Field, entityFields []apiRepoField) string {
+func renderConverters(message string, fields []proto.Field, entityFields []bizrepo.Field) string {
 	if len(fields) == 0 {
 		return ""
 	}
@@ -527,7 +311,7 @@ func entityMessageNameOf(s apiServicePlan, rpc apiRPCPlan) string {
 }
 
 // assignToProto renders one biz → proto field assignment.
-func assignToProto(b *strings.Builder, field proto.Field, entityFields []apiRepoField, target string) {
+func assignToProto(b *strings.Builder, field proto.Field, entityFields []bizrepo.Field, target string) {
 	goName := naming.GoFieldName(field.Name)
 	goType := goTypeOf(entityFields, field.Name)
 	fieldPath := target + "." + protoFieldName(field)
@@ -544,7 +328,7 @@ func assignToProto(b *strings.Builder, field proto.Field, entityFields []apiRepo
 }
 
 // assignFromProto renders one proto → biz field assignment.
-func assignFromProto(b *strings.Builder, field proto.Field, entityFields []apiRepoField, target string) {
+func assignFromProto(b *strings.Builder, field proto.Field, entityFields []bizrepo.Field, target string) {
 	goName := naming.GoFieldName(field.Name)
 	goType := goTypeOf(entityFields, field.Name)
 	expr := target + "." + goName + " = p." + naming.GoGetterName(field.Name) + "()"
@@ -561,9 +345,9 @@ func assignFromProto(b *strings.Builder, field proto.Field, entityFields []apiRe
 }
 
 // goTypeOf resolves the biz Go type of one proto field.
-func goTypeOf(entityFields []apiRepoField, protoName string) string {
+func goTypeOf(entityFields []bizrepo.Field, protoName string) string {
 	for _, field := range entityFields {
-		if entityProtoName(field.Name) == protoName {
+		if naming.ProtoFieldName(field.Name) == protoName {
 			return field.Type
 		}
 	}
@@ -639,7 +423,7 @@ func isEntityMessageField(field proto.Field) bool {
 
 // firstArgName returns the first argument name of one Repo method: the
 // primary key of Get/Delete chains.
-func firstArgName(method apiRepoMethod) string {
+func firstArgName(method bizrepo.Method) string {
 	if len(method.Args) > 0 {
 		return method.Args[0].Name
 	}
@@ -779,15 +563,6 @@ func skeletonReturn(types []string) string {
 	return strings.Join(zeros, ", ") + ", nil"
 }
 
-// namesOf renders "A, B" from proto field names converted to Go names.
-func namesOf(fields []proto.Field) string {
-	names := []string{}
-	for _, field := range fields {
-		names = append(names, naming.GoFieldName(field.Name))
-	}
-	return strings.Join(names, ", ")
-}
-
 // renderServiceSkeleton renders the service file of one unannotated service:
 // compilable TODO skeletons per RPC.
 func renderServiceSkeleton(s apiServicePlan) (string, error) {
@@ -823,7 +598,7 @@ func renderServiceSkeleton(s apiServicePlan) (string, error) {
 // service layer applies only the masked fields of the request entity (proto)
 // onto the fetched entity (biz), bridging nullable biz pointers and proto
 // values.
-func renderUpdateMaskApplier(entity string, fields []proto.Field, entityFields []apiRepoField) string {
+func renderUpdateMaskApplier(entity string, fields []proto.Field, entityFields []bizrepo.Field) string {
 	var b strings.Builder
 	fmt.Fprintf(&b, "// apply%sUpdateMask 把 update_mask 指定的字段写入已取回的实体。\n", entity)
 	fmt.Fprintf(&b, "func apply%sUpdateMask(m *biz.%s, patch *v1.%s, paths []string) {\n", entity, entity, entity)

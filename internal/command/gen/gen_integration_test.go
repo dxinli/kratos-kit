@@ -323,12 +323,13 @@ func TestGenDataTableLayerBuilds(t *testing.T) {
 	}
 }
 
-// TestGenApiLayerBuilds is the real-tool half of gen api: it runs app new
-// (real buf + wire), installs postgres + sqlc, runs gen data, then gen api
-// --all with the production runner and proves the generated API layer
-// compiles: the CRUD proto, the buf artifacts, the service → usecase → Repo
-// chain, the server registration and the wire providers all build together.
-// It skips with an explicit reason when buf, wire or sqlc are unavailable.
+// TestGenApiLayerBuilds is the real-tool half of gen proto + gen api: it runs
+// app new (real buf + wire), installs postgres + sqlc, runs gen data, gen
+// proto, then gen api --all with the production runner and proves the
+// generated API layer compiles: the CRUD proto, the buf artifacts, the
+// service → usecase → Repo chain, the server registration and the wire
+// providers all build together. It skips with an explicit reason when buf,
+// wire or sqlc are unavailable.
 func TestGenApiLayerBuilds(t *testing.T) {
 	for _, bin := range []string{"buf", "wire", "sqlc"} {
 		if _, err := exec.LookPath(bin); err != nil {
@@ -388,6 +389,9 @@ func TestGenApiLayerBuilds(t *testing.T) {
 		"api/fulfillment/v1/store.proto",
 		"api/fulfillment/v1/store.pb.go",
 		"api/fulfillment/v1/store_grpc.pb.go",
+	if code := integrationRun(t, integrationGenCmd(), "proto", "fulfillment", "--all"); code != 0 {
+		t.Fatalf("gen proto exit code = %d", code)
+	}
 		"app/service/fulfillment/internal/biz/store.go",
 		"app/service/fulfillment/internal/service/store.go",
 		"app/service/fulfillment/internal/server/grpc.go",

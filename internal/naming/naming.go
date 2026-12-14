@@ -76,6 +76,22 @@ func SnakeName(name string) string {
 	return strings.ReplaceAll(name, "-", "_")
 }
 
+// ProtoFieldName converts one Go field name to its proto snake_case name:
+// StoreID -> store_id, CreatedAt -> created_at.
+func ProtoFieldName(goName string) string {
+	var b strings.Builder
+	runes := []rune(goName)
+	for i, r := range runes {
+		if r >= 'A' && r <= 'Z' {
+			if i > 0 && (runes[i-1] >= 'a' && runes[i-1] <= 'z' || i+1 < len(runes) && runes[i+1] >= 'a' && runes[i+1] <= 'z') {
+				b.WriteByte('_')
+			}
+		}
+		b.WriteRune(r)
+	}
+	return strings.ToLower(b.String())
+}
+
 // GoFieldName converts one proto field name in snake_case to its Go field
 // name, e.g. "store_id" -> "storeID", "store_name" -> "storeName".
 // Common initialisms keep their acronym: id -> ID, api -> API, url -> URL.

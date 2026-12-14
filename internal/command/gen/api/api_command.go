@@ -15,6 +15,7 @@ import (
 	"github.com/dxinli/kratos-kit/internal/meta"
 	"github.com/dxinli/kratos-kit/internal/naming"
 	"github.com/dxinli/kratos-kit/internal/proto"
+	bizrepo "github.com/dxinli/kratos-kit/internal/repo"
 	"github.com/dxinli/kratos-kit/internal/rewrite"
 	"github.com/dxinli/kratos-kit/internal/snapshot"
 	"github.com/dxinli/kratos-kit/internal/tool"
@@ -30,32 +31,32 @@ type apiOptions struct {
 
 // NewCommand returns the gen api command with an injected tool runner, the
 // seam the gen group and tests use to observe tool calls. The command
-// generates the API layer of an application — for service apps the standard
-// CRUD protos of Repos lacking one (with // repo: annotations) plus the
-// annotation-driven service → usecase → Repo chains, and for every app the
-// TODO skeletons of unannotated RPCs — then regenerates the API artifacts
-// through buf and wire.
+// generates the API wiring of an application from its proto contract: the
+// annotation-driven service → usecase → Repo chains, the TODO skeletons of
+// unannotated RPCs, the server registration and the wire ProviderSets, then
+// regenerates the API artifacts through buf and wire. The standard CRUD
+// protos are gen proto's output, not generated here.
 func NewCommand(runner tool.ToolRunner) *cobra.Command {
 	var opts apiOptions
 	cmd := &cobra.Command{
 		Use:   "api <app> (--all | --proto <path>...)",
 		Short: "Generate the API layer of an application",
-		Long: `Generate the API layer of an application: the proto contract in
-api/<app>/v1, the service-layer handlers, the biz usecases, the server
+		Long: `Generate the API layer of an application from its proto contract in
+api/<app>/v1: the service-layer handlers, the biz usecases, the server
 registration and the wire ProviderSets.
 
-With --all, service applications first get a standard CRUD proto (Create /
-Get / List / Update / Delete, each annotated "// repo: <Repo>.<Method>") for
-every Repo in biz/repo.go that has no proto yet; every proto service then
-gets processed. Annotated RPCs generate the service → usecase → Repo call
-chain; unannotated RPCs generate a compilable TODO skeleton. Interface
-applications process their hand-written protos only; CRUD protos are
-service-app material.
+With --all, every proto service is processed. Annotated RPCs generate the
+service → usecase → Repo call chain; unannotated RPCs generate a compilable
+TODO skeleton. Interface applications process their hand-written protos.
 
-Use --proto <path>... to process specific proto files without generating new
-ones, --check to verify the installed API layer without writing (stale
-compile artifacts fail), --dry-run to print the plan.`,
-		Example: `  # Generate the API layer of every proto, adding CRUD protos for missing Repos
+The proto contract itself is an input. Service applications create the
+standard CRUD protos with "gen proto <app> --all" first; an app with no proto
+file errors with that hint.
+
+Use --proto <path>... to process specific proto files, --check to verify the
+installed API layer without writing (stale compile artifacts fail), --dry-run
+to print the plan.`,
+		Example: `  # Generate the API layer of every proto
   kratos-kit gen api fulfillment --all
 
   # Process specific proto files only
@@ -68,7 +69,7 @@ compile artifacts fail), --dry-run to print the plan.`,
 			return runGenAPI(cmd, args[0], opts, runner)
 		},
 	}
-	cmd.Flags().BoolVar(&opts.all, "all", false, "generate the API layer of every proto, adding CRUD protos for Repos lacking one")
+	cmd.Flags().BoolVar(&opts.all, "all", false, "generate the API layer of every proto")
 	cmd.Flags().StringSliceVar(&opts.protos, "proto", nil, "process the named proto files only (project-relative paths)")
 	cmd.Flags().BoolVar(&opts.dryRun, "dry-run", false, "print what would be generated without writing")
 	cmd.Flags().BoolVar(&opts.check, "check", false, "verify the installed API layer without writing; exit non-zero on drift")
@@ -123,10 +124,10 @@ type apiRunOptions struct {
 	Check  bool
 }
 
-// RunAPI executes one gen api run: scan biz/repo.go and the app's protos,
-// generate the missing CRUD protos (service apps, --all), render every
-// service's chain or skeleton, patch the registration and ProviderSets, then
-// regenerate the API artifacts through buf and wire. Failures roll back.
+// RunAPI executes one gen api run: scan the app's protos and biz/repo.go,
+// render every service's chain or skeleton, patch the registration and
+// ProviderSets, then regenerate the API artifacts through buf and wire.
+// Failures roll back. The proto contract is an input produced by gen proto.
 func RunAPI(opts apiRunOptions) error {
 	if opts.Runner == nil {
 		return fmt.Errorf("tool runner is unavailable")
@@ -170,7 +171,7 @@ type apiRun struct {
 	protosDir string
 
 	// repos holds the Repos parsed from biz/repo.go, for annotation targets.
-	repos []apiRepoInterface
+	repos []bizrepo.Interface
 	// planned holds one plan per processed proto service, sorted by name.
 	planned []apiServicePlan
 	// changes holds the materialized file writes in order.
@@ -196,8 +197,6 @@ type apiServicePlan struct {
 	Module   string
 	// ProtoFile is the project-relative proto file the service was read from.
 	ProtoFile string
-	// Generated reports whether kit generated this proto file this run.
-	Generated bool
 	// RepoName is the Repo port this service is annotated to, "" when none.
 	RepoName string
 	// Messages maps every message name of the proto file to its fields.
@@ -214,8 +213,8 @@ type apiRPCPlan struct {
 	Annotation string
 }
 
-// plan scans the app's repos and protos, generates the missing CRUD protos
-// (service apps, --all), and materializes the chain/skeleton changes.
+// plan scans the app's repos and protos and materializes the chain/skeleton
+// changes. The proto contract is an input: gen proto owns its generation.
 func (r *apiRun) plan() error {
 	repos, err := r.scanRepos()
 	if err != nil {
@@ -228,44 +227,14 @@ func (r *apiRun) plan() error {
 		return err
 	}
 	if len(files) == 0 {
-		return fmt.Errorf("no proto files under %s; the app has no API contract yet", r.protosDir)
+		return fmt.Errorf("no proto files under %s; run `kratos-kit gen proto %s --all` to generate the standard CRUD protos", r.protosDir, r.opts.App.Name)
 	}
 
-	// Generated CRUD protos are scanned from their content: written to disk
-	// for real runs, kept in memory for --dry-run / --check plans.
-	generated := map[string]apiServicePlan{}
 	selected := files
 	if len(r.opts.Protos) > 0 {
 		selected, err = selectAPIProtos(r.protosDir, r.opts.Protos)
 		if err != nil {
 			return err
-		}
-	} else if r.opts.All && r.opts.App.Layer == "service" {
-		// --all on a service app: every Repo without a proto gets the
-		// standard CRUD proto. Interface apps process hand-written protos
-		// only.
-		if err := r.planCrudProtos(repos); err != nil {
-			return err
-		}
-		for _, change := range crudProtoChanges(r.changes) {
-			content := change.Content
-			if rewrite.FileExists(r.root, change.Path) {
-				data, err := os.ReadFile(filepath.Join(r.root, filepath.FromSlash(change.Path)))
-				if err != nil {
-					return fmt.Errorf("read %s: %w", change.Path, err)
-				}
-				content = string(data)
-			}
-			filePlans, err := scanAPIServices(content, r.opts.App, r.opts.Module, repos)
-			if err != nil {
-				return err
-			}
-			for _, plan := range filePlans {
-				if _, dup := generated[plan.Service]; dup {
-					return fmt.Errorf("service %q is declared in more than one proto file", plan.Service)
-				}
-				generated[plan.Service] = plan
-			}
 		}
 	}
 
@@ -286,12 +255,6 @@ func (r *apiRun) plan() error {
 			plans[plan.Service] = plan
 		}
 	}
-	for service, plan := range generated {
-		if _, dup := plans[service]; dup {
-			return fmt.Errorf("service %q is declared in more than one proto file", plan.Service)
-		}
-		plans[service] = plan
-	}
 
 	names := make([]string, 0, len(plans))
 	for name := range plans {
@@ -311,9 +274,9 @@ func (r *apiRun) plan() error {
 
 // scanRepos parses biz/repo.go for the Repo interfaces and their entity
 // structs: the file-level ownership of gen data, read-only here. A service app
-// needs it (CRUD protos come from its Repos); an interface app may not have
-// one, because its protos are hand-written and it has no table Repos.
-func (r *apiRun) scanRepos() ([]apiRepoInterface, error) {
+// needs it to resolve // repo: annotations; an interface app may not have one,
+// because its protos are hand-written and it has no table Repos.
+func (r *apiRun) scanRepos() ([]bizrepo.Interface, error) {
 	repoPath := filepath.ToSlash(filepath.Join(r.appDir, "internal", "biz", "repo.go"))
 	data, err := os.ReadFile(filepath.Join(r.root, filepath.FromSlash(repoPath)))
 	if err != nil {
@@ -325,7 +288,7 @@ func (r *apiRun) scanRepos() ([]apiRepoInterface, error) {
 		}
 		return nil, fmt.Errorf("read %s: %w", repoPath, err)
 	}
-	repos, err := scanRepoInterfaces(string(data))
+	repos, err := bizrepo.Scan(string(data))
 	if err != nil {
 		return nil, err
 	}
@@ -333,61 +296,6 @@ func (r *apiRun) scanRepos() ([]apiRepoInterface, error) {
 		return nil, fmt.Errorf("%s declares no Repo interface; gen data populates biz/repo.go first", repoPath)
 	}
 	return repos, nil
-}
-
-// planCrudProtos generates the standard CRUD proto of every Repo that has
-// no proto file yet: entity message from the biz struct, the five CRUD
-// RPCs each annotated to the Repo method of the same verb. The generated
-// file stays a planned change; plan() scans its content from memory, so a
-// dry-run / check never writes and a failed apply removes it with the rest of
-// the run's created files.
-func (r *apiRun) planCrudProtos(repos []apiRepoInterface) error {
-	for _, repo := range repos {
-		if repo.Entity == "" || repo.EntityFields == nil {
-			continue
-		}
-		path := crudProtoFileOf(r.opts.App.Name, repo.Entity)
-		if rewrite.FileExists(r.root, path) || changeOf(r.changes, path) != nil {
-			continue
-		}
-		content, err := renderCrudProto(r.opts.App.Name, r.opts.Module, repo)
-		if err != nil {
-			return err
-		}
-		r.changes = append(r.changes, rewrite.Change{
-			Path:    path,
-			Content: content,
-			Create:  true,
-			Kind:    "crud proto",
-		})
-	}
-	return nil
-}
-
-// crudProtoFileOf derives the proto file name of one entity: store.proto.
-func crudProtoFileOf(appName, entity string) string {
-	return filepath.ToSlash(filepath.Join("api", appName, "v1", naming.LowerFirst(entity)+".proto"))
-}
-
-// crudProtoChanges lists the generated CRUD proto changes of one run.
-func crudProtoChanges(changes []rewrite.Change) []rewrite.Change {
-	var selected []rewrite.Change
-	for _, change := range changes {
-		if change.Kind == "crud proto" {
-			selected = append(selected, change)
-		}
-	}
-	return selected
-}
-
-// changeOf finds one change by path.
-func changeOf(changes []rewrite.Change, path string) *rewrite.Change {
-	for i := range changes {
-		if changes[i].Path == path {
-			return &changes[i]
-		}
-	}
-	return nil
 }
 
 // planService materializes one service's chain or skeleton: the biz usecase
@@ -525,7 +433,7 @@ func mustRenderSkeletonService(s apiServicePlan) string {
 }
 
 // apiRepoByName resolves one Repo name against the parsed repos.
-func apiRepoByName(repos []apiRepoInterface, name string) *apiRepoInterface {
+func apiRepoByName(repos []bizrepo.Interface, name string) *bizrepo.Interface {
 	if name == "" {
 		return nil
 	}
@@ -889,14 +797,14 @@ func apiProtoFiles(root, protosDir string) ([]string, error) {
 	return files, nil
 }
 
-// apiRepoInterface is one Repo port plus the entity struct parsed from
+// bizrepo.Interface is one Repo port plus the entity struct parsed from
 // biz/repo.go; see api_repo.go for the scanner.
 
 // scanAPIServices scans one proto file's content for its service
 // declarations with their RPCs and // repo: annotations, validating
 // annotation targets against the parsed Repos and collecting the messages
 // the service layer converts.
-func scanAPIServices(content string, app meta.App, module string, repos []apiRepoInterface) ([]apiServicePlan, error) {
+func scanAPIServices(content string, app meta.App, module string, repos []bizrepo.Interface) ([]apiServicePlan, error) {
 	messages := map[string][]proto.Field{}
 	if err := scanFileMessagesContent(content, messages); err != nil {
 		return nil, err
@@ -971,10 +879,10 @@ func scanFileMessagesContent(content string, into map[string][]proto.Field) erro
 }
 
 // repoMethod resolves one "Repo.Method" annotation against the parsed repos.
-func repoMethod(repos []apiRepoInterface, target string) (apiRepoMethod, bool) {
+func repoMethod(repos []bizrepo.Interface, target string) (bizrepo.Method, bool) {
 	parts := strings.Split(target, ".")
 	if len(parts) != 2 {
-		return apiRepoMethod{}, false
+		return bizrepo.Method{}, false
 	}
 	for _, repo := range repos {
 		if repo.Name != parts[0] {
@@ -986,5 +894,5 @@ func repoMethod(repos []apiRepoInterface, target string) (apiRepoMethod, bool) {
 			}
 		}
 	}
-	return apiRepoMethod{}, false
+	return bizrepo.Method{}, false
 }

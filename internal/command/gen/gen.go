@@ -1,5 +1,6 @@
-// Package gen implements the kratos-kit gen command group: the data and API
-// layer generators that run after app new and the component installs.
+// Package gen implements the kratos-kit gen command group: the data, proto
+// contract and API layer generators that run after app new and the component
+// installs.
 package gen
 
 import (
@@ -7,6 +8,7 @@ import (
 
 	"github.com/dxinli/kratos-kit/internal/command/gen/api"
 	"github.com/dxinli/kratos-kit/internal/command/gen/data"
+	"github.com/dxinli/kratos-kit/internal/command/gen/proto"
 	"github.com/dxinli/kratos-kit/internal/component"
 	"github.com/dxinli/kratos-kit/internal/tool"
 )
@@ -24,6 +26,7 @@ func NewCommand(runner tool.ToolRunner, catalog component.Catalog) *cobra.Comman
 		},
 	}
 	cmd.AddCommand(data.NewCommand(runner, catalog))
+	cmd.AddCommand(proto.NewCommand())
 	cmd.AddCommand(api.NewCommand(runner))
 	return cmd
 }
