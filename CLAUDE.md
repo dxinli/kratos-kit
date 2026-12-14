@@ -11,10 +11,10 @@
 ## 硬约束
 
 - 模块 `github.com/dxinli/kratos-kit`；CLI 用 `cobra` + `pflag`。
-- 布局：根 `main.go` 拥有命令树与 `execute` 接缝；命令实现统一放 `internal/command/<domain>`（`project`、`app`、`gen`），命令包导出 `NewCommand(...)`（依赖作为参数，不保留 `NewCommandWith`），`RunE` 通过 `cmd.OutOrStdout()` / `cmd.ErrOrStderr()` 取输出流。`internal/command/**` 中不含 `internal` 段的包是命令节点，必须恰好导出一个 `NewCommand(...)`；命令子树私有的工具/资源放 `<子树>/internal/<name>`（Go internal 可见性，如 `internal/command/app/new/internal/templates`）；共享领域工具放顶层 `internal/<concept>`，不得 import `internal/command/**`。有子命令的组包按 kratos `cmd/kratos/internal/proto` 拆子包：组包只放 `NewCommand(...)`（默认 `RunE` 为 `cmd.Help()`）并 `AddCommand`，每个叶子命令一个子包（`internal/command/app/new`、`internal/command/app/list`、`internal/command/app/component/{list,add}`、`internal/command/gen/{data,api}`、`internal/command/project/{new,init}`）。`package new` / `package init` 合法，父包用别名导入。共享代码按概念命名（`internal/meta`、`internal/component`、`internal/apppath`、`internal/layout`、`internal/rewrite`、`internal/proto`、`internal/repo`），出现第二个调用方再抽；不建 `internal/cli`、`internal/pkg`。
+- 布局：根 `main.go` 拥有命令树与 `execute` 接缝；命令实现统一放 `internal/command/<domain>`（`project`、`app`、`gen`），命令包导出 `NewCommand(...)`（依赖作为参数，不保留 `NewCommandWith`），`RunE` 通过 `cmd.OutOrStdout()` / `cmd.ErrOrStderr()` 取输出流。`internal/command/**` 中不含 `internal` 段的包是命令节点，必须恰好导出一个 `NewCommand(...)`；命令子树私有的工具/资源放 `<子树>/internal/<name>`（Go internal 可见性，如 `internal/command/app/new/internal/templates`）；共享领域工具放顶层 `internal/<concept>`，不得 import `internal/command/**`。有子命令的组包按 kratos `cmd/kratos/internal/proto` 拆子包：组包只放 `NewCommand(...)`（默认 `RunE` 为 `cmd.Help()`）并 `AddCommand`，每个叶子命令一个子包（`internal/command/app/new`、`internal/command/app/list`、`internal/command/app/component/{list,add}`、`internal/command/gen/{data,proto,api}`、`internal/command/project/{new,init}`）。`package new` / `package init` 合法，父包用别名导入。共享代码按概念命名（`internal/meta`、`internal/component`、`internal/apppath`、`internal/layout`、`internal/rewrite`、`internal/proto`、`internal/repo`、`internal/crudproto`），出现第二个调用方再抽；不建 `internal/cli`、`internal/pkg`。
 - 模板与组件契约：应用模板内嵌在 `internal/command/app/new/internal/templates`，按 `app/`、`api/`、`compose/`、`docker/` 输出根组织，`app/` 用 base + layer 叠加；组件目录内嵌在 `internal/component/catalog/<name>/`，由 `component.toml` + 模板 + proto message + 装配缝片段组成。路径与内容都用 `text/template` 渲染；layout 不携带模板；项目不覆盖模板。外部组件协议保留，v1 不暴露 `--from`。
 - 应用模板与生成代码面向 Kratos v3：import `github.com/go-kratos/kratos/v3`，日志用 `log/slog`；模板与生成项目的 v3 依赖保持一致。
-- 命令：`project new`、`project init`、`app new`、`app list`、`app component list/add`、`gen data <app>`、`gen api <app>`；应用名全局唯一，`gen` 不接受 `--layer`；`gen` 的旧层开关（`--service/--server/--biz/--data`）不使用。
+- 命令：`project new`、`project init`、`app new`、`app list`、`app component list/add`、`gen data <app>`、`gen proto <app>`、`gen api <app>`；应用名全局唯一，`gen` 不接受 `--layer`；`gen` 的旧层开关（`--service/--server/--biz/--data`）不使用。
 - 元数据：项目根 `kratos-kit.toml`，顶层 `schema = 1`；kit 是唯一写入者，人/agent 只读。记录 project（name/layout/ref/commit）与 app（name/layer/port/image）及 `[[app.component]]`（name/source）；不记录 module、env_prefix、时间戳或依赖版本。`project new` 排除 layout 自带元数据；`project init` 为已有项目写元数据，元数据已存在时拒绝，`--reconcile` 只补缺失的 app 条目并保留已有条目；写命令成功后才写元数据，失败回滚。
 - 组件：v1 内置 `postgres`、`sqlc`、`redis`、`grpc-client`；`sqlc` 依赖 `postgres`；`postgres` / `sqlc` 只允许 service，`grpc-client` 只允许 interface，`redis` 两层都可。用户只看到一层组件；声明 `generator = "data"` 的组件供 `gen data` 分派；新数据后端（如 ent）随 kratos-kit 发布，不靠纯模板实现。`grpc-client` 只装客户端壳与接缝：`conf_grpc_client.proto` 空 `Clients`、`Bootstrap` 字段 3、`clients` 根、`data-downstreams` 标记、`clientsCfg *conf.Clients` 参数与 wire/main；`Data` 不得用 map 存连接。强类型下游字段、适配器与 endpoint 由 `gen data --downstream` 生成，按 RPC service 命名（`StoreService` → `store.go` / `storeRepo` / `store`），同名升级为 `<downstream>_<service>.go`；每个适配器独占连接并自己关闭。
 - 组件安装：只允许修改声明的装配缝；依赖版本以 `go.mod` / `mise.toml` 为准，已有条目不改、不升级，缺失才写默认版本，低于声明的 `min_version` 报错。安装四态：齐全幂等、缺项补齐、全新安装、已有文件但未登记报错（`--adopt` 只登记并补装配缝）。顺序为渲染 → 快照 → 写盘 → buf → wire → tidy → build → 写元数据；失败回滚。
@@ -22,14 +22,14 @@
 - 数据组件启动契约（postgres、redis、grpc-client 与后续 MQ）：必填配置只由组件 `conf_<component>.proto` 的 protovalidate 规则校验（字符串 `string.min_len = 1`、message `required`、数值 `gte` / `lte`、跨字段 message CEL），`Bootstrap.Validate()` 在 wire 之前失败，生成代码直接使用校验后的值，不用 `> 0` / `!= ""` 作“未设置”哨兵（可选语义用 proto3 `optional`）；组件构造函数返回可用句柄或 error，禁止 `(nil, nil)`、nil 句柄与 typed-nil 进接口；连通性按组件声明（同步存储启动探测，客户端可惰性），v1 不支持“装了但禁用”，不用的组件不安装。详见 `docs/adr/0006-data-component-startup-contract.md`。
 - 配置环境变量：`main.go` 用 `env.NewSource("<EnvPrefix>_")`，kratos 去掉前缀与一个可选下划线后得到的 key（下划线不转点）才是 config.yaml 里 `${KEY:default}` 的 key；真实环境变量是 `<EnvPrefix>_<KEY>`。如环境变量 `FULFILLMENT_DATA_DATABASE_SOURCE` 对应 `source: "${DATA_DATABASE_SOURCE:}"`。
 - `project new --layout` 必填，v1 无默认模板地址；`app new` 的 `--image-prefix` 默认 module 最后一段；`EnvPrefix` 由 `<name>` 派生（大写，`-` → `_`）。
-- `--table` / `--downstream` / `--proto` 用 `StringSlice`；`--all` 与显式列表互斥；`--dry-run` / `--check` 互斥；`app component add` 支持 `--adopt`。
+- `--table` / `--downstream` / `--repo` / `--proto` 用 `StringSlice`；`--all` 与显式列表互斥；`--dry-run` / `--check` 互斥；`app component add` 支持 `--adopt`。
 - 文件级归属，不是目录级：
   - app new 拥有核心骨架、`deploy/compose/services/<name>.yml`、`deploy/docker/<name>.Dockerfile`、元数据 app 条目与初始编译产物；不生成 Data/DB/sqlc/migrations。
   - 组件拥有 `internal/data/<component>.go`、`internal/conf/conf_<component>.proto`、共享 conf/config 的装配项（含按需创建的 `Data` 消息与 grpc-client 的 `Clients` 壳）、`internal/data/data.go` / `wire.go` / `main.go` / server 装配缝、`go.mod` / `mise.toml` 条目。
   - data 拥有 `biz/repo.go`、`internal/data/<table>.go`、`internal/data/<service>.go`、`internal/data/queries/*.sql`、`internal/data/data.go` 的 ProviderSet 条目；表实现与 data.go 同包（wire 同包引用，避免跨包循环）；下游模式追加 `Clients` 下游 message/字段、endpoint 与 `Data` 的强类型字段/适配器条目，不使用连接 map。
-  - api 拥有 `api/<app>/v1/*.proto`、`biz/<service>.go`、`service/<service>.go`、`server/*`、`biz/biz.go`、`service/service.go`。
-  - 编译产物（`conf.pb.go`、`*.pb.go`、`wire_gen.go`）由最后修改 proto/装配缝的命令重新生成并纳入回滚；不再固定归 app new。
-  - api 不写 `data/`，不写 conf/config；data 不写 api 文件。
+  - api 契约拥有 `api/<app>/v1/*.proto`，由 `gen proto` 写入；api 链路拥有 `biz/<service>.go`、`service/<service>.go`、`server/*`、`biz/biz.go`、`service/service.go`，由 `gen api` 写入。
+  - 编译产物（`conf.pb.go`、`*.pb.go`、`wire_gen.go`）由 `gen api` / `app component add` / `gen data` 下游跑 buf / wire 生成并纳入回滚；不再固定归 app new。`gen proto` 只写 proto 源码，不跑工具；`*.pb.go` 由随后的 `gen api` 生成。
+  - gen proto 与 gen api 都不写 `data/`，不写 conf/config；data 不写 api 文件。
 - `project new` 排除 `app/**`、`api/**`、`deploy/compose/services/**`、`tools/kratos-kit/templates/**`、`kratos-kit.toml`、`*.pb.go`、`clients/packages/types/src/gen/**`、`docs/openapi/openapi.yaml`；生成空目录。
 - `app new` 生成核心骨架、conf（仅 Server；不含 Data 消息，`Data data = 2` 与 data 段由数据组件安装）、config（仅 server）、最小 `internal/data/data.go` 装配缝、`deploy/compose/services/<name>.yml`、`deploy/docker/<name>.Dockerfile`、元数据条目与本单元编译产物；不生成 Data/DB/sqlc/migrations/queries；占位 `Ping`；不接受组件参数。
 - 应用骨架以 layout 参考应用 `app/service/fulfillment`、`app/interface/staff` 为准：`conf.proto` 用扁平 `ServerGRPC` / `ServerHTTP`；`Bootstrap.Validate()` 用 protovalidate；server 用 conf getter + 层 timeout 方法 + `recovery` / `validation` 中间件，不做 nil 兜底；占位 proto 为 `service <PascalName>`、`string msg`；service/usecase 文件为 `<name>.go`；`Makefile` 是 `include ../../../Makefile.svc`。`Database` 消息、CEL 与 `ConnLifetime()` 由 postgres 组件添加；`Data` 消息与 `Data data = 2` 由首个数据组件按需创建。
@@ -39,8 +39,8 @@
 - 主键约定：`id` 或 `<单数表名>_id`；整数 identity / uuid 用 DB 默认，text 由调用方给；时间统一 `*time.Time`；enum 先按 string。
 - `biz/repo.go` 追加式生成：只追加缺失的结构体、接口、方法；不覆盖已有声明；手写类型可直接写在 `repo.go`，不建 `repo_custom.go`。
 - 注解 `// repo: Interface.Method`：有注解生成 service → usecase → Repo 调用链；无注解出 TODO 骨架；注解目标不存在直接报错。
-- `gen api <app> --all` 先为 `biz/repo.go` 中没有对应 proto 的 Repo 生成标准 CRUD proto，再处理全部 proto；`--proto` 只处理指定文件，不生成新 proto；新 proto 后跑 buf，改装配缝后跑 wire。
-- 批量 `gen data <app> --all`、`gen api <app> --all`：按表/service 排序；只补缺失；不覆盖已有实现；`app component add` 同样追加式、幂等。
+- `gen proto <app> --all` 为 `biz/repo.go` 中没有对应 proto service 的 Repo 生成标准 CRUD proto；`--repo <Name>...` 只处理指定 Repo；存在性按 proto service 判定，create-only，已有 proto 永不改写；不跑 buf/wire/build。`gen api <app> --all` 只处理已有 proto，没有 proto 时报错提示先跑 `gen proto`；`--proto` 只处理指定文件；改装配缝后跑 buf + wire。
+- 批量 `gen data <app> --all`、`gen proto <app> --all`、`gen api <app> --all`：按表/Repo/service 排序；只补缺失；不覆盖已有实现；`app component add` 同样追加式、幂等。
 - 复杂业务只出可编译骨架，不生成业务逻辑。
 - 外部组件：v1 不暴露 `--from`；`source/ref/commit` 字段与协议保留；启用门槛见 ADR-0003（受信来源、钉死 commit、staging diff + 显式 apply、禁止 hooks/外部生成器、路径校验）。
 - 布局/架构决策写 `docs/adr/`；需求变更改 `docs/REQUIREMENTS.md`，术语变更改 `GLOSSARY.md`，约束变更改本文件。

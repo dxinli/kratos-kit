@@ -1,19 +1,19 @@
 # CLI 布局与命令树
 
-kratos-kit 采用根 `main.go` 拥有命令树、`internal/command/<domain>` 领域包的组织方式（kratos 形），而不是 cobra 生成器的单包 `cmd/`。`project new` 实现在 `internal/command/project/new`，用户命令是 `kratos-kit project new`；应用骨架命令是 `kratos-kit app new <name>`；代码生成是 `kratos-kit gen data <app>` / `kratos-kit gen api <app>`，应用名用位置参数，`--layer` 只在同名应用并存时消歧。根命令与测试接缝放在 `main.go` / `main_test.go`，各命令包导出 `NewCommand(...)`，依赖作为参数，从 Cobra 的 `OutOrStdout` / `ErrOrStderr` 取输出流，不保留 `internal/cli` 或 `execute.go`。
+`kratos-kit` 采用根 `main.go` 拥有命令树、`internal/command/<domain>` 领域包的组织方式（kratos 形），而不是 cobra 生成器的单包 `cmd/`。`project new` 实现在 `internal/command/project/new`，用户命令是 `kratos-kit project new`；应用骨架命令是 `kratos-kit app new <name>`；代码生成是 `kratos-kit gen data <app>` / `kratos-kit gen proto <app>` / `kratos-kit gen api <app>`，应用名用位置参数，`--layer` 只在同名应用并存时消歧。根命令与测试接缝放在 `main.go` / `main_test.go`，各命令包导出 `NewCommand(...)`，依赖作为参数，从 Cobra 的 `OutOrStdout` / `ErrOrStderr` 取输出流，不保留 `internal/cli` 或 `execute.go`。
 
 ## Considered Options
 
 - **cobra 生成器单包 `cmd/`**：入口简单，但装不下 schema 解析、AST 追加、模板等实现，且 kratos 参考也不是这个形状。
 - **`cmd/kratos-kit/main.go` + `internal/`**：kratos 是库仓库、CLI 只是它的一个命令；kratos-kit 整个模块就是工具，根 `main.go` 更直接。
 - **`internal/cli.Execute`**：`main` 包不可被 import，它曾作为进程内测试接缝；改为 `main_test.go` + 命令包 `NewCommand` 后不再需要。
-- **命令名**：考虑过 `project new`、`new app`、`gen data-layer`、`data gen` 等；最初保留 `new` 的 kratos 平铺入口；2026-12-11 起改为 `project new`，让命令树与领域树同构（`new` 与 `init` 同属 project 领域），`app new` 消除裸名词歧义，`gen data` / `gen api` 通过 `Long` 与 `Example` 补语义。
+- **命令名**：考虑过 `project new`、`new app`、`gen data-layer`、`data gen` 等；最初保留 `new` 的 kratos 平铺入口；2026-12-11 起改为 `project new`，让命令树与领域树同构（`new` 与 `init` 同属 project 领域），`app new` 消除裸名词歧义，`gen data` / `gen proto` / `gen api` 通过 `Long` 与 `Example` 补语义。
 - **`--app <name>` 标志**：应用名是必填输入，改为位置参数，与 `project new <dir>`、`app new <name>` 一致，也避免 flag 承担必填标识。
 - **`internal/pkg/...` 或 `internal/base`**：`internal` 已表达私有，`pkg` 没有额外语义；`base` 容易变垃圾桶。共享代码按概念命名（`internal/apppath`、`internal/rewrite`、`internal/proto`、`internal/repo`），出现第二个调用方再抽。
 
 ## Consequences
 
-- 增加 `app new` / `gen data` / `gen api` 时，只需在对应的域包下建子命令子包并在组包 `AddCommand`（形状见 2026-12-11 Update；原文“只建 `internal/app` 单包”的写法已作废）。
+- 增加 `app new` / `gen data` / `gen proto` / `gen api` 时，只需在对应的域包下建子命令子包并在组包 `AddCommand`（形状见 2026-12-11 Update；原文“只建 `internal/app` 单包”的写法已作废）。
 - `internal/command/gen`（组包）import `data` / `api`，共享代码必须放在不反向 import 组包的概念包中，避免 import cycle。
 - 命令名是用户可见接口；发布后改名需要兼容别名。`new` → `project new` 发生在无 tag/release 阶段，未保留别名。
 
@@ -49,6 +49,7 @@ internal/
 │   └── gen/
 │       ├── gen.go           # `gen` 组命令
 │       ├── data/            # `gen data`
+│       ├── proto/           # `gen proto`
 │       └── api/             # `gen api`
 ├── apppath/                 # 应用路径、输出根与唯一性检查
 ├── layout/                  # --layout 模板源：解析、ref/commit 钉扎、tracked entries、元数据记录

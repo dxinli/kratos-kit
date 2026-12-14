@@ -94,6 +94,10 @@ Kratos transport middleware，如 `recovery`、`validation`、tracing、metrics�
 
 `conf.proto` 的 `Data` / `Clients` 与 `config.yaml` 的 DSN / endpoint；`Data` 消息由首个数据组件按需创建，`Clients` 壳由 grpc-client 安装，下游 message/字段与 endpoint 由 `gen data --downstream` 追加；表模式不改。
 
+## API 契约
+
+`api/<app>/v1/*.proto` 中的 service / message / rpc：API 对外的接口定义。标准 CRUD 部分由 `gen proto` 生成，其余手写；是 `gen api` 的唯一输入。**避免**：模板 proto、DTO。
+
 ## API 组装
 
 Usecase/service 注册、`biz/biz.go`、`service/service.go`；归 API 单元。
@@ -116,11 +120,11 @@ service 转换 → usecase → Repo 接口调用；止于 Repo 接口，不含 d
 
 ## 标准 CRUD proto
 
-`gen api <app> --all` 为 service app 中没有 proto 的 Repo 自动生成的契约：端点按 API 规范命名，带 `// repo:` 注解。**避免**：模板 proto。
+`gen proto <app> --all` 为 service app 中没有对应 proto service 的 Repo 自动生成的契约：端点按 API 规范命名，带 `// repo:` 注解；按 proto service 判定是否已存在，create-only，已有 proto 不改写。**避免**：模板 proto。
 
 ## 批量
 
-`gen data <app> --all` / `gen api <app> --all`；按表或按 service 执行。
+`gen data <app> --all` / `gen proto <app> --all` / `gen api <app> --all`；分别按表、按 Repo、按 proto service 执行。
 
 ## 追加式生成
 

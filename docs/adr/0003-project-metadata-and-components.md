@@ -1,5 +1,9 @@
 # 项目元数据与组件模型
 
+## Update 2026-12-14
+
+标准 CRUD proto 的生成从 `gen api --all` 拆到独立的 `gen proto`：`gen proto` 只读 `biz/repo.go`、只写 `api/<app>/v1/*.proto`，不跑工具；`gen api` 只消费 proto 生成链路。下文“简单 CRUD proto 由 `gen api <app> --all` 生成”的表述由 ADR-0007 取代，文件归属与流水线顺序以 ADR-0007 与 `docs/REQUIREMENTS.md` §3.8/3.9 为准。
+
 ## Update 2026-12-13
 
 `app new` 不再生成空 `message Data`；`Data` 消息与 `Bootstrap.data` 由首个数据组件按需创建（ADR-0004）。`grpc-client` 保留为组件，但只安装 `Clients` 壳、`clients:` 根与装配缝；强类型下游字段、适配器与 endpoint 归 `gen data --downstream`，适配器按 RPC service 命名，不再使用连接 map（ADR-0005）。下文关于“两层都保留 `Data data = 2`”以及 `Clients` 由 grpc-client 与 gen data 双重拥有的表述，以本节为准。
