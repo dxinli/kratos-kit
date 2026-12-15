@@ -1,5 +1,5 @@
 version: v2
-# 启动配置模板：app 模块 → Go 结构，缺项启动失败（CFG-split-01）。
+# 启动配置模板：app 模块 → Go 结构，缺项启动失败=
 # out: app + paths=source_relative，产物落回 proto 旁的 internal/conf/conf.pb.go。
 # conf.Bootstrap 的 Validate 方法运行时调 protovalidate 校验。
 inputs:

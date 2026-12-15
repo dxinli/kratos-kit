@@ -7,7 +7,7 @@
 - **app 类型**：`interface`（BFF）与 `service`（领域服务）；更多应用类型以 Kratos 官方文档为准，[`更多类型`](https://go-kratos.dev/zh-cn/blog/kratos/go-project-layout/#%E5%BA%94%E7%94%A8%E7%B1%BB%E5%9E%8B)。
 - **项目管理**：Makefile 编排全部工具（[`makefile.md`](./makefile.md)）。
 - **工具链**：版本由 `go.mod` / `mise.toml` / `package.json` 管理（[`tools.md`](./tools.md)）。
-- **Test**：测试分层与命令见 [`test.md`](./test.md)；CI 尚未定稿，本脚手架暂不提供 workflow。
+- **Test**：测试分层与命令见 [`test.md`](./test.md)；CI 由 `.github/workflows/ci.yml` 调用 `make ci` 与 `make test-it`。
 - **Config**：启动配置由 `internal/conf/conf.proto` 生成（[`configuration.md`](./configuration.md)）。
 
 ## 1. 目录组织
@@ -30,7 +30,6 @@
 | `buf.yaml` / `buf.lock` | proto 模块、lint/breaking、依赖锁 | 模块：`api`、`app` |
 | `buf.gen.yaml` / `buf.gen.config.yaml` | 两份生成模板 | API / 启动配置 |
 | `api/` | 对外契约与生成的 Go | 见 §1.3 |
-| `tools/` | 代码生成器与脚手架 | 生成service-biz-data代码 & 项目脚手架 |
 | **应用代码** | | |
 | `app/` | 应用服务 | 见 §1.2、§1.4 |
 | `pkg/` | 跨服务复用的机制代码 | 只放机制，不放业务端口 |
@@ -44,7 +43,7 @@
 
 - 后端为单 module 结构，只有**一个 `go.mod`**；
 - 根目录新增、删除或改变职责，必须同步本文件与 `AGENTS.md` 路由；不建第二套构建入口、第二套契约根或第二套文档根。
-- `pkg/` 只放与业务无关的机制（如 scope 编解码、校验中间件包装）；机制需要依赖 `app/**` 时，说明放错了。
+- `pkg/` 只放与业务无关的机制（如校验中间件包装）；机制需要依赖 `app/**` 时，说明放错了。
 
 ### 1.2 应用子路径
 
@@ -108,17 +107,17 @@ app/<layer>/<svc>/
 - 每层 `ProviderSet` 与构造器同包；新增构造器只改本层 `ProviderSet`，`wire.go` 不动。
 - 不建 `internal/model`、`internal/domain`、`internal/repository`、`pkg/bootstrap`、`internal/wire`；不建 `utils`/`common` 包兜业务。领域结构放 `biz`，存储行结构放 `data`，传输结构由 proto 生成。
 - 测试与代码同包，放在被测层目录内；测试分层与命令以 [`test.md`](./test.md) 为准，本文件不重复。
-- 中间件只挂横切关注点（recovery、scope、authz、validation），具体顺序以对应原型为准；权限点按传输 operation 登记在接入层，漏声明默认拒绝。
+- 中间件只挂横切关注点（recovery、scope、authz、validation），具体顺序以 `kratos-kit app new` 生成的骨架为准；权限点按传输 operation 登记在接入层，漏声明默认拒绝。
 
 ### 1.5 接入层 `data` 的拆分
 
 接入层的 `internal/data` 是**出站依赖层**，不是仓储层；
 
-- **一个下游 RPC service 一个适配器文件**：如 `fulfillment.v1.StoreService` → `store.go`。文件内同时放适配器实现与 `toBiz<X>` 转换，不把文件拆开。
+- **一个下游 RPC service 一个适配器文件**：如 `orders.v1.StoreService` → `store.go`。文件内同时放适配器实现与 `toBiz<X>` 转换，不把文件拆开。
 - **每个适配器独占一条 gRPC 连接，对于特殊要求的app，可以使用连接池**；连接由适配器持有，`Data` 只负责按依赖顺序组装与统一关闭。新增下游 = 新增文件 + `Data` 加一个字段 + `Close` 加一行。
 - **`data.go` 只做装配**：package 注释、`Data`、`NewData`、`Close`、`ProviderSet`；不放具体查询或下游方法。
 - **类型不导出、构造器返回 `biz` 接口**：`storeRepo` 小写；`NewStoreRepo(d *Data) biz.StoreRepo`；不用 `wire.Bind`。
-- **同名升级规则**：两个下游暴露同名 RPC service 时，文件名升级为 `<downstream>_<service>.go`（如 `fulfillment_store.go`），类型加下游前缀；没有冲突时保持 `<service>.go`。
+- **同名升级规则**：两个下游暴露同名 RPC service 时，文件名升级为 `<downstream>_<service>.go`（如 `orders_store.go`），类型加下游前缀；没有冲突时保持 `<service>.go`。
 - 接入层 `data` 不引入数据库驱动或者orm框架；下游错误用 `errors.FromError` 。
 
 ## 2. 代码组织
@@ -137,7 +136,7 @@ app/<layer>/<svc>/
 | `data`（接入层） | `biz`、下游 `api`、`conf`、`pkg` | `service`、`server`、`sqlcgen`、pgx |
 
 - 不 import 兄弟单元 `app/*/*/internal/**`；服务边界由 `depguard` 与 `script/boundary-check.sh` 焊死。
-- `pkg/**` 不 import `app/**`；`tools/**` 不被 `app/**` import。
+- `pkg/**` 不 import `app/**`。
 - 跨服务只经 `api/<svc>/v1` 的 gRPC 契约；不读别人的库，不 import 别人的 `internal`。
 
 ### 2.2 接入层与领域服务的分工
@@ -187,17 +186,17 @@ app/<layer>/<svc>/
 ### 3.1 权威顺序
 
 1. **Kratos 官方文档与官方 `kratos-layout`** 是框架用法的第一权威：应用生命周期、`config` 读取、`wire` 组合根、`http.Server`/`grpc.Server`、中间件、错误模型、健康检查，按官方推荐写法。参考：<https://go-kratos.dev/> 与 <https://github.com/go-kratos/kratos-layout>。
-2. **`staff` 与 `fulfillment` 是本仓的两个参考实现**：`staff` 是接入层原型，`fulfillment` 是领域服务原型。两者都严格按 Kratos layout 实施；新单元按类型复制对应原型，不以个人习惯或第三方仓库的布局为准。
+2. **应用骨架由 `kratos-kit app new` 生成**：接入层与领域服务两类骨架随 kratos-kit 发布并严格按 Kratos layout 实施；新单元按类型生成骨架，不以个人习惯或第三方仓库的布局为准。
 3. **本文件与相关规则文档**是项目约束的确定来源：官方未规定、或本仓刻意偏离的地方，以本文件为准；本文件与官方冲突时，先停下确认并写回本文件，再落代码。
-4. **冲突不得自行裁决**（`AGENTS.md` 全局规则 1）：官方与本文件不一致时，不允许在单个单元里私自选择；原型本身偏离官方时，先修原型，再复制。
-5. 两个原型的结构差异只有应用类型带来的部分；新单元按类型复制结构，不复制业务
+4. **冲突不得自行裁决**（`AGENTS.md` 全局规则 1）：官方与本文件不一致时，不允许在单个单元里私自选择；骨架模板本身偏离官方时，先修模板，再生成。
+5. 两类骨架的结构差异只有应用类型带来的部分；新单元按类型生成结构，不复制业务
 6. 不引入第三套命名：不出现 `server/<svc>`、`proto/`、`internal/wire`、`providers.go`、`domain/`、`model/`、`repository/`、`pkg/bootstrap`。这些名字在 Kratos 官方布局里没有位置。
 
 ### 3.2 新单元的判据
 
 - 先选类型：业务规则与数据权威 → `app/service/<svc>`；端视图、聚合、鉴权前置 → `app/interface/<svc>`。
 - 非示例类型: 可以查阅 kratos 官方文档，并进行一次调研该类型应用的最佳实现，不可自己决定
-- 新增共享机制放 `pkg/`，并确认 `pkg` 不 import `app`；新增外部依赖端口放使用它的服务 `data`，`pkg` 只放机制；新增生成器放 `tools/`，只被 `go run`。
+- 新增共享机制放 `pkg/`，并确认 `pkg` 不 import `app`；新增外部依赖端口放使用它的服务 `data`，`pkg` 只放机制。
 
 ## 4. 技术栈
 

@@ -20,10 +20,11 @@ Go + Kratos v3 的 monorepo 工程脚手架。
 └── script/                      # Makefile 规则与检查脚本
 ```
 
-参考实现：
+应用与契约由 kratos-kit 生成：
 
-- `app/interface/staff`：接入层原型，HTTP → 下游 gRPC。
-- `app/service/fulfillment`：领域服务原型，gRPC → PG/sqlc。
+- `kratos-kit app new <name> --service|--interface`：生成应用骨架与占位契约。
+- `kratos-kit app component add`：安装数据、下游与中间件组件。
+- `kratos-kit gen data|proto|api`：生成数据层、契约与 API 链路。
 
 ## 快速开始
 
@@ -35,8 +36,10 @@ make test
 make lint
 ```
 
+`make setup` 会从 `.env.dev.example` 生成本地 `.env.dev`（已存在不覆盖）；`make test-it` / `migrate` / `run` 按 app 名派生 `<APP>_DATABASE_DSN`，不需要手工 export。
+
 ## 状态
 
 - Makefile 管理、buf 模板、mise 工具链为已定抽象，直接沿用。
-- CI 尚未定稿，本仓库暂不含 `.github/workflows/` 与文档检查脚本。
+- CI 由 `.github/workflows/ci.yml` 调用 `make ci` 与 `make test-it`。
 - 业务约束与项目规格由使用方在 `docs/agents/rules/` 与 `docs/spec/` 中补充。

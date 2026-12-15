@@ -75,6 +75,10 @@ func snapshotTree(root string) (map[string]treeFile, error) {
 			}
 			return nil
 		}
+		switch d.Name() {
+		case ".env", ".env.dev", ".env.prod":
+			return nil
+		}
 		info, err := d.Info()
 		if err != nil {
 			return err

@@ -3,7 +3,7 @@
   "version": "0.0.0",
   "private": true,
   "type": "module",
-  "description": "由 api/staff/v1/*.proto 生成的 TypeScript 类型与描述符；不要手改 src/gen。",
+  "description": "由接入层 api/<svc>/v1/*.proto 生成的 TypeScript 类型与描述符；不要手改 src/gen。",
   "engines": {
     "node": "24"
   },

@@ -8,4 +8,4 @@
 
 ## CI
 
-CI 尚未定稿。本脚手架暂不提供 workflow；门禁命令确定后再补，命令只保留 Makefile 一处事实源，YAML 只连 job/step/缓存。
+`.github/workflows/ci.yml` 只调用 Makefile 目标：`gates` job 跑 `make ci`（build → vet → lint → shellcheck → test → 生成物漂移 → buf-breaking → compose-config）；`integration` job 用 `ENV=ci` 与 `.env.ci` 复用同一份 compose，跑 `make test-it`。命令只保留 Makefile 一处事实源，YAML 只连 job/step/缓存。

@@ -1,8 +1,8 @@
   database:
     driver: pgx
-    # 真实环境变量是 {{.EnvPrefix}}_DATA_DATABASE_SOURCE；env source 去掉前缀后
-    # 成为根 key DATA_DATABASE_SOURCE，下面的占位符按该 key 取值。
-    source: "{{"${"}}DATA_DATABASE_SOURCE:}"  # 必填；没有环境变量时启动校验失败
+    # 真实环境变量是 {{.EnvPrefix}}_DATABASE_DSN；env source 去掉前缀后
+    # 成为根 key DATABASE_DSN，下面的占位符按该 key 取值。
+    source: "{{"${"}}DATABASE_DSN:}"  # 必填；没有环境变量时启动校验失败
     max_open_conns: 20
     max_idle_conns: 10
     conn_max_lifetime: 30m  # Go duration，必须为正

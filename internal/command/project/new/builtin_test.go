@@ -48,5 +48,4 @@ func TestNewUsesBuiltinLayoutByDefault(t *testing.T) {
 	for _, rel := range []string{"api", "app", "deploy/compose/services"} {
 		assertEmptyDir(t, target, rel)
 	}
-	assertMissing(t, target, "app/service/fulfillment/cmd/main.go")
 }

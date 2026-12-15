@@ -59,7 +59,7 @@ func TestComponentAddInstallsPostgres(t *testing.T) {
 	if err != nil {
 		t.Fatalf("read config.yaml: %v", err)
 	}
-	for _, want := range []string{"DEMO_DATA_DATABASE_SOURCE", `"${DATA_DATABASE_SOURCE:}"`} {
+	for _, want := range []string{"DEMO_DATABASE_DSN", `"${DATABASE_DSN:}"`} {
 		if !strings.Contains(string(config), want) {
 			t.Errorf("config.yaml lacks %q after install:\n%s", want, config)
 		}

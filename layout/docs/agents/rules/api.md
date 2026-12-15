@@ -12,7 +12,7 @@
 - **API-def-04**：请求/响应不复用领域内部结构；字段与 `GLOSSARY.md` 对齐，禁止同义异名。
 - **API-gen-01**：生成物入库、禁止手改；CI 跑 `make gen && git diff --exit-code`。
 - **API-gen-02**：`buf.yaml` 负责 lint/breaking；`buf.gen.yaml` 根据 `api` 模块，生成 Go/gRPC/HTTP/TS；
-  - OpenAPI/TS 只生成接入层 proto；接入层 package 名单由 `buf.gen.yaml` 的 `types` 配置决定（当前示例：`staff.v1.**`、`storefront.v1.**`）。
+  - OpenAPI/TS 只生成接入层 proto；`make gen` 按 `app/interface/*` 生成 `--path`，由 `buf.gen.client.yaml` 限定范围。
   - 校验规则写 `buf.validate` CEL，运行时 protovalidate 执行，不生成 `Validate()`。
 - **API-gen-03**：客户端类型只从 `clients/packages/types` 取，禁止各端手抄。
 

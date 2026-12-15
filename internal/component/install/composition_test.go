@@ -93,9 +93,9 @@ func assertComposedServiceData(t *testing.T, root string) {
 	for _, want := range []string{
 		"database:",
 		"redis:",
-		"FULFILLMENT_DATA_DATABASE_SOURCE",
+		"FULFILLMENT_DATABASE_DSN",
 		"FULFILLMENT_DATA_REDIS_ADDR",
-		`"${DATA_DATABASE_SOURCE:}"`,
+		`"${DATABASE_DSN:}"`,
 		`"${DATA_REDIS_ADDR:127.0.0.1:6379}"`,
 	} {
 		if got := countNormalized(config, want); got != 1 {

@@ -13,11 +13,11 @@
 
 ## 2. 安装工具链
 
-`make setup` 命令从零装到可构建、可生成，幂等；实现是 `script/install-tools.sh`，根 `Makefile` 转发。
+`make setup` 命令从零装到可构建、可生成，幂等；实现是 `script/install-tools.sh`，根 `Makefile` 转发。它同时在 `.env.dev` 不存在时从 `.env.dev.example` 复制一份本地环境文件。
 
 ## 3. CI 同源
 
-CI 与本地同一事实源（mise-action 读 mise.toml / setup-go 读 go.mod / setup-node 与 pnpm action 读 types/package.json），禁止在 workflow YAML 另写版本号。CI 尚未定稿，本脚手架暂不提供 workflow；确定后在此补充 YAML 纪律。
+CI 与本地同一事实源（mise-action 读 mise.toml / setup-go 读 go.mod / setup-node 与 pnpm action 读 types/package.json），禁止在 workflow YAML 另写版本号。Go 工具（wire、proto 插件、组件声明的 sqlc / goose）一律经 `go tool` 从 go.mod 的 `tool` 指令取版本，CI 不通过 mise 另行安装；组件工具随 `app component add` 写入 go.mod。
 
 ## 4. 新增与升级
 

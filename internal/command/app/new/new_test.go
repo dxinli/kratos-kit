@@ -43,6 +43,15 @@ func TestNewServiceGeneratesSkeleton(t *testing.T) {
 	apptest.AssertNotContains(t, proto, "option (google.api.http)")
 	apptest.AssertNotContains(t, proto, "google/api/annotations.proto")
 
+	errorReason := apptest.MustRead(t, filepath.Join(root, "api", "demo", "v1", "error_reason.proto"))
+	apptest.AssertContains(t, errorReason, "package demo.v1;")
+	apptest.AssertContains(t, errorReason, `option go_package = "github.com/example/demo-project/api/demo/v1;v1";`)
+	apptest.AssertContains(t, errorReason, "enum ErrorReason {")
+	apptest.AssertContains(t, errorReason, "DEMO_UNSPECIFIED = 0;")
+	apptest.AssertContains(t, errorReason, "errors helper")
+	apptest.AssertContains(t, errorReason, "领域服务")
+	apptest.AssertNotContains(t, errorReason, "接入层（BFF）")
+
 	main := apptest.MustRead(t, filepath.Join(root, "app", "service", "demo", "cmd", "main.go"))
 	apptest.AssertContains(t, main, `env.NewSource("DEMO_")`)
 	apptest.AssertContains(t, main, "bc.Validate()")
@@ -97,6 +106,10 @@ func TestNewDerivesModuleAndEnvPrefix(t *testing.T) {
 	apptest.AssertContains(t, proto, "package order_api.v1;")
 	apptest.AssertContains(t, proto, "service OrderApi {")
 	apptest.AssertContains(t, proto, `"github.com/example/demo-project/api/order-api/v1;v1"`)
+
+	errorReason := apptest.MustRead(t, filepath.Join(root, "api", "order-api", "v1", "error_reason.proto"))
+	apptest.AssertContains(t, errorReason, "package order_api.v1;")
+	apptest.AssertContains(t, errorReason, "ORDER_API_UNSPECIFIED = 0;")
 
 	main := apptest.MustRead(t, filepath.Join(root, "app", "service", "order-api", "cmd", "main.go"))
 	apptest.AssertContains(t, main, `env.NewSource("ORDER_API_")`)
