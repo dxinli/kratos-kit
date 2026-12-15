@@ -1,5 +1,9 @@
 # 应用模板契约
 
+## Update 2026-12-16
+
+`layout/` 只保留工程骨架与工具配置，不再携带参考应用、`api/` 契约与生成 TS：参考应用 `staff` / `fulfillment` 已删除，`project new` 生成的 `api/`、`app/` 仍为空目录，应用骨架与契约全部由 `app new` 模板生成（含 `error_reason.proto`）。layout 的 Makefile / CI 在骨架期跳过没有 proto 或 app 的步骤，`go.mod` 保留生成应用所需的 Kratos 依赖。
+
 ## Update 2026-12-13
 
 `app new` 不再生成空 `message Data`；`Data` 消息与 `Data data = 2` 由首个声明 Data 字段的数据组件在安装时按需创建（ADR-0004）。`grpc-client` 仍保留为组件，但只安装 `Clients` 壳与接缝；`Data` 的强类型下游字段、按 RPC service 命名的适配器与 endpoint 由 `gen data --downstream` 生成，不再使用连接 map（ADR-0005）。下文涉及这两点的描述以本节为准。
@@ -40,6 +44,7 @@ internal/command/app/new/internal/templates/
 | `internal/server/server.go` | | ✓ | ✓ |
 | `internal/server/grpc.go` / `http.go` | | ✓ | ✓ |
 | `api/{{.Name}}/v1/{{.Name}}.proto` | | ✓ | ✓ |
+| `api/{{.Name}}/v1/error_reason.proto`（纯枚举 `ErrorReason`，值 `<ENV_PREFIX>_UNSPECIFIED = 0`） | | ✓ | ✓ |
 | `deploy/compose/services/{{.Name}}.yml`（含 `build:`） | | ✓ | ✓ |
 | `deploy/docker/{{.Name}}.Dockerfile` | | ✓ | ✓ |
 | `kratos-kit.toml` app 条目 | | ✓ | ✓ |
@@ -48,7 +53,7 @@ internal/command/app/new/internal/templates/
 
 `internal/service/<name>.go` 在 base 定义，两层都嵌入生成的 `v1.Unimplemented<PascalName>Server`：layout 的项目级 `buf.gen.yaml` 对 api 契约同时生成 Go / gRPC / HTTP，interface 层的 proto 也有 `_grpc.pb.go`，因此不需要按层 overlay。
 
-骨架的配置与传输与 layout 参考应用保持一致：`conf.Bootstrap.Validate()` 用 protovalidate 执行 `conf.proto` 的 CEL；`conf.proto` 核心用扁平 `ServerGRPC` / `ServerHTTP`，`Data` 为空并由组件扩展；server 从 getter 取配置、调用层 timeout 方法、错误直接 `panic`，中间件含 `recovery.Recovery()` 与 `pkg/validation.Middleware()`。
+骨架的配置与传输与 `app new` 模板保持一致：`conf.Bootstrap.Validate()` 用 protovalidate 执行 `conf.proto` 的 CEL；`conf.proto` 核心用扁平 `ServerGRPC` / `ServerHTTP`，`Data` 为空并由组件扩展；server 从 getter 取配置、调用层 timeout 方法、错误直接 `panic`，中间件含 `recovery.Recovery()` 与 `pkg/validation.Middleware()`。
 
 与数据/API 归属（ticket #14）的对齐：
 

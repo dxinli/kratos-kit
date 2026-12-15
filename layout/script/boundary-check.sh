@@ -4,6 +4,7 @@
 # 所以 pkg→app 与 app→tools 两条交给 golangci-lint 的 depguard，
 # 跨服务 internal 的引用在这里判定（规则①）。
 set -euo pipefail
+shopt -s nullglob
 
 root="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$root"

@@ -54,7 +54,11 @@ LOCAL_APPS := $(foreach a,$(MIGRATING_APPS),$(if $(value $(call APP_DSN_VAR,$a))
 deploy.test-it:
 	@if [ -n "$(LOCAL_APPS)" ]; then $(COMPOSE) up -d --wait postgres; fi # 全部 app 都有外部 DSN 时不起 compose。
 	@set -e; for app in $(MIGRATING_APPS); do $(MAKE) deploy.migrate.$$app; done
-	@set -e; $(foreach a,$(SERVICE_APPS),$(if $(call APP_DSN,$a),$(call APP_DSN_VAR,$a)='$(call APP_DSN,$a)' )) $(GO) test -tags=integration ./app/... -count=1
+	@if [ -n "$(strip $(APP_DIRS))" ]; then \
+		set -e; $(foreach a,$(SERVICE_APPS),$(if $(call APP_DSN,$a),$(call APP_DSN_VAR,$a)='$(call APP_DSN,$a)' )) $(GO) test -tags=integration ./app/... -count=1; \
+	else \
+		echo "===========> Integration tests: no apps, skipped"; \
+	fi
 
 deploy.migrate:
 	@set -e; for app in $(MIGRATING_APPS); do $(MAKE) deploy.migrate.$$app; done

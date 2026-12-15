@@ -6,7 +6,7 @@ GOFMT ?= gofmt -s -w
 GOTEST ?= $(GO) test -race
 GOVET ?= $(GO) vet
 
-# make build APPS="staff fulfillment"：构建选择，只影响 go.build 聚合。
+# make build APPS="orders users"：构建选择，只影响 go.build 聚合。
 APPS ?= $(UNITS)
 ifneq ($(filter-out $(UNITS),$(APPS)),)
 $(error 未知 app（APPS）: $(filter-out $(UNITS),$(APPS))；可用：$(UNITS))
@@ -17,8 +17,8 @@ GO_FILES := $(shell find $(ROOT_DIR) -type f -name '*.go' \
 	-not -path '*/vendor/*' -not -path '*/.git/*' \
 	-not -path '$(ROOT_DIR)/.tmp/*' -not -path '$(OUTPUT_DIR)/*')
 NON_APP_GO_FILES := $(filter-out $(ROOT_DIR)/app/%,$(GO_FILES))
-# app 之外的包：根 test/vet 继续覆盖它们。
-REPO_PKGS := ./api/... ./pkg/...
+# app 之外的包：根 test/vet 继续覆盖它们；骨架期尚未生成 api/ 时跳过。
+REPO_PKGS := $(if $(wildcard $(ROOT_DIR)/api),./api/...) ./pkg/...
 
 # 先全量编译，保证 _output 里没有漏掉某个包。
 go.build.verify:
@@ -101,7 +101,7 @@ go.clean:
 	@echo "===========> Cleaning build output"
 	@-rm -rf $(OUTPUT_DIR)
 
-# make clean-fulfillment：只清一个单元的产物（与 go.clean 全量清相对）。
+# make clean-orders：只清一个单元的产物（与 go.clean 全量清相对）。
 go.clean.%:
 	@set -e; \
 	d=$(call APP_DIR_FOR,$*); \

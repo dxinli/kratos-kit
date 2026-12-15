@@ -23,7 +23,7 @@
 
 ## 3. 命令与分发的归属
 
-- 单元命令只定义在**规则文件的模式目标（Pattern Target）**(.%)中，`Makefile.svc` 分发时匹配(.staff)，不定义显式目标（Explicit Target）。
+- 单元命令只定义在**规则文件的模式目标（Pattern Target）**(.%)中，`Makefile.svc` 分发时匹配(.orders)，不定义显式目标（Explicit Target）。
 - 根侧命令不用相对路径：`go.lint`、cover、tidy 都从根跑
 
 ## 4. 单源纪律

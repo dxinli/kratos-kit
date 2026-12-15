@@ -35,6 +35,14 @@ func TestNewInterfaceGeneratesSkeleton(t *testing.T) {
 	apptest.AssertContains(t, proto, "// perm: public")
 	apptest.AssertContains(t, proto, `option (google.api.http) = {get: "/v1/demo/ping"};`)
 
+	errorReason := apptest.MustRead(t, filepath.Join(root, "api", "demo", "v1", "error_reason.proto"))
+	apptest.AssertContains(t, errorReason, "package demo.v1;")
+	apptest.AssertContains(t, errorReason, `option go_package = "github.com/example/demo-project/api/demo/v1;v1";`)
+	apptest.AssertContains(t, errorReason, "enum ErrorReason {")
+	apptest.AssertContains(t, errorReason, "DEMO_UNSPECIFIED = 0;")
+	apptest.AssertContains(t, errorReason, "接入层（BFF）")
+	apptest.AssertNotContains(t, errorReason, "领域服务")
+
 	main := apptest.MustRead(t, filepath.Join(root, "app", "interface", "demo", "cmd", "main.go"))
 	apptest.AssertContains(t, main, `env.NewSource("DEMO_")`)
 	apptest.AssertContains(t, main, "wireApp(")

@@ -13,7 +13,7 @@ $(shell mkdir -p $(OUTPUT_DIR))
 APP_DIRS := $(wildcard $(ROOT_DIR)/app/service/*/) $(wildcard $(ROOT_DIR)/app/interface/*/)
 UNITS := $(notdir $(patsubst %/,%,$(APP_DIRS)))
 
-# 按单元名查找所在目录：$ d=$(call APP_DIR_FOR,staff)
+# 按单元名查找所在目录：$ d=$(call APP_DIR_FOR,orders)
 APP_DIR_FOR = $(filter %/$(1)/,$(APP_DIRS))
 
 GO ?= go

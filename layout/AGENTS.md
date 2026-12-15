@@ -9,11 +9,11 @@
 - `app/service/<svc>`：领域服务，只开 gRPC，持有业务规则与数据权威。
 - `app/interface/<svc>`：接入层 / BFF，只暴露 HTTP，调用下游 gRPC，不直连数据库。
 
-仓库内置两个参考实现：`app/interface/staff`（接入层原型）与 `app/service/fulfillment`（领域服务原型）。新增应用按类型复制对应原型，不按个人习惯另造布局。
+应用骨架由 `kratos-kit app new <name> --service|--interface` 生成（模板随 kratos-kit 发布）；新增应用按类型生成骨架，不按个人习惯另造布局。
 
 - 单个 `go.mod`；PostgreSQL 为数据权威，Redis 只放可丢数据，RocketMQ 承载领域事件。
 - Makefile 编排全部工具；buf 管契约与生成；mise + `go.mod` 管工具版本。
-- CI 尚未定稿：本脚手架暂不提供 GitHub Actions workflow，门禁命令确定后再补。
+- CI 由 `.github/workflows/ci.yml` 调用 `make ci` 与 `make test-it`。
 
 ## 常用命令
 
@@ -43,7 +43,7 @@ make migrate-<svc>                 # 单服务迁移
 
 ## 全局规则
 
-1. 技术决策以 Kratos 官方文档与官方 `kratos-layout` 为准；官方与仓库约束冲突时不得自行裁决，先修约束或原型。
+1. 技术决策以 Kratos 官方文档与官方 `kratos-layout` 为准；官方与仓库约束冲突时不得自行裁决，先修约束或骨架模板。
 2. 代码、文档、脚本都必须唯一事实源；同一条规则只在一处维护，禁止复制。
 3. 约束变更顺序：先改 `docs/agents/rules/`，再动代码；只改代码不改文档的 PR 视为不完整。
 4. 各领域不可破项（金额、状态机、数据范围、权限点、生成物、契约、审计、密钥、日志）由使用方在对应规则文件中定义，本脚手架不预设业务约束。

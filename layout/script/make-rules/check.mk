@@ -6,8 +6,12 @@ check.boundary:
 
 # buf breaking against main；--exclude-imports：依赖里的选项 proto 不是本仓库契约，换依赖不算破坏。
 check.buf-breaking:
-	@echo "===========> buf breaking against main"
-	@buf breaking --against '.git#branch=main' --exclude-imports
+	@if [ -z "$$(find $(ROOT_DIR)/api $(ROOT_DIR)/app -name '*.proto' -print -quit 2>/dev/null)" ]; then \
+		echo "===========> buf breaking: no proto files, skipped"; \
+	else \
+		echo "===========> buf breaking against main"; \
+		buf breaking --against '.git#branch=main' --exclude-imports; \
+	fi
 
 check.sh:
 	@echo "===========> shellcheck"

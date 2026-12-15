@@ -102,7 +102,7 @@ kratos-kit gen api <app> \
 
 - 输入：`--layout`（可选；缺省用内建 layout，显式给本地路径或 git URL + `--ref` 时覆盖）、`--module`（必填）、`--name`（默认目标目录名）、`--env-prefix`（默认 name 大写）。
 - 输出：复制 layout 的 tracked 文件（内建 layout 复制其全部模板文件），并改写模块路径、项目名、环境前缀；写 `kratos-kit.toml`。
-- 内建 layout 位于 kratos-kit 仓库根 `layout/`，保留自己的 `go.mod` 作为独立嵌套 module；kit 把它的快照通过 `go:embed` 编进二进制，`layout/` 变更后运行 `go generate ./internal/layout` 更新快照。
+- 内建 layout 位于 kratos-kit 仓库根 `layout/`，保留自己的 `go.mod` 作为独立嵌套 module；kit 把它的快照通过 `go:embed` 编进二进制，`layout/` 变更后运行 `go generate ./internal/layout` 更新快照。内建 layout 只保留工程骨架与工具配置，不携带参考应用、`api/` 契约或生成 TS；应用骨架与契约由 `app new` 生成，项目输出中的 `api/`、`app/`、`deploy/compose/services/` 为空目录。
 - 排除：
   - `.git`、`_output`、`.tmp`
   - `app/**`、`api/**`（生成空目录）
@@ -143,6 +143,7 @@ kratos-kit gen api <app> \
   - `internal/biz/`
   - `internal/data/data.go`（最小装配缝）
   - `api/<name>/v1/<name>.proto`
+  - `api/<name>/v1/error_reason.proto`
   - `deploy/compose/services/<name>.yml`
   - `deploy/docker/<name>.Dockerfile`
   - 本单元编译产物：`internal/conf/conf.pb.go`、`api/<name>/v1/*.pb.go`、`cmd/wire_gen.go`
@@ -152,7 +153,7 @@ kratos-kit gen api <app> \
   - `Bootstrap { Server server = 1; }`；`Server` 按层是扁平 `ServerGRPC` / `ServerHTTP`。`app new` 不写 `Data` 消息、`Data data = 2` 或 `Clients`。
   - 共享文件带 `// kratos-kit:conf-imports`、`// kratos-kit:bootstrap-data`、`// kratos-kit:bootstrap-fields`、`// kratos-kit:conf-messages` 标记；两层都有 `bootstrap-fields`，组件（如 auth / tracing / grpc-client）可追加自己的 `Bootstrap` 字段；`conf-messages` 是共享消息的插入点，骨架期没有 Data 类型。
   - 首个声明 `Data` 字段的数据组件（postgres / redis）安装时，kit 在 `conf-messages` 处创建 `message Data { // kratos-kit:conf-fields }`，在 `bootstrap-data` 处写入 `Data data = 2 [(buf.validate.field).required = true]`，随后写入该组件的字段与 `config.yaml` 的 `data:` 段；后续数据组件只追加字段。interface 的 `Clients` 由 `grpc-client` 组件作为 `Bootstrap` 字段 3 添加，config 仍是根级 `clients:`。
-  - 消息形状与 layout 参考应用一致（`Data` 字段与配置段由组件补齐）；`Bootstrap.Validate()` 用 protovalidate；CEL 规则由组件安装时添加。
+  - 消息形状与 `app new` 骨架模板一致（`Data` 字段与配置段由组件补齐）；`Bootstrap.Validate()` 用 protovalidate；CEL 规则由组件安装时添加。
   - 配置段与字段同源：没有数据组件时 `Bootstrap` 不引用 `Data`，`config.yaml` 也没有 `data:`；首个数据组件同时创建消息、字段与 `data:` 段。启动参数校验全部由 `Bootstrap.Validate()` 的 protovalidate 规则完成：`Data data = 2` 与组件消息字段标 `required = true`，字段值用 proto 规则；缺少 `data:` 段时启动即报校验错误。生成代码（`data-init` 片段、组件的构造函数、下游适配器）不手写 nil / 空值校验，直接使用校验后的配置。
 - `configs/config.yaml`：只含 `server`；不含 `data`。数据配置由组件安装。
 - `internal/conf/helpers.go`：只提供层的 timeout 方法（service `ServerGRPC.GRPCTimeout()`，interface `ServerHTTP.HTTPTimeout()`）；`Database.ConnLifetime()` 由 postgres 组件在 `// kratos-kit:conf-helpers` 标记处追加到同一文件，helper 不按组件拆文件。
@@ -163,6 +164,7 @@ kratos-kit gen api <app> \
   - 不含 pgx、conf.Data、下游连接。
 - `cmd/wire.go`：`wireApp(*conf.Server, *slog.Logger)`，包含 `server.ProviderSet`、`data.ProviderSet`、`biz.ProviderSet`、`service.ProviderSet`；不传 `*conf.Data`。组件安装时通过标记追加参数。
 - 占位契约：`service <PascalName>` + `rpc Ping(PingRequest) returns (PingResponse)`；`PingRequest` / `PingResponse` 各含 `string msg`，service 回显 `msg`；interface 的 RPC 带 `google.api.http GET /v1/<name>/ping`，service 不带；生成 `proto → server → service → biz` 的最小链路；service 命名为应用名，Go 侧为 `<PascalName>Service` / `<PascalName>Usecase`，文件为 `internal/service/<name>.go` / `internal/biz/<name>.go`，两层都嵌入生成的 `Unimplemented<PascalName>Server`。
+- 错误契约：生成纯枚举文件 `api/<name>/v1/error_reason.proto`（`enum ErrorReason`，含 `<ENV_PREFIX>_UNSPECIFIED = 0`），登记应用自己做出的拒绝原因；调用点用 `v1.ErrorReason_<VALUE>.String()` 配合 Kratos `errors` helper，下游错误原样透传；注释按层说明领域服务与接入层（BFF）的错误归属，值只增不改名、编号不复用。
 - `Makefile`：`include ../../../Makefile.svc`。
 - Dockerfile 与 Compose：
   - `deploy/docker/<name>.Dockerfile`：多阶段；构建阶段用 `golang:<go.mod 的 go 版本>`，`CGO_ENABLED=0 go build -trimpath -ldflags "-s -w" -o /out/<name> ./app/<layer>/<name>/cmd`；运行阶段 `alpine:3.20` + `ca-certificates`，service 放 `grpc-health-probe`，interface 装 `curl`；非 root；`EXPOSE` 端口。
