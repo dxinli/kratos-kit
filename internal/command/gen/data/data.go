@@ -66,7 +66,7 @@ func runGenDataDownstream(cmd *cobra.Command, root string, app meta.App, opts da
 		}
 	}
 	if len(r.changes) == 0 && !opts.check {
-		fmt.Fprintf(r.opts.Stdout, "gen data %s: nothing to generate (downstream services already have adapters)\n", app.Name)
+		_, _ = fmt.Fprintf(r.opts.Stdout, "gen data %s: nothing to generate (downstream services already have adapters)\n", app.Name)
 		return nil
 	}
 	if opts.dryRun || opts.check {

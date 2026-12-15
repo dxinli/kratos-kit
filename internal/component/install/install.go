@@ -10,7 +10,6 @@ import (
 	"fmt"
 	"io"
 	"path/filepath"
-	"sort"
 	"strings"
 
 	"github.com/dxinli/kratos-kit/internal/component"
@@ -244,11 +243,4 @@ func contains(list []string, s string) bool {
 		}
 	}
 	return false
-}
-
-// sortedNames sorts a copy of names so reports are deterministic.
-func sortedNames(names []string) []string {
-	out := append([]string(nil), names...)
-	sort.Strings(out)
-	return out
 }

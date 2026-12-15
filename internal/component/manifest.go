@@ -60,10 +60,23 @@ type ProtoField struct {
 
 // Seam is one assembly-seam fragment: an app-relative target file, the
 // kratos-kit marker to insert at, and the component-relative template.
+// Layers narrows the seam to some of the component's layers; empty means
+// every layer the component allows. Server files differ by layer, so a
+// service/interface component declares one seam per target with its layer.
 type Seam struct {
 	Target   string
 	Marker   string
 	Template string
+	Layers   []string
+}
+
+// AppliesTo reports whether the seam targets the app layer. An empty Layers
+// list applies to every layer the component declares.
+func (s Seam) AppliesTo(layer string) bool {
+	if len(s.Layers) == 0 {
+		return true
+	}
+	return contains(s.Layers, layer)
 }
 
 // Manifest is the parsed component.toml of one component. Fields with
@@ -197,6 +210,14 @@ func (m Manifest) validatePaths() error {
 		}
 		if strings.TrimSpace(seam.Template) == "" {
 			return fmt.Errorf("component %q seam %q has no template", m.Name, seam.Target)
+		}
+		for _, layer := range seam.Layers {
+			if !contains(ValidLayers, layer) {
+				return fmt.Errorf("component %q seam %q has invalid layer %q, want one of %s", m.Name, seam.Target, layer, strings.Join(ValidLayers, ", "))
+			}
+			if !contains(m.Layers, layer) {
+				return fmt.Errorf("component %q seam %q declares layer %q outside the component layers %s", m.Name, seam.Target, layer, strings.Join(m.Layers, ", "))
+			}
 		}
 	}
 	return nil

@@ -448,7 +448,8 @@ func snapshotDir(t *testing.T, root, rel string) string {
 		for _, entry := range entries {
 			p := filepath.Join(path, entry.Name())
 			if entry.IsDir() {
-				b.WriteString(p + "/\n")
+				b.WriteString(p)
+				b.WriteString("/\n")
 				walk(p)
 				continue
 			}
@@ -456,7 +457,7 @@ func snapshotDir(t *testing.T, root, rel string) string {
 			if err != nil {
 				continue
 			}
-			b.WriteString(p + "=" + fmt.Sprintf("%x", sha256Hex(data)) + "\n")
+			fmt.Fprintf(&b, "%s=%x\n", p, sha256Hex(data))
 		}
 	}
 	walk(dir)

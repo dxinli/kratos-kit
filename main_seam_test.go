@@ -90,8 +90,8 @@ func TestExecuteKeepsWorkingWithProductionDeps(t *testing.T) {
 // TestNewDepsWiresProductionImplementations pins production wiring at the seam.
 func TestNewDepsWiresProductionImplementations(t *testing.T) {
 	deps := NewDeps()
-	if _, ok := deps.ToolRunner.(tool.ToolRunner); !ok {
-		t.Fatalf("Deps.ToolRunner does not implement tool.ToolRunner: %T", deps.ToolRunner)
+	if deps.ToolRunner == nil {
+		t.Fatal("Deps.ToolRunner is nil, want the production runner")
 	}
 	if deps.Catalog == nil {
 		t.Fatal("Deps.Catalog is nil, want the embedded catalog")

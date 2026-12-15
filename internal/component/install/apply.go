@@ -27,7 +27,7 @@ func (r *run) apply(changes *changes) error {
 	snap := snapshot.Take(r.root, []string{r.appDir}, []string{"go.mod", "go.sum", "mise.toml", meta.FileName})
 	fail := func(err error) error {
 		if restoreErr := snap.Restore(); restoreErr != nil {
-			fmt.Fprintf(r.opts.Err, "rollback: %v\n", restoreErr)
+			_, _ = fmt.Fprintf(r.opts.Err, "rollback: %v\n", restoreErr)
 		}
 		return err
 	}

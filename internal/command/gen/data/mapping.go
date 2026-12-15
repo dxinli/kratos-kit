@@ -3,7 +3,6 @@ package data
 import (
 	"fmt"
 	"path/filepath"
-	"sort"
 	"strings"
 )
 
@@ -180,12 +179,4 @@ func placeholders(n int) string {
 		parts = append(parts, fmt.Sprintf("$%d", i))
 	}
 	return strings.Join(parts, ", ")
-}
-
-// sortedModelColumns returns the columns sorted by name so the rendered
-// queries are stable regardless of declaration order collisions.
-func sortedModelColumns(cols []modelColumn) []modelColumn {
-	out := append([]modelColumn(nil), cols...)
-	sort.SliceStable(out, func(i, j int) bool { return out[i].Name < out[i].Name })
-	return out
 }

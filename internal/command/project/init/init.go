@@ -141,9 +141,9 @@ func reconcileRegistry(root, module string, rec meta.Record, opts initOptions, s
 
 	printInitSummary(stdout, rec)
 	if len(added) == 0 {
-		fmt.Fprintln(stdout, "Reconcile: no missing app entries")
+		_, _ = fmt.Fprintln(stdout, "Reconcile: no missing app entries")
 	} else {
-		fmt.Fprintf(stdout, "Reconcile: registered %s\n", strings.Join(added, ", "))
+		_, _ = fmt.Fprintf(stdout, "Reconcile: registered %s\n", strings.Join(added, ", "))
 	}
 	return nil
 }
@@ -306,13 +306,13 @@ func imageFromCompose(path string) (string, bool) {
 
 // printInitSummary reports what project init registered.
 func printInitSummary(w io.Writer, rec meta.Record) {
-	fmt.Fprintf(w, "Project: %s\n", rec.Project.Name)
+	_, _ = fmt.Fprintf(w, "Project: %s\n", rec.Project.Name)
 	if rec.Project.Layout != "" {
-		fmt.Fprintf(w, "Layout: %s\n", rec.Project.Layout)
+		_, _ = fmt.Fprintf(w, "Layout: %s\n", rec.Project.Layout)
 	}
-	fmt.Fprintf(w, "Apps: %d\n", len(rec.Apps))
+	_, _ = fmt.Fprintf(w, "Apps: %d\n", len(rec.Apps))
 	for _, app := range rec.Apps {
-		fmt.Fprintf(w, "  %s  %s  port %d  image %s\n", app.Name, app.Layer, app.Port, app.Image)
+		_, _ = fmt.Fprintf(w, "  %s  %s  port %d  image %s\n", app.Name, app.Layer, app.Port, app.Image)
 	}
-	fmt.Fprintf(w, "Metadata: %s\n", meta.FileName)
+	_, _ = fmt.Fprintf(w, "Metadata: %s\n", meta.FileName)
 }

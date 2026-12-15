@@ -99,7 +99,7 @@ func runNew(dir string, opts newOptions, stdout, stderr io.Writer) error {
 		return err
 	}
 	for _, warning := range warnings {
-		fmt.Fprintf(stderr, "warning: %s\n", warning)
+		_, _ = fmt.Fprintf(stderr, "warning: %s\n", warning)
 	}
 
 	if err := os.MkdirAll(target, 0o755); err != nil {
@@ -165,15 +165,15 @@ type newSummary struct {
 }
 
 func printSummary(w io.Writer, summary newSummary) {
-	fmt.Fprintf(w, "Layout: %s\n", summary.layout.Describe())
-	fmt.Fprintf(w, "Target: %s\n", summary.target)
-	fmt.Fprintf(w, "Name: %s\n", summary.identity.name)
-	fmt.Fprintf(w, "Env prefix: %s\n", summary.identity.envPrefix)
-	fmt.Fprintf(w, "Copied: %d files\n", summary.copied)
-	fmt.Fprintf(w, "Rewritten: %d files\n", summary.rewritten)
-	fmt.Fprintf(w, "Empty directories: %s\n", strings.Join(summary.emptyDirs, ", "))
-	fmt.Fprintf(w, "Next steps:\n")
-	fmt.Fprintf(w, "  cd %s\n", summary.target)
-	fmt.Fprintf(w, "  make setup\n")
-	fmt.Fprintf(w, "  make gen\n")
+	_, _ = fmt.Fprintf(w, "Layout: %s\n", summary.layout.Describe())
+	_, _ = fmt.Fprintf(w, "Target: %s\n", summary.target)
+	_, _ = fmt.Fprintf(w, "Name: %s\n", summary.identity.name)
+	_, _ = fmt.Fprintf(w, "Env prefix: %s\n", summary.identity.envPrefix)
+	_, _ = fmt.Fprintf(w, "Copied: %d files\n", summary.copied)
+	_, _ = fmt.Fprintf(w, "Rewritten: %d files\n", summary.rewritten)
+	_, _ = fmt.Fprintf(w, "Empty directories: %s\n", strings.Join(summary.emptyDirs, ", "))
+	_, _ = fmt.Fprintf(w, "Next steps:\n")
+	_, _ = fmt.Fprintf(w, "  cd %s\n", summary.target)
+	_, _ = fmt.Fprintf(w, "  make setup\n")
+	_, _ = fmt.Fprintf(w, "  make gen\n")
 }

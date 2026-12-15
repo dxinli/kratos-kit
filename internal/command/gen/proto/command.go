@@ -70,7 +70,7 @@ func run(cmd *cobra.Command, appName string, opts options) error {
 		return fmt.Errorf("--all cannot be combined with --repo")
 	}
 	if !opts.all && len(opts.repos) == 0 {
-		return fmt.Errorf("gen proto needs --all or --repo <Name>...")
+		return fmt.Errorf("gen proto needs --all or --repo <Name>")
 	}
 	root, app, err := meta.LoadApp(appName)
 	if err != nil {

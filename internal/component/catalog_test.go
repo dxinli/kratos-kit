@@ -55,12 +55,12 @@ func (f *fakeCatalog) Manifest(name string) (Manifest, error) {
 	return ParseManifest(data)
 }
 
-// TestEmbeddedCatalogListsV1Components pins the production contract after #23:
-// the embedded catalog serves exactly the four v1 components, sorted.
+// TestEmbeddedCatalogListsV1Components pins the production contract: the
+// embedded catalog serves the v1 component set, sorted.
 func TestEmbeddedCatalogListsV1Components(t *testing.T) {
 	catalog := EmbeddedCatalog{}
 	got := catalog.Components()
-	want := []string{"grpc-client", "postgres", "redis", "sqlc"}
+	want := []string{"auth", "grpc-client", "logging", "postgres", "redis", "sqlc", "tracing"}
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("components = %v, want %v", got, want)
 	}
@@ -94,6 +94,9 @@ func TestEmbeddedCatalogManifestsAreValid(t *testing.T) {
 		"sqlc":        {"codegen", []string{"service"}, []string{"postgres"}, "data", 0},
 		"redis":       {"data", []string{"service", "interface"}, nil, "", 1},
 		"grpc-client": {"client", []string{"interface"}, nil, "", 1},
+		"auth":        {"contrib", []string{"service", "interface"}, nil, "", 1},
+		"logging":     {"contrib", []string{"service", "interface"}, nil, "", 0},
+		"tracing":     {"contrib", []string{"service", "interface"}, nil, "", 1},
 	}
 	for name, expect := range want {
 		m, err := catalog.Manifest(name)

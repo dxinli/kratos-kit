@@ -14,6 +14,7 @@ import (
 
 	"github.com/dxinli/kratos-kit/internal/apppath"
 	"github.com/dxinli/kratos-kit/internal/component"
+	"github.com/dxinli/kratos-kit/internal/component/install"
 	"github.com/dxinli/kratos-kit/internal/gomod"
 	"github.com/dxinli/kratos-kit/internal/meta"
 )
@@ -96,9 +97,9 @@ func runList(opts listOptions, catalog component.Catalog, stdout, stderr io.Writ
 // printApps renders the NAME/LAYER/PORT/COMPONENTS/PATH table.
 func printApps(rec meta.Record, w io.Writer) {
 	tw := tabwriter.NewWriter(w, 0, 0, 2, ' ', 0)
-	fmt.Fprintln(tw, "NAME\tLAYER\tPORT\tCOMPONENTS\tPATH")
+	_, _ = fmt.Fprintln(tw, "NAME\tLAYER\tPORT\tCOMPONENTS\tPATH")
 	for _, app := range rec.Apps {
-		fmt.Fprintf(tw, "%s\t%s\t%d\t%s\t%s\n",
+		_, _ = fmt.Fprintf(tw, "%s\t%s\t%d\t%s\t%s\n",
 			app.Name, app.Layer, app.Port, componentsLabel(app.Components), appPath(app))
 	}
 	_ = tw.Flush()
@@ -205,7 +206,12 @@ func checkRegistry(rec meta.Record, root string, catalog component.Catalog, stde
 				drifts = append(drifts, drift{app: app.Name, note: fmt.Sprintf("component %q manifest is unavailable: %v", c.Name, err)})
 				continue
 			}
-			if missing := missingComponentFiles(root, app, manifest); len(missing) > 0 {
+			missing, err := missingComponentFiles(root, app, manifest, catalog)
+			if err != nil {
+				drifts = append(drifts, drift{app: app.Name, note: fmt.Sprintf("component %q seam check failed: %v", c.Name, err)})
+				continue
+			}
+			if len(missing) > 0 {
 				drifts = append(drifts, drift{app: app.Name, note: fmt.Sprintf("component %q is missing files or assembly seams: %s", c.Name, strings.Join(missing, ", "))})
 			}
 		}
@@ -242,21 +248,23 @@ func checkRegistry(rec meta.Record, root string, catalog component.Catalog, stde
 
 	if len(drifts) > 0 {
 		sort.SliceStable(drifts, func(i, j int) bool { return drifts[i].String() < drifts[j].String() })
-		fmt.Fprintf(stderr, "%s: registry and file system disagree:\n", meta.FileName)
+		_, _ = fmt.Fprintf(stderr, "%s: registry and file system disagree:\n", meta.FileName)
 		for _, d := range drifts {
-			fmt.Fprintf(stderr, "  drift: %s\n", d.String())
+			_, _ = fmt.Fprintf(stderr, "  drift: %s\n", d.String())
 		}
 		return fmt.Errorf("%d registry drift(s)", len(drifts))
 	}
-	fmt.Fprintf(stderr, "%s: registry and file system agree\n", meta.FileName)
+	_, _ = fmt.Fprintf(stderr, "%s: registry and file system agree\n", meta.FileName)
 	return nil
 }
 
 // missingComponentFiles lists the files and assembly seams a recorded
 // component should have installed but the file system lacks. The expected set
 // comes from the component manifest, so --check follows the component's own
-// declaration instead of a hardcoded file list.
-func missingComponentFiles(root string, app meta.App, manifest component.Manifest) []string {
+// declaration instead of a hardcoded file list. Seam fragments are rendered
+// and compared, so a deleted middleware or field line is drift even while the
+// shared marker line survives.
+func missingComponentFiles(root string, app meta.App, manifest component.Manifest, catalog component.Catalog) ([]string, error) {
 	appDir := apppath.NewAppPaths(apppath.Layer(app.Layer), app.Name).AppDir()
 	dir := filepath.Join(root, filepath.FromSlash(appDir))
 	var missing []string
@@ -272,19 +280,12 @@ func missingComponentFiles(root string, app meta.App, manifest component.Manifes
 			missing = append(missing, path)
 		}
 	}
-	for _, seam := range manifest.Seams {
-		path := filepath.ToSlash(filepath.Join(dir, seam.Target))
-		data, err := os.ReadFile(path)
-		if err != nil {
-			missing = append(missing, path)
-			continue
-		}
-		marker := "kratos-kit:" + seam.Marker
-		if !strings.Contains(string(data), marker) {
-			missing = append(missing, path+" ("+marker+")")
-		}
+	seams, err := install.MissingSeams(root, app, manifest, catalog)
+	if err != nil {
+		return nil, err
 	}
-	return missing
+	missing = append(missing, seams...)
+	return missing, nil
 }
 
 // unregisteredComponents lists the catalog components whose owned files exist

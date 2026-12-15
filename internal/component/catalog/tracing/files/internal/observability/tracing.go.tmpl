@@ -1,0 +1,50 @@
+// Package observability 组装应用级可观测性依赖。
+package observability
+
+import (
+	"context"
+	"time"
+
+	"{{.Module}}/app/{{.Layer}}/{{.Name}}/internal/conf"
+
+	"go.opentelemetry.io/otel"
+	"go.opentelemetry.io/otel/attribute"
+	"go.opentelemetry.io/otel/exporters/otlp/otlptrace/otlptracegrpc"
+	"go.opentelemetry.io/otel/sdk/resource"
+	sdktrace "go.opentelemetry.io/otel/sdk/trace"
+	"go.opentelemetry.io/otel/trace"
+)
+
+// NewTracerProvider 创建 OTLP gRPC 追踪 provider；返回的 cleanup 由 wire 在进程退出时调用。
+func NewTracerProvider(cfg *conf.Tracing) (trace.TracerProvider, func(), error) {
+	opts := []otlptracegrpc.Option{}
+	if cfg.GetEndpoint() != "" {
+		opts = append(opts, otlptracegrpc.WithEndpoint(cfg.GetEndpoint()))
+	}
+	if cfg.GetInsecure() {
+		opts = append(opts, otlptracegrpc.WithInsecure())
+	}
+	exporter, err := otlptracegrpc.New(context.Background(), opts...)
+	if err != nil {
+		return nil, nil, err
+	}
+	res, err := resource.Merge(
+		resource.Default(),
+		resource.NewSchemaless(attribute.String("service.name", cfg.GetServiceName())),
+	)
+	if err != nil {
+		_ = exporter.Shutdown(context.Background())
+		return nil, nil, err
+	}
+	tp := sdktrace.NewTracerProvider(
+		sdktrace.WithBatcher(exporter),
+		sdktrace.WithResource(res),
+		sdktrace.WithSampler(sdktrace.ParentBased(sdktrace.TraceIDRatioBased(cfg.GetSampleRatio()))),
+	)
+	otel.SetTracerProvider(tp)
+	return tp, func() {
+		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		_ = tp.Shutdown(ctx)
+	}, nil
+}

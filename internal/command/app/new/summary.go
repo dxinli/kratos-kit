@@ -17,16 +17,16 @@ type summary struct {
 // maintain client types by hand.
 func printSummary(w io.Writer, s summary) {
 	appDir := filepath.Join(s.projectRoot, filepath.FromSlash(s.data.paths.AppDir()))
-	fmt.Fprintf(w, "App: %s\n", s.data.Name)
-	fmt.Fprintf(w, "Layer: %s\n", s.data.Layer)
-	fmt.Fprintf(w, "Path: %s\n", appDir)
-	fmt.Fprintf(w, "Image: %s/%s:dev\n", s.data.ImagePrefix, s.data.Name)
-	fmt.Fprintf(w, "Port: %d\n", s.data.port())
-	fmt.Fprintf(w, "Artifacts:\n")
+	_, _ = fmt.Fprintf(w, "App: %s\n", s.data.Name)
+	_, _ = fmt.Fprintf(w, "Layer: %s\n", s.data.Layer)
+	_, _ = fmt.Fprintf(w, "Path: %s\n", appDir)
+	_, _ = fmt.Fprintf(w, "Image: %s/%s:dev\n", s.data.ImagePrefix, s.data.Name)
+	_, _ = fmt.Fprintf(w, "Port: %d\n", s.data.port())
+	_, _ = fmt.Fprintf(w, "Artifacts:\n")
 	for _, artifact := range s.artifacts {
-		fmt.Fprintf(w, "  %s\n", artifact)
+		_, _ = fmt.Fprintf(w, "  %s\n", artifact)
 	}
-	fmt.Fprintf(w, "Next steps:\n")
-	fmt.Fprintf(w, "  make build\n")
-	fmt.Fprintf(w, "  make run\n")
+	_, _ = fmt.Fprintf(w, "Next steps:\n")
+	_, _ = fmt.Fprintf(w, "  make build\n")
+	_, _ = fmt.Fprintf(w, "  make run\n")
 }

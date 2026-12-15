@@ -641,6 +641,55 @@ func TestGenApiAllGeneratesChain(t *testing.T) {
 	assertContains2(t, serviceGo, "wire.NewSet(NewFulfillmentService, NewStoreService)")
 }
 
+// TestAppendServerRegistrationMultiLine pins parameter insertion into the app
+// new multi-line constructor: service parameters go before the trailing
+// server-params marker so component-installed middleware parameters stay
+// after it, and a missing trailing comma is repaired.
+func TestAppendServerRegistrationMultiLine(t *testing.T) {
+	const withMarker = `package server
+
+func NewGRPCServer(
+	c *conf.Server,
+	svc *service.FulfillmentService,
+	// kratos-kit:server-params
+	authCfg *conf.Auth,
+) *grpc.Server {
+	v1.RegisterFulfillmentServer(srv, svc)
+	return srv
+}
+`
+	got, err := appendServerRegistration(withMarker, apiServicePlan{Service: "StoreService"}, "storeSvc")
+	if err != nil {
+		t.Fatalf("appendServerRegistration: %v", err)
+	}
+	want := "svc *service.FulfillmentService,\n\tstoreSvc *service.StoreService,\n\t// kratos-kit:server-params\n\tauthCfg *conf.Auth,"
+	if !strings.Contains(got, want) {
+		t.Errorf("parameter not inserted before the marker:\n%s", got)
+	}
+	if !strings.Contains(got, "v1.RegisterStoreServiceServer(srv, storeSvc)") {
+		t.Errorf("registration line missing:\n%s", got)
+	}
+
+	const noComma = `package server
+
+func NewGRPCServer(
+	c *conf.Server,
+	svc *service.FulfillmentService
+) *grpc.Server {
+	v1.RegisterFulfillmentServer(srv, svc)
+	return srv
+}
+`
+	got, err = appendServerRegistration(noComma, apiServicePlan{Service: "StoreService"}, "storeSvc")
+	if err != nil {
+		t.Fatalf("appendServerRegistration: %v", err)
+	}
+	want = "svc *service.FulfillmentService,\n\tstoreSvc *service.StoreService,\n)"
+	if !strings.Contains(got, want) {
+		t.Errorf("multi-line parameter insertion is invalid:\n%s", got)
+	}
+}
+
 // TestGenApiIdempotent proves repeated --all runs change nothing: files
 // already carrying their generated content produce no write, and the tree
 // stays byte-identical.

@@ -1,0 +1,13 @@
+package server
+
+import (
+	"log/slog"
+
+	"github.com/go-kratos/kratos/v3/middleware"
+	"github.com/go-kratos/kratos/v3/middleware/logging"
+)
+
+// loggingMiddleware 用应用 logger 记录每个请求的传输、操作、状态码与耗时。
+func loggingMiddleware(logger *slog.Logger) middleware.Middleware {
+	return logging.Server(logger)
+}

@@ -85,7 +85,7 @@ func runGenAPI(cmd *cobra.Command, appName string, opts apiOptions, runner tool.
 		return fmt.Errorf("--all cannot be combined with --proto")
 	}
 	if !opts.all && len(opts.protos) == 0 {
-		return fmt.Errorf("gen api needs --all or --proto <path>...")
+		return fmt.Errorf("gen api needs --all or --proto <path>")
 	}
 	root, app, err := meta.LoadApp(appName)
 	if err != nil {
@@ -142,7 +142,7 @@ func RunAPI(opts apiRunOptions) error {
 		return err
 	}
 	if len(r.changes) == 0 && !opts.Check {
-		fmt.Fprintf(opts.Stdout, "gen api %s: nothing to generate (API layer already installed)\n", opts.App.Name)
+		_, _ = fmt.Fprintf(opts.Stdout, "gen api %s: nothing to generate (API layer already installed)\n", opts.App.Name)
 		return nil
 	}
 	if opts.DryRun || opts.Check {
@@ -519,8 +519,11 @@ func appendServerRegistration(content string, s apiServicePlan, varName string) 
 		return content, nil
 	}
 
-	// 1. The constructor parameter: before the closing paren of the
-	// signature, so existing parameters keep their order.
+	// 1. The constructor parameter. A multi-line signature reserves the
+	// trailing kratos-kit:server-params marker for component-installed
+	// middleware parameters, so service parameters go before the marker and
+	// component parameters keep their place after it. Single-line signatures
+	// keep the historical inline insertion.
 	sig := "func New" + layerName(layer) + "Server("
 	sigIdx := strings.Index(content, sig)
 	if sigIdx < 0 {
@@ -535,7 +538,6 @@ func appendServerRegistration(content string, s apiServicePlan, varName string) 
 			depth--
 			if depth == 0 {
 				closeIdx = i
-				break
 			}
 		}
 		if closeIdx >= 0 {
@@ -545,8 +547,7 @@ func appendServerRegistration(content string, s apiServicePlan, varName string) 
 	if closeIdx < 0 {
 		return "", fmt.Errorf("server constructor signature does not close")
 	}
-	param := ", " + varName + " *service." + s.Service
-	withParam := content[:closeIdx] + param + content[closeIdx:]
+	withParam := insertConstructorParam(content, sigIdx, closeIdx, varName+" *service."+s.Service)
 
 	// 2. The registration line: inserted as its own line after the
 	// placeholder's registration.
@@ -565,28 +566,59 @@ func appendServerRegistration(content string, s apiServicePlan, varName string) 
 	return withParam[:lineEnd] + "\t" + register + "\n" + withParam[lineEnd:], nil
 }
 
+// insertConstructorParam adds one parameter to a server constructor
+// signature. A single-line signature keeps the historical inline form; a
+// multi-line signature gains a proper parameter line, inserted before the
+// trailing server-params marker when present so component-installed
+// middleware parameters stay after it.
+func insertConstructorParam(content string, sigIdx, closeIdx int, param string) string {
+	sig := content[sigIdx:closeIdx]
+	if !strings.Contains(sig, "\n") {
+		return content[:closeIdx] + ", " + param + content[closeIdx:]
+	}
+	insertAt := strings.LastIndex(content[:closeIdx], "\n") + 1
+	if rel := strings.Index(sig, "// kratos-kit:server-params"); rel >= 0 {
+		insertAt = strings.LastIndex(content[:sigIdx+rel], "\n") + 1
+	}
+	var shifted int
+	content, shifted = ensureParamComma(content, insertAt)
+	insertAt = shifted
+	return content[:insertAt] + "\t" + param + ",\n" + content[insertAt:]
+}
+
+// ensureParamComma makes the last non-empty, non-comment line before
+// insertAt end in a comma or an open paren, so inserting a new parameter
+// line cannot trigger Go's automatic semicolon insertion or a double comma.
+// It returns the possibly rewritten content and the adjusted insertAt.
+func ensureParamComma(content string, insertAt int) (string, int) {
+	pos := insertAt
+	for pos > 0 {
+		lineBegin := strings.LastIndex(content[:pos-1], "\n") + 1
+		line := content[lineBegin : pos-1]
+		trimmed := strings.TrimSpace(line)
+		if trimmed == "" || strings.HasPrefix(trimmed, "//") {
+			pos = lineBegin
+			continue
+		}
+		if strings.HasSuffix(trimmed, ",") || strings.HasSuffix(trimmed, "(") {
+			return content, insertAt
+		}
+		at := lineBegin + len(strings.TrimRight(line, " \t"))
+		content = content[:at] + "," + content[at:]
+		if at < insertAt {
+			insertAt++
+		}
+		return content, insertAt
+	}
+	return content, insertAt
+}
+
 // layerName maps a transport to its constructor name: grpc -> GRPC, http -> HTTP.
 func layerName(layer string) string {
 	if layer == "http" {
 		return "HTTP"
 	}
 	return "GRPC"
-}
-
-// placeholderService derives the placeholder service name of a server file
-// from its existing registration call: "v1.RegisterFulfillmentServer(srv,
-// svc)" -> Fulfillment.
-func placeholderService(content string) string {
-	idx := strings.Index(content, "Server(srv, svc)")
-	if idx < 0 {
-		return ""
-	}
-	head := content[:idx]
-	reg := strings.LastIndex(head, "v1.Register")
-	if reg < 0 {
-		return ""
-	}
-	return strings.TrimPrefix(head[reg:], "v1.Register")
 }
 
 // appendProviderSet appends one constructor to the wire.NewSet call of one
@@ -628,9 +660,9 @@ func (r *apiRun) report() error {
 	if r.opts.Check {
 		return r.check()
 	}
-	fmt.Fprintf(r.opts.Stdout, "gen api %s: plan:\n", r.opts.App.Name)
+	_, _ = fmt.Fprintf(r.opts.Stdout, "gen api %s: plan:\n", r.opts.App.Name)
 	for _, c := range r.changes {
-		fmt.Fprintf(r.opts.Stdout, "  %s: %s\n", c.Kind, c.Path)
+		_, _ = fmt.Fprintf(r.opts.Stdout, "  %s: %s\n", c.Kind, c.Path)
 	}
 	return nil
 }
@@ -643,7 +675,7 @@ func (r *apiRun) check() error {
 	for _, c := range r.changes {
 		full := filepath.Join(r.root, filepath.FromSlash(c.Path))
 		if _, err := os.Stat(full); err != nil {
-			fmt.Fprintf(r.opts.Stdout, "drift: %s is missing\n", c.Path)
+			_, _ = fmt.Fprintf(r.opts.Stdout, "drift: %s is missing\n", c.Path)
 			drifted = true
 		}
 	}
@@ -652,16 +684,16 @@ func (r *apiRun) check() error {
 		AppDir:      r.appDir,
 		ConfPath:    filepath.ToSlash(filepath.Join(r.appDir, "internal", "conf")),
 	}, r.opts.Runner); err != nil {
-		fmt.Fprintf(r.opts.Stdout, "drift: %v\n", err)
+		_, _ = fmt.Fprintf(r.opts.Stdout, "drift: %v\n", err)
 		drifted = true
 	} else if stale {
-		fmt.Fprintf(r.opts.Stdout, "drift: internal/conf/conf.pb.go is stale; run gen api to regenerate it\n")
+		_, _ = fmt.Fprintf(r.opts.Stdout, "drift: internal/conf/conf.pb.go is stale; run gen api to regenerate it\n")
 		drifted = true
 	}
 	if drifted {
 		return fmt.Errorf("gen api %s: drift detected; run gen api to regenerate", r.opts.App.Name)
 	}
-	fmt.Fprintf(r.opts.Stdout, "gen api %s: api layer passed\n", r.opts.App.Name)
+	_, _ = fmt.Fprintf(r.opts.Stdout, "gen api %s: api layer passed\n", r.opts.App.Name)
 	return nil
 }
 
@@ -676,7 +708,7 @@ func (r *apiRun) apply() error {
 	pre := snapshot.Take(r.root, dirs, nil)
 	fail := func(err error) error {
 		if restoreErr := pre.Restore(); restoreErr != nil && r.opts.Stderr != nil {
-			fmt.Fprintf(r.opts.Stderr, "rollback: %v\n", restoreErr)
+			_, _ = fmt.Fprintf(r.opts.Stderr, "rollback: %v\n", restoreErr)
 		}
 		return err
 	}
@@ -719,9 +751,9 @@ func (r *apiRun) apply() error {
 	if err := r.opts.Runner.Build(req); err != nil {
 		return fail(err)
 	}
-	fmt.Fprintf(r.opts.Stdout, "gen api %s: generated %d service(s)\n", r.opts.App.Name, len(r.planned))
+	_, _ = fmt.Fprintf(r.opts.Stdout, "gen api %s: generated %d service(s)\n", r.opts.App.Name, len(r.planned))
 	for _, c := range r.changes {
-		fmt.Fprintf(r.opts.Stdout, "  %s: %s\n", c.Kind, c.Path)
+		_, _ = fmt.Fprintf(r.opts.Stdout, "  %s: %s\n", c.Kind, c.Path)
 	}
 	return nil
 }
@@ -773,7 +805,7 @@ func selectAPIProtos(protosDir string, paths []string) ([]string, error) {
 	}
 	sort.Strings(selected)
 	if len(selected) == 0 {
-		return nil, fmt.Errorf("gen api needs --all or --proto <path>...")
+		return nil, fmt.Errorf("gen api needs --all or --proto <path>")
 	}
 	return selected, nil
 }
