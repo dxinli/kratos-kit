@@ -89,7 +89,12 @@ go.run.%:
 	@set -e; \
 	d=$(call APP_DIR_FOR,$*); \
 	if [ -z "$$d" ]; then echo "未知 app: $*（可用：$(UNITS)）" >&2; exit 1; fi; \
-	(cd $$d && $(GO) run ./cmd -conf configs/config.yaml)
+	dsn="$(call APP_DSN,$*)"; \
+	if [ -n "$$dsn" ]; then \
+		(cd $$d && $(call APP_DSN_VAR,$*)="$$dsn" $(GO) run ./cmd -conf configs/config.yaml); \
+	else \
+		(cd $$d && $(GO) run ./cmd -conf configs/config.yaml); \
+	fi
 
 # app/*/bin 是历史上入库的骨架产物，不能在这里删；构建产物已统一到 _output。
 go.clean:

@@ -227,7 +227,7 @@ func (x *Data) GetDatabase() *Database {
 type Database struct {
 	state  protoimpl.MessageState `protogen:"open.v1"`
 	Driver string                 `protobuf:"bytes,1,opt,name=driver,proto3" json:"driver,omitempty"`
-	// DSN 允许为空表示本进程暂不接库；接库切片由环境变量 LAYOUT_DATA_DATABASE_SOURCE 注入。
+	// DSN 允许为空表示本进程暂不接库；接库切片由环境变量 FULFILLMENT_DATABASE_DSN 注入。
 	Source          string `protobuf:"bytes,2,opt,name=source,proto3" json:"source,omitempty"`
 	MaxOpenConns    int32  `protobuf:"varint,3,opt,name=max_open_conns,json=maxOpenConns,proto3" json:"max_open_conns,omitempty"`
 	MaxIdleConns    int32  `protobuf:"varint,4,opt,name=max_idle_conns,json=maxIdleConns,proto3" json:"max_idle_conns,omitempty"`

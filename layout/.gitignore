@@ -22,5 +22,10 @@ Thumbs.db
 docs/scratch/
 .tmp/
 
+# 本地环境文件（模板 .env.*.example 与 .env.ci 入库）
+.env
+.env.dev
+.env.prod
+
 # 编辑器配置
 .zed/

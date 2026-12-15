@@ -1,5 +1,5 @@
-# 门禁类命令：不生成任何东西，只做校验——服务边界与契约破坏检测。
-.PHONY: check.boundary check.buf-breaking
+# 门禁类命令：服务边界、契约破坏检测与 CI 聚合。
+.PHONY: check.boundary check.buf-breaking check.sh check.ci check.ci.gen-drift
 
 check.boundary:
 	@bash $(ROOT_DIR)/script/boundary-check.sh
@@ -12,3 +12,19 @@ check.buf-breaking:
 check.sh:
 	@echo "===========> shellcheck"
 	@shellcheck -x $$(git ls-files '*.sh')
+
+# CI 只调用 make ci；顺序固定：build → vet → lint → shellcheck → test → 生成物漂移 → buf-breaking → compose-config。
+check.ci:
+	@$(MAKE) go.build.verify
+	@$(MAKE) go.vet
+	@$(MAKE) go.lint
+	@$(MAKE) check.sh
+	@$(MAKE) go.test
+	@$(MAKE) check.ci.gen-drift
+	@$(MAKE) check.buf-breaking
+	@$(MAKE) deploy.compose-config
+
+# 生成物漂移检测：重新生成后不允许工作区出现差异。
+check.ci.gen-drift:
+	@$(MAKE) gen
+	@git diff --exit-code

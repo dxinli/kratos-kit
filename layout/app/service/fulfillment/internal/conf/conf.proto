@@ -35,7 +35,7 @@ message Database {
     expression: "this.max_idle_conns <= this.max_open_conns"
   };
   string driver = 1;
-  // DSN 允许为空表示本进程暂不接库；接库切片由环境变量 LAYOUT_DATA_DATABASE_SOURCE 注入。
+  // DSN 允许为空表示本进程暂不接库；接库切片由环境变量 FULFILLMENT_DATABASE_DSN 注入。
   string source = 2;
   int32 max_open_conns = 3 [(buf.validate.field).int32.gte = 1];
   int32 max_idle_conns = 4 [(buf.validate.field).int32.gte = 0];

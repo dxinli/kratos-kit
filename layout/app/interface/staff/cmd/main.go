@@ -60,7 +60,7 @@ func main() {
 	// 进入合并树，再由 config.yaml 的 ${KEY:default} 占位符落进嵌套字段。
 	c := config.New(config.WithSource(
 		file.NewSource(flagconf),
-		env.NewSource("LAYOUT_"),
+		env.NewSource("STAFF_"),
 	))
 	defer func() { _ = c.Close() }()
 

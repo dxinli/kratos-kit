@@ -279,7 +279,7 @@ DROP TABLE stores;
 	baseEnv := func() []string {
 		env := make([]string, 0, len(os.Environ())+1)
 		for _, kv := range os.Environ() {
-			if strings.HasPrefix(kv, "FULFILLMENT_DATA_DATABASE_SOURCE=") {
+			if strings.HasPrefix(kv, "FULFILLMENT_DATABASE_DSN=") {
 				continue
 			}
 			env = append(env, kv)
@@ -292,7 +292,7 @@ DROP TABLE stores;
 		defer cancel()
 		run := exec.CommandContext(ctx, bin)
 		run.Dir = dir
-		run.Env = append(baseEnv(), "FULFILLMENT_DATA_DATABASE_SOURCE="+source)
+		run.Env = append(baseEnv(), "FULFILLMENT_DATABASE_DSN="+source)
 		out, err := run.CombinedOutput()
 		if ctx.Err() != nil {
 			t.Fatalf("app did not exit; startup validation did not run:\n%s", out)

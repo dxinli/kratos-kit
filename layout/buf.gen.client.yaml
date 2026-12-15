@@ -1,7 +1,6 @@
 version: v2
 # 客户端产物模板：TS 类型与 OpenAPI，只覆盖 app/interface/* 的接入层契约。
 # make gen 按 app/interface/* 拼 --path；服务层契约不面向前端，因此不进入这里。
-# app new 只调用 buf.gen.yaml（Go 产物），不会触碰本模板。
 inputs:
   - directory: api
 plugins:

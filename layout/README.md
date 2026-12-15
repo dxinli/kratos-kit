@@ -35,6 +35,8 @@ make test
 make lint
 ```
 
+`make setup` 会从 `.env.dev.example` 生成本地 `.env.dev`（已存在不覆盖）；`make test-it` / `migrate` / `run` 按 app 名派生 `<APP>_DATABASE_DSN`，不需要手工 export。
+
 ## 状态
 
 - Makefile 管理、buf 模板、mise 工具链为已定抽象，直接沿用。

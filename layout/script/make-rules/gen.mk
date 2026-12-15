@@ -20,10 +20,18 @@ gen.run:
 # 三份模板按职责分工：api → Go/gRPC/HTTP，app → 启动配置 conf.pb.go，
 # app/interface/* → TS/OpenAPI（buf.gen.client.yaml）。
 gen.buf:
-	@echo "===========> buf generate (api)"
-	@buf generate
-	@echo "===========> buf generate (app conf)"
-	@buf generate --template buf.gen.config.yaml
+	@if [ -n "$$(find $(ROOT_DIR)/api -name '*.proto' -print -quit 2>/dev/null)" ]; then \
+		echo "===========> buf generate (api)"; \
+		buf generate; \
+	else \
+		echo "===========> buf generate (api): no proto files, skipped"; \
+	fi
+	@if [ -n "$$(find $(ROOT_DIR)/app -name '*.proto' -print -quit 2>/dev/null)" ]; then \
+		echo "===========> buf generate (app conf)"; \
+		buf generate --template buf.gen.config.yaml; \
+	else \
+		echo "===========> buf generate (app conf): no proto files, skipped"; \
+	fi
 	@$(MAKE) gen.buf.client
 
 # 按 interface 应用拼 --path，避免把服务层契约暴露给前端。

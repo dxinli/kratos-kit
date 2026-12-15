@@ -1,5 +1,4 @@
 # 全仓唯一构建入口：常用目标留在这里，分类实现放 script/make-rules/*.mk。
-# 工具链纪律：docs/agents/rules/tools.md。
 
 # 默认动作先规划再执行：tidy → gen → format → lint → test → build。
 .DEFAULT_GOAL := all
@@ -86,6 +85,11 @@ boundary-check:
 .PHONY: buf-breaking
 buf-breaking:
 	@$(MAKE) check.buf-breaking
+
+## ci: Run all CI gates (build → vet → lint → shellcheck → test → gen drift → buf-breaking → compose-config).
+.PHONY: ci
+ci:
+	@$(MAKE) check.ci
 
 ## migrate: Run goose migrations for every app that has migrations.
 .PHONY: migrate
