@@ -1,0 +1,12 @@
+# staff 片段：S1 起由根 compose 引入。镜像需自带健康检查命令（curl 或 wget）。
+services:
+  staff:
+    image: layout/staff:dev
+    restart: unless-stopped
+    ports:
+      - "8090:8090"
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8090/healthz"]
+      interval: 10s
+      timeout: 2s
+      retries: 3

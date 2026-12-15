@@ -87,13 +87,24 @@ func TestComponentAddSqlcBuilds(t *testing.T) {
 		}
 	}
 
-	// The sqlc tool entry lands in the project mise.toml.
-	mise, err := os.ReadFile(filepath.Join(root, "mise.toml"))
+	// sqlc and goose land in go.mod as module requirements + tool directives;
+	// Go tools are not written as mise binary entries.
+	goMod, err := os.ReadFile(filepath.Join(root, "go.mod"))
 	if err != nil {
-		t.Fatalf("read mise.toml: %v", err)
+		t.Fatalf("read go.mod: %v", err)
 	}
-	if !strings.Contains(string(mise), `"sqlc" = "v1.31.1"`) {
-		t.Errorf("mise.toml lacks the sqlc tool entry:\n%s", mise)
+	for _, want := range []string{
+		"github.com/sqlc-dev/sqlc v1.31.1",
+		"github.com/pressly/goose/v3 v3.30.2",
+		"github.com/sqlc-dev/sqlc/cmd/sqlc",
+		"github.com/pressly/goose/v3/cmd/goose",
+	} {
+		if !strings.Contains(string(goMod), want) {
+			t.Errorf("go.mod lacks %q:\n%s", want, goMod)
+		}
+	}
+	if _, err := os.Stat(filepath.Join(root, "mise.toml")); err == nil {
+		t.Errorf("component add created mise.toml for Go tools")
 	}
 
 	// Metadata records sqlc as the data backend and postgres as its

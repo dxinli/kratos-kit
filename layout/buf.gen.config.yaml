@@ -1,0 +1,13 @@
+version: v2
+# 启动配置模板：app 模块 → Go 结构，缺项启动失败（CFG-split-01）。
+# out: app + paths=source_relative，产物落回 proto 旁的 internal/conf/conf.pb.go。
+# conf.Bootstrap 的 Validate 方法运行时调 protovalidate 校验。
+inputs:
+  # 只取 app 模块；缺失会把 api/ 下的契约错位生成到 app 下。
+  - directory: app
+# 不设 clean: true：out 指向 app（含全部 Go 源与 proto），clean 会先清空输出目录。
+plugins:
+  # local 的 value 是命令 argv：buf 执行它走标准输入输出；`go tool` 从 go.mod 的 tool 指令选中版本。
+  - local: ["go", "tool", "protoc-gen-go"]
+    out: app
+    opt: paths=source_relative

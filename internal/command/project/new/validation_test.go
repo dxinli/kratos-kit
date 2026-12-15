@@ -6,31 +6,29 @@ import (
 	"testing"
 )
 
-func TestNewRequiresLayoutAndModule(t *testing.T) {
-	t.Run("missing layout", func(t *testing.T) {
-		target := newTestTarget(t, "missing-layout")
-		_, stderr, code := run(t, target, "--module", "github.com/example/project")
-		if code == 0 {
-			t.Fatal("exit code = 0, want failure")
-		}
-		assertContains(t, stderr, "--layout")
-		if _, err := os.Stat(target); !os.IsNotExist(err) {
-			t.Errorf("target was created before validation: %v", err)
-		}
-	})
+func TestNewRequiresModule(t *testing.T) {
+	layout := newTestLayout(t)
+	target := newTestTarget(t, "missing-module")
+	_, stderr, code := run(t, target, "--layout", layout)
+	if code == 0 {
+		t.Fatal("exit code = 0, want failure")
+	}
+	assertContains(t, stderr, "--module")
+	if _, err := os.Stat(target); !os.IsNotExist(err) {
+		t.Errorf("target was created before validation: %v", err)
+	}
+}
 
-	t.Run("missing module", func(t *testing.T) {
-		layout := newTestLayout(t)
-		target := newTestTarget(t, "missing-module")
-		_, stderr, code := run(t, target, "--layout", layout)
-		if code == 0 {
-			t.Fatal("exit code = 0, want failure")
-		}
-		assertContains(t, stderr, "--module")
-		if _, err := os.Stat(target); !os.IsNotExist(err) {
-			t.Errorf("target was created before validation: %v", err)
-		}
-	})
+func TestNewRejectsRefWithBuiltinLayout(t *testing.T) {
+	target := newTestTarget(t, "builtin-ref")
+	_, stderr, code := run(t, target, "--module", "github.com/example/project", "--ref", "main")
+	if code == 0 {
+		t.Fatal("exit code = 0, want failure")
+	}
+	assertContains(t, stderr, "--ref")
+	if _, err := os.Stat(target); !os.IsNotExist(err) {
+		t.Errorf("target was created before validation: %v", err)
+	}
 }
 
 func TestNewRejectsInvalidFlagValuesBeforeWriting(t *testing.T) {

@@ -1,8 +1,6 @@
 package install
 
 import (
-	"os"
-	"path/filepath"
 	"strings"
 	"testing"
 
@@ -12,9 +10,10 @@ import (
 
 // TestInstallSqlcFresh installs sqlc into a service app and asserts the whole
 // write set: postgres is installed first (requires edge), the sqlc-owned
-// sqlc.yaml / migrations / queries scaffolding, the mise tool entry, the
-// metadata recording both components, and the tool step order preflight →
-// conf → tidy → wire → build (sqlc install never runs sqlc generate).
+// sqlc.yaml / migrations / queries scaffolding, the go.mod require/tool
+// entries for sqlc and goose, the metadata recording both components, and the
+// tool step order preflight → conf → tidy → wire → build (sqlc install never
+// runs sqlc generate).
 func TestInstallSqlcFresh(t *testing.T) {
 	root := newFixtureApp(t, "fulfillment")
 	var order []string
@@ -72,11 +71,23 @@ func TestInstallSqlcFresh(t *testing.T) {
 		}
 	}
 
-	// The sqlc tool entry lands in the project mise.toml.
-	mise := mustRead(t, root, "mise.toml")
-	if !strings.Contains(mise, `"sqlc" = "v1.31.1"`) {
-		t.Errorf("mise.toml lacks the sqlc tool entry:\n%s", mise)
+	// sqlc and goose land in go.mod as module requirements + tool directives;
+	// no mise binary entry is written for Go tools.
+	goMod := mustRead(t, root, "go.mod")
+	for _, want := range []string{
+		"github.com/sqlc-dev/sqlc v1.31.1",
+		"github.com/pressly/goose/v3 v3.30.2",
+		"github.com/sqlc-dev/sqlc/cmd/sqlc",
+		"github.com/pressly/goose/v3/cmd/goose",
+	} {
+		if !strings.Contains(goMod, want) {
+			t.Errorf("go.mod lacks %q:\n%s", want, goMod)
+		}
 	}
+	if strings.Contains(goMod, `"sqlc" =`) {
+		t.Errorf("go.mod unexpectedly records a mise-style sqlc entry:\n%s", goMod)
+	}
+	assertMissing(t, root, "mise.toml")
 
 	// Metadata records both components, postgres first.
 	recorded := mustRead(t, root, "kratos-kit.toml")
@@ -103,7 +114,7 @@ func TestInstallSqlcFresh(t *testing.T) {
 }
 
 // TestInstallSqlcIdempotent installs sqlc twice and asserts the second run
-// writes nothing and leaves the tree byte-identical, including mise.toml.
+// writes nothing and leaves the tree byte-identical, including go.mod.
 func TestInstallSqlcIdempotent(t *testing.T) {
 	root := newFixtureApp(t, "fulfillment")
 	if err := Run(installOptions(root, "fulfillment", &recordingRunner{t: t}, "sqlc")); err != nil {
@@ -137,18 +148,49 @@ func TestInstallSqlcRejectsInterfaceLayer(t *testing.T) {
 	}
 }
 
-// TestInstallSqlcKeepsExistingMiseTool proves the mise version policy keeps an
-// existing tool entry verbatim, exactly like the go.mod policy.
-func TestInstallSqlcKeepsExistingMiseTool(t *testing.T) {
+// TestInstallSqlcKeepsExistingGoModVersion proves the version policy keeps an
+// existing go.mod requirement verbatim while adding any missing tool directive
+// for that same module.
+func TestInstallSqlcKeepsExistingGoModVersion(t *testing.T) {
 	root := newFixtureApp(t, "fulfillment")
-	writeFixtureFile(t, root, "mise.toml", "[tools]\n\"sqlc\" = \"v1.33.0\"\n")
-	before := mustRead(t, root, "mise.toml")
+	writeFixtureFile(t, root, "go.mod", `module `+fixtureModule+`
+
+go 1.27.4
+
+require github.com/sqlc-dev/sqlc v1.33.0
+
+tool github.com/sqlc-dev/sqlc/cmd/sqlc
+`)
 	if err := Run(installOptions(root, "fulfillment", &recordingRunner{t: t}, "sqlc")); err != nil {
 		t.Fatalf("install: %v", err)
 	}
-	if after := mustRead(t, root, "mise.toml"); after != before {
-		t.Errorf("version policy rewrote the mise.toml entry:\nbefore %s\nafter  %s", before, after)
+	goMod := mustRead(t, root, "go.mod")
+	if !strings.Contains(goMod, "github.com/sqlc-dev/sqlc v1.33.0") {
+		t.Errorf("version policy rewrote the sqlc requirement:\n%s", goMod)
 	}
+	if strings.Contains(goMod, "github.com/sqlc-dev/sqlc v1.31.1") {
+		t.Errorf("install added a second sqlc requirement:\n%s", goMod)
+	}
+	if strings.Count(goMod, "github.com/sqlc-dev/sqlc/cmd/sqlc") != 1 {
+		t.Errorf("go.mod should have exactly one sqlc tool directive:\n%s", goMod)
+	}
+	if !strings.Contains(goMod, "github.com/pressly/goose/v3/cmd/goose") {
+		t.Errorf("missing goose tool directive:\n%s", goMod)
+	}
+}
+
+// TestInstallSqlcRejectsVersionBelowMin proves a go.mod requirement below the
+// component minimum fails before any file is written and names the upgrade
+// command.
+func TestInstallSqlcRejectsVersionBelowMin(t *testing.T) {
+	root := newFixtureApp(t, "fulfillment")
+	writeFixtureFile(t, root, "go.mod", "module "+fixtureModule+"\n\ngo 1.27.4\n\nrequire github.com/sqlc-dev/sqlc v1.20.0\n")
+	err := Run(installOptions(root, "fulfillment", &recordingRunner{t: t}, "sqlc"))
+	if err == nil || !strings.Contains(err.Error(), "go get github.com/sqlc-dev/sqlc@v1.31.1") {
+		t.Fatalf("install error = %v, want a sqlc upgrade hint", err)
+	}
+	assertMissing(t, root, "app/service/fulfillment/sqlc.yaml")
+	assertMissing(t, root, "app/service/fulfillment/internal/data/postgres.go")
 }
 
 // TestInstallSqlcAdoptsExistingSqlc registers sqlc files the user already
@@ -175,36 +217,51 @@ func TestInstallSqlcAdoptsExistingSqlc(t *testing.T) {
 	}
 }
 
-// TestInstallSqlcRollsBackMiseOnToolFailure proves a failing tool step rolls
-// mise.toml back together with the component files.
-func TestInstallSqlcRollsBackMiseOnToolFailure(t *testing.T) {
+// TestInstallSqlcRollsBackGoModOnToolFailure proves a failing tool step rolls
+// go.mod back together with the component files.
+func TestInstallSqlcRollsBackGoModOnToolFailure(t *testing.T) {
 	root := newFixtureApp(t, "fulfillment")
 	runner := &recordingRunner{t: t, failAt: "wire"}
 	err := Run(installOptions(root, "fulfillment", runner, "sqlc"))
 	if err == nil {
 		t.Fatalf("wire failure did not fail the install")
 	}
-	if _, err := os.Stat(filepath.Join(root, "mise.toml")); !os.IsNotExist(err) {
-		t.Errorf("rollback left a mise.toml behind")
+	goMod := mustRead(t, root, "go.mod")
+	if strings.Contains(goMod, "github.com/sqlc-dev/sqlc") || strings.Contains(goMod, "github.com/pressly/goose/v3") {
+		t.Errorf("rollback left sqlc/goose entries in go.mod:\n%s", goMod)
 	}
 	if recorded := mustRead(t, root, "kratos-kit.toml"); strings.Contains(recorded, "sqlc") {
 		t.Errorf("failed install wrote metadata:\n%s", recorded)
 	}
 }
 
-// TestInstallSqlcInsertsToolsIntoExistingMise proves the writer inserts the
-// tool entry into an existing [tools] section and preserves the rest of the
-// file verbatim.
-func TestInstallSqlcInsertsToolsIntoExistingMise(t *testing.T) {
+// TestInstallSqlcInsertsGoModEntriesIntoExistingFile proves the writer keeps
+// existing require/tool blocks intact and appends the missing entries.
+func TestInstallSqlcInsertsGoModEntriesIntoExistingFile(t *testing.T) {
 	root := newFixtureApp(t, "fulfillment")
-	writeFixtureFile(t, root, "mise.toml", "min_version = \"2025.1.0\"\n\n[tools]\n\"goose\" = \"v3.6.0\"\n")
+	writeFixtureFile(t, root, "go.mod", `module `+fixtureModule+`
+
+go 1.27.4
+
+require github.com/google/wire v0.7.0
+
+tool github.com/google/wire/cmd/wire
+`)
 	if err := Run(installOptions(root, "fulfillment", &recordingRunner{t: t}, "sqlc")); err != nil {
 		t.Fatalf("install: %v", err)
 	}
-	got := mustRead(t, root, "mise.toml")
-	want := "min_version = \"2025.1.0\"\n\n[tools]\n\"goose\" = \"v3.6.0\"\n\"sqlc\" = \"v1.31.1\"\n"
-	if got != want {
-		t.Errorf("mise.toml = %q, want %q", got, want)
+	got := mustRead(t, root, "go.mod")
+	for _, want := range []string{
+		"github.com/google/wire v0.7.0",
+		"github.com/google/wire/cmd/wire",
+		"github.com/sqlc-dev/sqlc v1.31.1",
+		"github.com/pressly/goose/v3 v3.30.2",
+		"github.com/sqlc-dev/sqlc/cmd/sqlc",
+		"github.com/pressly/goose/v3/cmd/goose",
+	} {
+		if !strings.Contains(got, want) {
+			t.Errorf("go.mod lacks %q:\n%s", want, got)
+		}
 	}
 }
 

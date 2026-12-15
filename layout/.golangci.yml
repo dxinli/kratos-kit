@@ -1,0 +1,33 @@
+version: "2"
+linters:
+  default: standard
+  enable:
+    - depguard
+    - errcheck
+    - govet
+    - staticcheck
+    - unused
+    - revive
+    - gosec
+    - bodyclose
+    - errorlint
+    - copyloopvar
+  settings:
+    depguard:
+      rules:
+        pkg-must-not-import-app:
+          files:
+            - "**/pkg/**"
+          deny:
+            - pkg: "github.com/dxinli/layout/app"
+              desc: "pkg 只放机制，不允许依赖业务（ADR-0021 规则②）"
+        app-must-not-import-tools:
+          files:
+            - "**/app/**"
+          deny:
+            - pkg: "github.com/dxinli/layout/tools"
+              desc: "tools 只被 go run，不允许被业务 import（ADR-0021 规则③）"
+formatters:
+  enable:
+    - gofumpt
+    - goimports

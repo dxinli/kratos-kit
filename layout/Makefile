@@ -1,0 +1,120 @@
+# 全仓唯一构建入口：常用目标留在这里，分类实现放 script/make-rules/*.mk。
+# 工具链纪律：docs/agents/rules/tools.md。
+
+# 默认动作先规划再执行：tidy → gen → format → lint → test → build。
+.DEFAULT_GOAL := all
+
+include script/make-rules/common.mk
+include script/make-rules/tools.mk
+include script/make-rules/golang.mk
+include script/make-rules/gen.mk
+include script/make-rules/deploy.mk
+include script/make-rules/check.mk
+
+define USAGE_OPTIONS
+
+Options:
+  V                Set to 1 to keep `make -C` directory chatter. Default is 0.
+  APPS             Apps to build. Default is all discovered under app/{service,interface}.
+                   Example: make build APPS="staff fulfillment"
+  COMPOSE_FILE     Compose file used by up/down/test-it.
+                   Default is deploy/compose/docker-compose.dev.yml.
+endef
+export USAGE_OPTIONS
+
+## all: tidy + gen + format + lint + test + build.
+.PHONY: all
+all: tidy gen format lint test build
+
+## setup: Install mise tools + pnpm deps; Go/Node/pnpm must be on PATH (not managed by mise).
+.PHONY: setup
+setup:
+	@$(MAKE) tools.install
+
+## tidy: go mod tidy.
+.PHONY: tidy
+tidy:
+	@$(MAKE) go.tidy
+
+## format: gofmt -s -w over all Go files + go mod edit -fmt.
+.PHONY: format
+format:
+	@$(MAKE) go.fmt
+
+## gen: Generate everything (proto → sqlc → wire).
+.PHONY: gen
+gen:
+	@$(MAKE) gen.run
+
+## build: Build every app into _output/bin (see APPS option).
+.PHONY: build
+build:
+	@$(MAKE) go.build
+
+## vet: Static analysis (per unit + repo packages).
+.PHONY: vet
+vet:
+	@$(MAKE) go.vet
+
+## test: Unit tests with -race.
+.PHONY: test
+test:
+	@$(MAKE) go.test
+
+## cover: Unit tests with coverage in _output/coverage.out.
+.PHONY: cover
+cover:
+	@$(MAKE) go.test.cover
+
+## test-it: Integration tests against real PostgreSQL (compose + goose migrations).
+.PHONY: test-it
+test-it:
+	@$(MAKE) deploy.test-it
+
+## lint: golangci-lint + cross-service check boundary + shellcheck
+.PHONY: lint
+lint:
+	@$(MAKE) go.lint
+	@$(MAKE) check.sh
+
+## boundary-check: Reject imports of a sibling app's internal packages.
+.PHONY: boundary-check
+boundary-check:
+	@$(MAKE) check.boundary
+
+## buf-breaking: Contract breaking check against main.
+.PHONY: buf-breaking
+buf-breaking:
+	@$(MAKE) check.buf-breaking
+
+## migrate: Run goose migrations for every app that has migrations.
+.PHONY: migrate
+migrate:
+	@$(MAKE) deploy.migrate
+
+## up: Start local dependencies (postgres/redis).
+.PHONY: up
+up:
+	@$(MAKE) deploy.up
+
+## down: Stop local dependencies and drop their volumes.
+.PHONY: down
+down:
+	@$(MAKE) deploy.down
+
+## compose-config: Validate the dev compose file.
+.PHONY: compose-config
+compose-config:
+	@$(MAKE) deploy.compose-config
+
+## clean: Remove _output.
+.PHONY: clean
+clean:
+	@$(MAKE) go.clean
+
+## help: Show this help.
+.PHONY: help
+help: Makefile
+	@printf "\nUsage: make <TARGETS> <OPTIONS> ...\n\nTargets:\n"
+	@sed -n 's/^##//p' $< | column -t -s ':' | sed -e 's/^/ /'
+	@echo "$$USAGE_OPTIONS"

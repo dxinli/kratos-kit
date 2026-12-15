@@ -120,16 +120,23 @@ tool github.com/google/wire/cmd/wire
 	}
 }
 
-// TestExecRunnerGeneratesSchema proves the data backend step runs sqlc
-// generate inside the app directory, where the component installs sqlc.yaml,
-// migrations and queries.
+// TestExecRunnerGeneratesSchema proves the data backend step runs
+// `go tool sqlc generate` inside the app directory: sqlc is declared in the
+// go.mod tool directives by the sqlc component, not installed on PATH.
 func TestExecRunnerGeneratesSchema(t *testing.T) {
 	root := t.TempDir()
 	appDir := filepath.Join(root, "app", "service", "demo")
 	if err := os.MkdirAll(appDir, 0o755); err != nil {
 		t.Fatalf("create app dir: %v", err)
 	}
-	writeFile(t, root, "go.mod", "module example.com/fixture\n\ngo 1.27.4\n")
+	writeFile(t, root, "go.mod", `module example.com/fixture
+
+go 1.27.4
+
+require github.com/sqlc-dev/sqlc v1.31.1
+
+tool github.com/sqlc-dev/sqlc/cmd/sqlc
+`)
 	bin, log := fakeTools(t)
 	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
 	t.Setenv("FAKE_TOOL_LOG", log)
@@ -140,9 +147,24 @@ func TestExecRunnerGeneratesSchema(t *testing.T) {
 		t.Fatalf("generate schema: %v", err)
 	}
 
-	want := []string{"sqlc|" + appDir + "|generate"}
+	want := []string{"go|" + appDir + "|tool sqlc generate"}
 	if got := toolCalls(t, log); !reflect.DeepEqual(got, want) {
 		t.Errorf("tool calls = %v, want %v", got, want)
+	}
+}
+
+// TestExecRunnerGenerateSchemaRequiresGoModTool proves a missing sqlc tool
+// directive fails with an actionable error instead of falling back to PATH.
+func TestExecRunnerGenerateSchemaRequiresGoModTool(t *testing.T) {
+	root := t.TempDir()
+	writeFile(t, root, "go.mod", "module example.com/fixture\n\ngo 1.27.4\n")
+	runner := NewRunner()
+	err := runner.GenerateSchema(Request{ProjectRoot: root, AppDir: "app/service/demo"})
+	if err == nil {
+		t.Fatal("generate schema succeeded without a go.mod tool directive")
+	}
+	if !strings.Contains(err.Error(), "github.com/sqlc-dev/sqlc/cmd/sqlc") {
+		t.Errorf("error = %v, want it to name the missing tool package", err)
 	}
 }
 

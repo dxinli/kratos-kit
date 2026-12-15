@@ -9,11 +9,16 @@ import (
 	"bytes"
 	"fmt"
 	"os/exec"
+	"path"
 	"path/filepath"
 	"strings"
 
 	"github.com/dxinli/kratos-kit/internal/gomod"
 )
+
+// SqlcToolPackage is the go.mod tool package that provides the sqlc data
+// backend; the sqlc component declares it on github.com/sqlc-dev/sqlc.
+const SqlcToolPackage = "github.com/sqlc-dev/sqlc/cmd/sqlc"
 
 // Request carries everything a tool step needs. All paths are
 // project-relative slash paths except ProjectRoot, so a request is independent
@@ -132,11 +137,35 @@ func (r *execRunner) GenerateWire(req Request) error {
 }
 
 // GenerateSchema regenerates the data backend code from the app's sqlc.yaml.
-// sqlc reads migrations and queries, so it runs in the app directory where
-// the sqlc component installs sqlc.yaml, migrations/ and queries/.
+// sqlc is installed as a go.mod tool directive by the sqlc component, so the
+// command runs through `go tool sqlc` rather than a PATH binary. sqlc reads
+// migrations and queries, so it runs in the app directory where the sqlc
+// component installs sqlc.yaml, migrations/ and queries/.
 func (r *execRunner) GenerateSchema(req Request) error {
+	command, err := ResolveGoTool(req.ProjectRoot, SqlcToolPackage)
+	if err != nil {
+		return fmt.Errorf("sqlc is required to generate data code: %v", err)
+	}
+	args := append(append([]string{}, command[1:]...), "generate")
 	dir := filepath.Join(req.ProjectRoot, filepath.FromSlash(req.AppDir))
-	return r.run(dir, "sqlc", "generate")
+	return r.run(dir, command[0], args...)
+}
+
+// ResolveGoTool returns the `go tool <name>` command prefix for a tool
+// declared in the project's go.mod tool directives.
+func ResolveGoTool(projectRoot, packagePath string) ([]string, error) {
+	gomodPath := filepath.Join(projectRoot, "go.mod")
+	file, err := gomod.Read(gomodPath)
+	if err != nil {
+		return nil, fmt.Errorf("read %s: %v", gomodPath, err)
+	}
+	if !gomod.HasTool(file, packagePath) {
+		return nil, fmt.Errorf("%s is not declared in go.mod tool directives", packagePath)
+	}
+	if _, err := exec.LookPath("go"); err != nil {
+		return nil, fmt.Errorf("go tool %s: %v", path.Base(packagePath), err)
+	}
+	return []string{"go", "tool", path.Base(packagePath)}, nil
 }
 
 // Tidy refreshes go.mod and go.sum so a component's new dependencies are

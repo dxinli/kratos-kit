@@ -31,8 +31,8 @@ category = "data"
 layers = ["service"]
 description = "Postgres integration."
 generator = "data"
-modules = [{ path = "github.com/jackc/pgx/v5", default = "v5.7.1", min = "v5.5.0" }]
-tools = [{ name = "sqlc", manager = "mise", default = "v1.30.0", min = "v1.27.0" }]
+modules = [{ path = "github.com/jackc/pgx/v5", default = "v5.7.1", min = "v5.5.0" }, { path = "github.com/google/wire", default = "v0.7.0", min = "v0.7.0", tools = ["github.com/google/wire/cmd/wire"] }]
+tools = [{ name = "shellcheck", manager = "mise", spec = "aqua:koalaman/shellcheck", default = "0.12.0", min = "0.10.0" }]
 files = [{ src = "files/internal/data/postgres.go.tmpl", dst = "internal/data/postgres.go" }]
 proto_files = [{ src = "proto/postgres.proto.tmpl", dst = "internal/conf/conf_postgres.proto" }]
 proto_fields = [{ message = "Data", name = "database", type = "Database", number = 1 }]
@@ -48,10 +48,13 @@ seams = [{ target = "internal/data/data.go", marker = "providers", template = "s
 	if len(m.Layers) != 1 || m.Layers[0] != "service" {
 		t.Errorf("layers = %v", m.Layers)
 	}
-	if len(m.Modules) != 1 || m.Modules[0].Path != "github.com/jackc/pgx/v5" {
+	if len(m.Modules) != 2 || m.Modules[0].Path != "github.com/jackc/pgx/v5" {
 		t.Errorf("modules = %#v", m.Modules)
 	}
-	if len(m.Tools) != 1 || m.Tools[0].Name != "sqlc" || m.Tools[0].Manager != "mise" {
+	if len(m.Modules) == 2 && (len(m.Modules[1].Tools) != 1 || m.Modules[1].Tools[0] != "github.com/google/wire/cmd/wire") {
+		t.Errorf("module tools = %#v", m.Modules[1].Tools)
+	}
+	if len(m.Tools) != 1 || m.Tools[0].Name != "shellcheck" || m.Tools[0].Manager != "mise" || m.Tools[0].Spec != "aqua:koalaman/shellcheck" {
 		t.Errorf("tools = %#v", m.Tools)
 	}
 	if len(m.Files) != 1 || m.Files[0].Dst != "internal/data/postgres.go" {
@@ -293,6 +296,43 @@ func TestValidateRejectsBadProtoFields(t *testing.T) {
 			}
 			if err := m.Validate("postgres"); err == nil {
 				t.Fatalf("%s validated, want a proto-field error", tc.name)
+			}
+		})
+	}
+}
+
+// TestValidateRejectsBadTools pins the tool declaration contract: Go tools
+// must live inside a declared module (sharing its version), and non-Go tools
+// use mise with an explicit backend-qualified spec.
+func TestValidateRejectsBadTools(t *testing.T) {
+	cases := []struct {
+		name string
+		mut  func(string) string
+	}{
+		{"module tool outside module", func(s string) string {
+			return strings.Replace(s, "modules = []", `modules = [{ path = "github.com/example/lib", default = "v1.0.0", min = "v1.0.0", tools = ["github.com/other/lib/cmd/tool"] }]`, 1)
+		}},
+		{"empty module tool", func(s string) string {
+			return strings.Replace(s, "modules = []", `modules = [{ path = "github.com/example/lib", default = "v1.0.0", min = "v1.0.0", tools = [""] }]`, 1)
+		}},
+		{"bad tool manager", func(s string) string {
+			return strings.Replace(s, "tools = []", `tools = [{ name = "sqlc", manager = "go-tool", spec = "go:github.com/sqlc-dev/sqlc/cmd/sqlc", default = "v1.31.1", min = "v1.27.0" }]`, 1)
+		}},
+		{"bare mise spec", func(s string) string {
+			return strings.Replace(s, "tools = []", `tools = [{ name = "shellcheck", manager = "mise", spec = "shellcheck", default = "0.12.0", min = "0.10.0" }]`, 1)
+		}},
+		{"empty mise package", func(s string) string {
+			return strings.Replace(s, "tools = []", `tools = [{ name = "shellcheck", manager = "mise", spec = "aqua:", default = "0.12.0", min = "0.10.0" }]`, 1)
+		}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			m, err := ParseManifest([]byte(tc.mut(validManifest("postgres"))))
+			if err != nil {
+				t.Fatalf("parse manifest: %v", err)
+			}
+			if err := m.Validate("postgres"); err == nil {
+				t.Fatalf("%s validated, want a tool declaration error", tc.name)
 			}
 		})
 	}

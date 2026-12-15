@@ -38,7 +38,7 @@ func NewCommand() *cobra.Command {
 			return runNew(args[0], opts, cmd.OutOrStdout(), cmd.ErrOrStderr())
 		},
 	}
-	cmd.Flags().StringVar(&opts.layout, "layout", "", "local path to the layout git work tree (required)")
+	cmd.Flags().StringVar(&opts.layout, "layout", "", "layout source: local path or git URL (default: built-in layout)")
 	cmd.Flags().StringVar(&opts.module, "module", "", "Go module path for the new project (required)")
 	cmd.Flags().StringVar(&opts.name, "name", "", "project name (default: target directory basename)")
 	cmd.Flags().StringVar(&opts.envPrefix, "env-prefix", "", "environment variable prefix (default: name uppercased with '-' replaced by '_')")
@@ -47,14 +47,16 @@ func NewCommand() *cobra.Command {
 }
 
 func runNew(dir string, opts newOptions, stdout, stderr io.Writer) error {
-	if opts.layout == "" {
-		return fmt.Errorf("--layout is required")
-	}
 	if opts.module == "" {
 		return fmt.Errorf("--module is required")
 	}
-	if err := layout.RequireGit(); err != nil {
-		return err
+	if opts.layout == "" && opts.ref != "" {
+		return fmt.Errorf("--ref requires a git URL layout; the default layout is built-in")
+	}
+	if opts.layout != "" {
+		if err := layout.RequireGit(); err != nil {
+			return err
+		}
 	}
 	if err := module.CheckPath(opts.module); err != nil {
 		return fmt.Errorf("invalid --module %q: %v", opts.module, err)
@@ -79,7 +81,12 @@ func runNew(dir string, opts newOptions, stdout, stderr io.Writer) error {
 		return fmt.Errorf("invalid --env-prefix %q: must match %s and not end with '_'", envPrefix, naming.EnvPrefixPattern)
 	}
 
-	source, err := layout.Resolve(opts.layout, opts.ref)
+	var source *layout.Source
+	if opts.layout == "" {
+		source, err = layout.ResolveBuiltin()
+	} else {
+		source, err = layout.Resolve(opts.layout, opts.ref)
+	}
 	if err != nil {
 		return err
 	}
