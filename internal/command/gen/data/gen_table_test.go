@@ -10,7 +10,6 @@ import (
 	"testing"
 
 	"github.com/dxinli/kratos-kit/internal/component"
-	"github.com/dxinli/kratos-kit/internal/meta"
 	"github.com/dxinli/kratos-kit/internal/tool"
 )
 
@@ -167,16 +166,6 @@ func runGenWithCatalog(t *testing.T, runner tool.ToolRunner, catalog component.C
 		code = 1
 	}
 	return out.String(), errOut.String(), code
-}
-
-// genGetRec loads the fixture's registry record.
-func genGetRec(t *testing.T, root string) meta.Record {
-	t.Helper()
-	rec, err := meta.ReadFile(filepath.Join(root, "kratos-kit.toml"))
-	if err != nil {
-		t.Fatalf("read metadata: %v", err)
-	}
-	return rec
 }
 
 // TestGenDataGeneratesTableLayer proves the happy path: gen data --all
@@ -531,39 +520,6 @@ func TestGenDataInterfaceAppRefused(t *testing.T) {
 	if !strings.Contains(stderr, "interface") {
 		t.Errorf("stderr = %q, want an interface-layer refusal", stderr)
 	}
-}
-
-// genWriteAppSkeleton writes the app skeleton gen data targets: the assembly
-// seams, the empty migrations and the (empty) queries directory.
-func genWriteAppSkeleton(t *testing.T, root, module string) {
-	t.Helper()
-	genWriteFile(t, root, "go.mod", "module "+module+"\n\ngo 1.27.4\n")
-	genWriteFile(t, root, "kratos-kit.toml", `schema = 1
-
-[project]
-name = "demo"
-
-[[app]]
-name = "fulfillment"
-layer = "service"
-port = 9004
-image = "demo/fulfillment"
-
-[[app.component]]
-name = "postgres"
-source = "embedded"
-
-[[app.component]]
-name = "sqlc"
-source = "embedded"
-`)
-	appDir := "app/service/fulfillment"
-	genWriteFile(t, root, appDir+"/internal/data/data.go", genServiceDataGo)
-	genWriteFile(t, root, appDir+"/internal/biz/repo.go", "package biz\n")
-	genWriteFile(t, root, appDir+"/internal/conf/conf.proto", "message Data {}\n")
-	genWriteFile(t, root, appDir+"/configs/config.yaml", "server:\n  grpc:\n    address: 0.0.0.0:9004\n")
-	genWriteFile(t, root, appDir+"/migrations/00001_init.sql", "-- +goose Up\n-- empty schema; users add CREATE TABLE migrations\n\n-- +goose Down\n")
-	genWriteFile(t, root, appDir+"/internal/data/queries/dummy.sql", "-- name: Ping :one\nSELECT 1;\n")
 }
 
 // TestGenDataRejectsFlagCombination proves the scope flags are validated

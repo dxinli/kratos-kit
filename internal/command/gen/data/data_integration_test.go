@@ -153,24 +153,6 @@ func homeDir(t *testing.T) string {
 	return home
 }
 
-// runCommand runs one command with the mise-provided PATH prepended.
-func runCommandWithPath(t *testing.T, dir string, binDirs []string, name string, args ...string) (string, error) {
-	t.Helper()
-	return runCommandEnviron(t, dir, append(binDirs, os.Getenv("PATH")), name, args...)
-}
-
-// runCommandEnviron runs one command with a custom PATH.
-func runCommandEnviron(t *testing.T, dir string, path []string, name string, args ...string) (string, error) {
-	t.Helper()
-	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Minute)
-	defer cancel()
-	cmd := exec.CommandContext(ctx, name, args...)
-	cmd.Dir = dir
-	cmd.Env = append(os.Environ(), "PATH="+strings.Join(path, string(os.PathListSeparator)))
-	out, err := cmd.CombinedOutput()
-	return string(out), err
-}
-
 // kitBinary is the CLI binary built once per `go test` process so repeated
 // commands in one test run share it.
 var kitBinary string

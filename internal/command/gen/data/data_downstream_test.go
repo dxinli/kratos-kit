@@ -399,13 +399,6 @@ func mustRead2(t *testing.T, path string) string {
 	return string(data)
 }
 
-func assertFile2(t *testing.T, path string) {
-	t.Helper()
-	if _, err := os.Stat(path); err != nil {
-		t.Errorf("%s exists, want it present: %v", path, err)
-	}
-}
-
 func assertContains2(t *testing.T, haystack, needle string) {
 	t.Helper()
 	if !strings.Contains(haystack, needle) {

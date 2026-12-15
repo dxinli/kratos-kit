@@ -159,8 +159,8 @@ func renderSqlcHelpers(p tablePlan) string {
 		b.WriteString(body)
 	}
 	for _, c := range p.cols {
-		switch {
-		case c.Type == "pgtype.Text":
+		switch c.Type {
+		case "pgtype.Text":
 			add("toText", `// toText maps a nullable biz string onto sqlc's nullable text.
 func toText(s *string) pgtype.Text {
 	if s == nil {
@@ -169,7 +169,7 @@ func toText(s *string) pgtype.Text {
 	return pgtype.Text{String: *s, Valid: true}
 }
 `)
-		case c.Type == "pgtype.Timestamptz":
+		case "pgtype.Timestamptz":
 			add("toTimestamptz", `// toTimestamptz maps the biz nullable time onto sqlc's timestamptz.
 func toTimestamptz(t *time.Time) pgtype.Timestamptz {
 	if t == nil {
@@ -178,7 +178,7 @@ func toTimestamptz(t *time.Time) pgtype.Timestamptz {
 	return pgtype.Timestamptz{Time: *t, Valid: true}
 }
 `)
-		case c.Type == "pgtype.UUID":
+		case "pgtype.UUID":
 			add("toUUID", `// toUUID parses a biz string endpoint onto sqlc's uuid.
 func toUUID(s string) pgtype.UUID {
 	var u pgtype.UUID
@@ -186,7 +186,7 @@ func toUUID(s string) pgtype.UUID {
 	return u
 }
 `)
-		case c.Type == "pgtype.Numeric":
+		case "pgtype.Numeric":
 			add("toNumeric", `// toNumeric parses a biz string onto sqlc's numeric.
 func toNumeric(s string) pgtype.Numeric {
 	var n pgtype.Numeric

@@ -51,7 +51,7 @@ func Run(opts Options) error {
 		return fmt.Errorf("--all cannot be combined with --table")
 	}
 	if !opts.All && len(opts.Tables) == 0 {
-		return fmt.Errorf("gen data needs --all or --table <t>...")
+		return fmt.Errorf("gen data needs --all or --table <t>")
 	}
 	appDir := filepath.ToSlash(filepath.Join("app", opts.App.Layer, opts.App.Name))
 
@@ -429,7 +429,7 @@ func (r *genRun) applyAndSnapshot() error {
 // removed, and directories the run emptied are pruned.
 func (r *genRun) rollback() {
 	if err := r.preContents.Restore(); err != nil && r.opts.Stderr != nil {
-		fmt.Fprintf(r.opts.Stderr, "rollback: %v\n", err)
+		_, _ = fmt.Fprintf(r.opts.Stderr, "rollback: %v\n", err)
 	}
 }
 
@@ -444,9 +444,9 @@ func (r *genRun) report() error {
 	if r.apiPath != "" {
 		mode = "downstream"
 	}
-	fmt.Fprintf(r.opts.Stdout, "gen data %s: %s mode plan:\n", r.opts.App.Name, mode)
+	_, _ = fmt.Fprintf(r.opts.Stdout, "gen data %s: %s mode plan:\n", r.opts.App.Name, mode)
 	for _, c := range r.changes {
-		fmt.Fprintf(r.opts.Stdout, "  %s: %s\n", c.Kind, c.Path)
+		_, _ = fmt.Fprintf(r.opts.Stdout, "  %s: %s\n", c.Kind, c.Path)
 	}
 	return nil
 }
@@ -458,13 +458,13 @@ func (r *genRun) check() error {
 	for _, p := range r.planned {
 		for _, rel := range []string{filepath.ToSlash(filepath.Join(r.appDir, dataFileName(p.td))), filepath.ToSlash(filepath.Join(r.appDir, queriesFileName(p.td)))} {
 			if _, err := os.Stat(filepath.Join(r.root, filepath.FromSlash(rel))); err != nil {
-				fmt.Fprintf(r.opts.Stdout, "drift: %s is missing\n", rel)
+				_, _ = fmt.Fprintf(r.opts.Stdout, "drift: %s is missing\n", rel)
 				drifted = true
 			}
 		}
 		modelsPath := filepath.ToSlash(filepath.Join(r.appDir, "internal", "data", "sqlcgen", "models.go"))
 		if _, err := os.Stat(filepath.Join(r.root, filepath.FromSlash(modelsPath))); err != nil {
-			fmt.Fprintf(r.opts.Stdout, "drift: %s is missing\n", modelsPath)
+			_, _ = fmt.Fprintf(r.opts.Stdout, "drift: %s is missing\n", modelsPath)
 			drifted = true
 		}
 	}
@@ -476,25 +476,25 @@ func (r *genRun) check() error {
 		AppDir:      r.appDir,
 		ConfPath:    filepath.ToSlash(filepath.Join(r.appDir, "internal", "conf")),
 	}, r.opts.Runner); err != nil {
-		fmt.Fprintf(r.opts.Stdout, "drift: %v\n", err)
+		_, _ = fmt.Fprintf(r.opts.Stdout, "drift: %v\n", err)
 		return fmt.Errorf("gen data %s: drift detected; run gen data to regenerate", r.opts.App.Name)
 	} else if stale {
-		fmt.Fprintf(r.opts.Stdout, "drift: internal/conf/conf.pb.go is stale; run gen data to regenerate it\n")
+		_, _ = fmt.Fprintf(r.opts.Stdout, "drift: internal/conf/conf.pb.go is stale; run gen data to regenerate it\n")
 		return fmt.Errorf("gen data %s: drift detected; run gen data to regenerate", r.opts.App.Name)
 	}
 	mode := "table"
 	if r.apiPath != "" {
 		mode = "downstream"
 	}
-	fmt.Fprintf(r.opts.Stdout, "gen data %s: %s mode passed\n", r.opts.App.Name, mode)
+	_, _ = fmt.Fprintf(r.opts.Stdout, "gen data %s: %s mode passed\n", r.opts.App.Name, mode)
 	return nil
 }
 
 // reportWritten prints the generated files of a successful run.
 func (r *genRun) reportWritten() {
-	fmt.Fprintf(r.opts.Stdout, "gen data %s: generated %d table(s)\n", r.opts.App.Name, len(r.planned))
+	_, _ = fmt.Fprintf(r.opts.Stdout, "gen data %s: generated %d table(s)\n", r.opts.App.Name, len(r.planned))
 	for _, c := range r.changes {
-		fmt.Fprintf(r.opts.Stdout, "  %s: %s\n", c.Kind, c.Path)
+		_, _ = fmt.Fprintf(r.opts.Stdout, "  %s: %s\n", c.Kind, c.Path)
 	}
 }
 

@@ -45,7 +45,7 @@ func Run(opts Options) error {
 	paths := apppath.NewAppPaths(apppath.Layer(opts.App.Layer), opts.App.Name)
 	if paths.IsInterface() {
 		if opts.Check {
-			fmt.Fprintf(opts.Stdout, "gen proto %s: interface app; protos are hand-written (nothing to check)\n", opts.App.Name)
+			_, _ = fmt.Fprintf(opts.Stdout, "gen proto %s: interface app; protos are hand-written (nothing to check)\n", opts.App.Name)
 			return nil
 		}
 		return fmt.Errorf("gen proto %s: interface apps hand-write their protos; CRUD proto generation applies to service apps", opts.App.Name)
@@ -68,7 +68,7 @@ func Run(opts Options) error {
 		return err
 	}
 	if len(changes) == 0 && !opts.Check {
-		fmt.Fprintf(opts.Stdout, "gen proto %s: nothing to generate (proto layer already installed)\n", opts.App.Name)
+		_, _ = fmt.Fprintf(opts.Stdout, "gen proto %s: nothing to generate (proto layer already installed)\n", opts.App.Name)
 		return nil
 	}
 	if opts.DryRun || opts.Check {
@@ -120,19 +120,19 @@ func selectRepos(repos []bizrepo.Interface, opts Options) ([]bizrepo.Interface, 
 		}
 		repo, ok := byName[name]
 		if !ok {
-			return nil, fmt.Errorf("Repo %q not found in biz/repo.go; available: %s", name, strings.Join(repoNames(repos), ", "))
+			return nil, fmt.Errorf("repo %q not found in biz/repo.go; available: %s", name, strings.Join(repoNames(repos), ", "))
 		}
 		if seen[name] {
 			continue
 		}
 		seen[name] = true
 		if repo.Entity == "" || repo.EntityFields == nil {
-			return nil, fmt.Errorf("Repo %s has no entity struct in biz/repo.go; hand-write its proto", name)
+			return nil, fmt.Errorf("repo %s has no entity struct in biz/repo.go; hand-write its proto", name)
 		}
 		selected = append(selected, repo)
 	}
 	if len(selected) == 0 {
-		return nil, fmt.Errorf("gen proto needs --all or --repo <Name>...")
+		return nil, fmt.Errorf("gen proto needs --all or --repo <Name>")
 	}
 	sort.Slice(selected, func(i, j int) bool { return selected[i].Name < selected[j].Name })
 	return selected, nil
@@ -185,19 +185,19 @@ func report(opts Options, changes []change) error {
 		drifted := false
 		for _, c := range changes {
 			if !rewrite.FileExists(opts.ProjectRoot, c.path) {
-				fmt.Fprintf(opts.Stdout, "drift: %s is missing\n", c.path)
+				_, _ = fmt.Fprintf(opts.Stdout, "drift: %s is missing\n", c.path)
 				drifted = true
 			}
 		}
 		if drifted {
 			return fmt.Errorf("gen proto %s: drift detected; run gen proto to regenerate", opts.App.Name)
 		}
-		fmt.Fprintf(opts.Stdout, "gen proto %s: proto layer passed\n", opts.App.Name)
+		_, _ = fmt.Fprintf(opts.Stdout, "gen proto %s: proto layer passed\n", opts.App.Name)
 		return nil
 	}
-	fmt.Fprintf(opts.Stdout, "gen proto %s: plan:\n", opts.App.Name)
+	_, _ = fmt.Fprintf(opts.Stdout, "gen proto %s: plan:\n", opts.App.Name)
 	for _, c := range changes {
-		fmt.Fprintf(opts.Stdout, "  %s: %s\n", c.kind, c.path)
+		_, _ = fmt.Fprintf(opts.Stdout, "  %s: %s\n", c.kind, c.path)
 	}
 	return nil
 }
@@ -208,7 +208,7 @@ func apply(opts Options, paths apppath.AppPaths, changes []change) error {
 	pre := snapshot.Take(opts.ProjectRoot, []string{paths.APIPath()}, nil)
 	fail := func(err error) error {
 		if restoreErr := pre.Restore(); restoreErr != nil && opts.Stderr != nil {
-			fmt.Fprintf(opts.Stderr, "rollback: %v\n", restoreErr)
+			_, _ = fmt.Fprintf(opts.Stderr, "rollback: %v\n", restoreErr)
 		}
 		return err
 	}
@@ -221,9 +221,9 @@ func apply(opts Options, paths apppath.AppPaths, changes []change) error {
 			return fail(fmt.Errorf("write %s: %w", c.path, err))
 		}
 	}
-	fmt.Fprintf(opts.Stdout, "gen proto %s: generated %d proto(s)\n", opts.App.Name, len(changes))
+	_, _ = fmt.Fprintf(opts.Stdout, "gen proto %s: generated %d proto(s)\n", opts.App.Name, len(changes))
 	for _, c := range changes {
-		fmt.Fprintf(opts.Stdout, "  %s: %s\n", c.kind, c.path)
+		_, _ = fmt.Fprintf(opts.Stdout, "  %s: %s\n", c.kind, c.path)
 	}
 	return nil
 }

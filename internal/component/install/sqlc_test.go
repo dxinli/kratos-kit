@@ -86,7 +86,7 @@ func TestInstallSqlcFresh(t *testing.T) {
 	if !strings.Contains(recorded, "name = \"sqlc\"") {
 		t.Errorf("metadata lacks sqlc:\n%s", recorded)
 	}
-	if i := strings.Index(recorded, "name = \"postgres\""); !(strings.Index(recorded, "name = \"sqlc\"") > i) {
+	if i := strings.Index(recorded, "name = \"postgres\""); strings.Index(recorded, "name = \"sqlc\"") <= i {
 		t.Errorf("metadata records sqlc before postgres:\n%s", recorded)
 	}
 

@@ -82,7 +82,7 @@ func runGenData(cmd *cobra.Command, appName string, opts dataOptions, runner too
 		}
 	}
 	if modes != 1 {
-		return fmt.Errorf("gen data needs exactly one of --all, --table <t>... or --downstream <app>.<RpcService>...")
+		return fmt.Errorf("gen data needs exactly one of --all, --table <t>, or --downstream <app>.<RpcService>")
 	}
 	root, app, err := meta.LoadApp(appName)
 	if err != nil {

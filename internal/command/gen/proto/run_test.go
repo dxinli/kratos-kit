@@ -190,7 +190,7 @@ func TestGenProtoRepoSelection(t *testing.T) {
 	if code == 0 {
 		t.Fatalf("unknown Repo succeeded; want a refusal")
 	}
-	assertContains(t, stderr, `Repo "MissingRepo" not found`)
+	assertContains(t, stderr, `repo "MissingRepo" not found`)
 
 	stdout, _, code = runProto(t, "proto", "fulfillment", "--repo", "StoreRepo")
 	if code != 0 {

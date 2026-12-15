@@ -97,9 +97,9 @@ func runList(opts listOptions, catalog component.Catalog, stdout, stderr io.Writ
 // printApps renders the NAME/LAYER/PORT/COMPONENTS/PATH table.
 func printApps(rec meta.Record, w io.Writer) {
 	tw := tabwriter.NewWriter(w, 0, 0, 2, ' ', 0)
-	fmt.Fprintln(tw, "NAME\tLAYER\tPORT\tCOMPONENTS\tPATH")
+	_, _ = fmt.Fprintln(tw, "NAME\tLAYER\tPORT\tCOMPONENTS\tPATH")
 	for _, app := range rec.Apps {
-		fmt.Fprintf(tw, "%s\t%s\t%d\t%s\t%s\n",
+		_, _ = fmt.Fprintf(tw, "%s\t%s\t%d\t%s\t%s\n",
 			app.Name, app.Layer, app.Port, componentsLabel(app.Components), appPath(app))
 	}
 	_ = tw.Flush()
@@ -248,13 +248,13 @@ func checkRegistry(rec meta.Record, root string, catalog component.Catalog, stde
 
 	if len(drifts) > 0 {
 		sort.SliceStable(drifts, func(i, j int) bool { return drifts[i].String() < drifts[j].String() })
-		fmt.Fprintf(stderr, "%s: registry and file system disagree:\n", meta.FileName)
+		_, _ = fmt.Fprintf(stderr, "%s: registry and file system disagree:\n", meta.FileName)
 		for _, d := range drifts {
-			fmt.Fprintf(stderr, "  drift: %s\n", d.String())
+			_, _ = fmt.Fprintf(stderr, "  drift: %s\n", d.String())
 		}
 		return fmt.Errorf("%d registry drift(s)", len(drifts))
 	}
-	fmt.Fprintf(stderr, "%s: registry and file system agree\n", meta.FileName)
+	_, _ = fmt.Fprintf(stderr, "%s: registry and file system agree\n", meta.FileName)
 	return nil
 }
 

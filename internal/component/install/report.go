@@ -28,9 +28,9 @@ func (r *run) printPlan(changes *changes, manifests []component.Manifest) error 
 	if out == nil {
 		out = io.Discard
 	}
-	fmt.Fprintf(out, "dry run for app %s (%s):\n", r.opts.App.Name, r.opts.App.Layer)
+	_, _ = fmt.Fprintf(out, "dry run for app %s (%s):\n", r.opts.App.Name, r.opts.App.Layer)
 	for _, manifest := range manifests {
-		fmt.Fprintf(out, "\ncomponent %s\n", manifest.Name)
+		_, _ = fmt.Fprintf(out, "\ncomponent %s\n", manifest.Name)
 		for _, entry := range changes.entriesOf(manifest.Name) {
 			switch entry.kind {
 			case changeFile:
@@ -38,14 +38,14 @@ func (r *run) printPlan(changes *changes, manifests []component.Manifest) error 
 				if !entry.Create {
 					status = "overwrite"
 				}
-				fmt.Fprintf(out, "  %s %s\n", status, entry.Target)
+				_, _ = fmt.Fprintf(out, "  %s %s\n", status, entry.Target)
 			case changeSeam:
-				fmt.Fprintf(out, "  seam %s -> %s\n", entry.SeamMarker, entry.Target)
+				_, _ = fmt.Fprintf(out, "  seam %s -> %s\n", entry.SeamMarker, entry.Target)
 			case changeDep:
 				if entry.Dep.Added {
-					fmt.Fprintf(out, "  add %s %s\n", entry.Dep.Kind, entry.Dep.Path)
+					_, _ = fmt.Fprintf(out, "  add %s %s\n", entry.Dep.Kind, entry.Dep.Path)
 				} else {
-					fmt.Fprintf(out, "  keep %s %s (existing %s)\n", entry.Dep.Kind, entry.Dep.Path, entry.Dep.From)
+					_, _ = fmt.Fprintf(out, "  keep %s %s (existing %s)\n", entry.Dep.Kind, entry.Dep.Path, entry.Dep.From)
 				}
 			}
 		}
@@ -98,13 +98,13 @@ func (r *run) check(changes *changes, manifests []component.Manifest) error {
 	}
 	if len(drifts) > 0 {
 		sort.Strings(drifts)
-		fmt.Fprintf(out, "check failed for app %s (%s):\n", r.opts.App.Name, r.opts.App.Layer)
+		_, _ = fmt.Fprintf(out, "check failed for app %s (%s):\n", r.opts.App.Name, r.opts.App.Layer)
 		for _, drift := range drifts {
-			fmt.Fprintf(out, "  drift: %s\n", drift)
+			_, _ = fmt.Fprintf(out, "  drift: %s\n", drift)
 		}
 		return fmt.Errorf("%d component drift(s) for app %q", len(drifts), r.opts.App.Name)
 	}
-	fmt.Fprintf(out, "check passed for app %s (%s)\n", r.opts.App.Name, r.opts.App.Layer)
+	_, _ = fmt.Fprintf(out, "check passed for app %s (%s)\n", r.opts.App.Name, r.opts.App.Layer)
 	return nil
 }
 

@@ -25,7 +25,7 @@ func StaleConf(req Request, runner ToolRunner) (bool, error) {
 	if err != nil {
 		return false, err
 	}
-	defer os.RemoveAll(tmp)
+	defer func() { _ = os.RemoveAll(tmp) }()
 	if err := copyTree(filepath.Join(req.ProjectRoot, filepath.FromSlash(confRel)), filepath.Join(tmp, filepath.FromSlash(confRel))); err != nil {
 		return false, err
 	}

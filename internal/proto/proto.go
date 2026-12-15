@@ -291,11 +291,12 @@ func scanFile(path, serviceName string, visit func(kind, name string, fields []F
 		case inBody:
 			depth += strings.Count(line, "{") + strings.Count(line, "(")
 			depth -= strings.Count(line, "}") + strings.Count(line, ")")
-			if bodyKind == "message" {
+			switch bodyKind {
+			case "message":
 				if name, typ, ok := parseMessageField(line); ok {
 					pending = append(pending, Field{Name: name, Type: typ})
 				}
-			} else if bodyKind == "service" {
+			case "service":
 				if strings.HasPrefix(line, "option (google.api.http)") {
 					if rule, ok := httpRule(line); ok {
 						visit("rpc", "", nil, RPC{Name: lastRPCName(lines, line), HTTPRule: rule})

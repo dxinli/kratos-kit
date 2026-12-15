@@ -118,9 +118,9 @@ func printAvailableTable(comps []jsonAvailableComp, w io.Writer) {
 	}
 	header += "DESCRIPTION"
 	tw := tabwriter.NewWriter(w, 0, 0, 2, ' ', 0)
-	fmt.Fprintln(tw, header)
+	_, _ = fmt.Fprintln(tw, header)
 	for _, c := range comps {
-		fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t%s\t%s\n",
+		_, _ = fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t%s\t%s\n",
 			c.Name, c.Category, strings.Join(c.Layers, ", "), joinOrEmpty(c.Requires, ", "),
 			generatorCell(hasGenerator, c.Generator), c.Description)
 	}
@@ -183,13 +183,13 @@ func listInstalled(opts componentListOptions, catalog component.Catalog, appName
 // is visible without reading the catalog separately.
 func printInstalledTable(comps []jsonInstalledComp, w io.Writer) {
 	tw := tabwriter.NewWriter(w, 0, 0, 2, ' ', 0)
-	fmt.Fprintln(tw, "NAME\tSOURCE\tSTATUS\tBACKEND")
+	_, _ = fmt.Fprintln(tw, "NAME\tSOURCE\tSTATUS\tBACKEND")
 	for _, c := range comps {
 		backend := c.Generator
 		if backend == "" {
 			backend = "-"
 		}
-		fmt.Fprintf(tw, "%s\t%s\t%s\t%s\n", c.Name, c.Source, c.Status, backend)
+		_, _ = fmt.Fprintf(tw, "%s\t%s\t%s\t%s\n", c.Name, c.Source, c.Status, backend)
 	}
 	_ = tw.Flush()
 }
