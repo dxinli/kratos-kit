@@ -1,0 +1,47 @@
+# 单元共享 Makefile：每个 app 的 Makefile 只 include 本文件；目录名就是服务名。
+# 用法（app/<layer>/<svc>/Makefile）：
+#   include ../../../Makefile.svc
+
+ROOT_DIR := $(abspath $(CURDIR)/../../..)
+include $(ROOT_DIR)/script/make-rules/common.mk
+include $(ROOT_DIR)/script/make-rules/golang.mk
+include $(ROOT_DIR)/script/make-rules/deploy.mk
+
+SVC   := $(notdir $(CURDIR))
+LAYER := $(notdir $(abspath $(CURDIR)/..))
+
+.PHONY: build test fmt vet run env clean migrate help
+
+build:
+	@$(MAKE) go.build.$(SVC)
+
+test:
+	@$(MAKE) go.test.$(SVC)
+
+fmt:
+	@$(MAKE) go.fmt.$(SVC)
+
+vet:
+	@$(MAKE) go.vet.$(SVC)
+
+run:
+	@$(MAKE) go.run.$(SVC)
+
+clean:
+	@$(MAKE) go.clean.$(SVC)
+
+migrate:
+	@$(MAKE) deploy.migrate.$(SVC)
+
+env:
+	@echo "SVC:        $(SVC)"
+	@echo "LAYER:      $(LAYER)"
+	@echo "ROOT_DIR:   $(ROOT_DIR)"
+	@echo "OUTPUT_DIR: $(OUTPUT_DIR)"
+	@echo "GO:         $(GO)"
+	@echo "GOOSE:      $(GOOSE)"
+
+help:
+	@echo "Usage: make <target>"
+	@echo ""
+	@echo "Targets: build test fmt vet run env clean migrate help"

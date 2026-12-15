@@ -13,42 +13,160 @@ import (
 	"golang.org/x/mod/modfile"
 )
 
-// depChanges applies the version policy for one component: existing go.mod
-// entries stand verbatim, missing ones are written at the component default,
-// and an entry below the declared minimum is an error carrying an upgrade
-// command.
-func (r *run) depChanges(manifest component.Manifest, ch *changes) error {
+// moduleDecl is one Go module requirement after merging the declarations of
+// every component in a run. The requirement version is also the version of
+// every tool listed in tools, so a library and its tool cannot drift apart.
+type moduleDecl struct {
+	path       string
+	defaultVer string
+	min        string
+	component  string
+	tools      []string
+}
+
+// toolDecl is one non-Go mise tool after merging the declarations of every
+// component in a run.
+type toolDecl struct {
+	name       string
+	spec       string
+	defaultVer string
+	min        string
+	component  string
+}
+
+// depChanges applies the version policy across all resolved manifests:
+//
+//   - Go modules live in go.mod; a module's require version is also its tools'
+//     version, and missing tool directives are added for that same module.
+//   - Non-Go tools live in mise.toml under their exact backend-qualified spec.
+//   - Existing entries stand verbatim; missing ones are written at the merged
+//     component default; an entry below the merged minimum is an error carrying
+//     an upgrade command.
+func (r *run) depChanges(manifests []component.Manifest, ch *changes) error {
+	modules := mergeModules(manifests)
+	tools := mergeTools(manifests)
+
 	existing, err := readGoMod(r.root)
 	if err != nil {
 		return err
 	}
-	for _, module := range manifest.Modules {
-		current := gomod.RequireVersion(existing, module.Path)
+	for _, module := range modules {
+		current := gomod.RequireVersion(existing, module.path)
 		switch {
 		case current == "":
-			ch.addDep(manifest.Name, "go.mod", module.Path, "", module.Default, true)
-		case compareVersions(current, module.Min) < 0:
-			return fmt.Errorf("component %q requires %s >= %s but go.mod records %s; run `go get %s@%s` first", manifest.Name, module.Path, module.Min, current, module.Path, module.Default)
+			ch.addDep(module.component, "go.mod", "require", module.path, "", module.defaultVer, true)
+		case compareVersions(current, module.min) < 0:
+			return fmt.Errorf("component %q requires %s >= %s but go.mod records %s; run `go get %s@%s` first", module.component, module.path, module.min, current, module.path, module.defaultVer)
 		default:
-			ch.addDep(manifest.Name, "go.mod", module.Path, current, current, false)
+			ch.addDep(module.component, "go.mod", "require", module.path, current, current, false)
+		}
+		toolVersion := current
+		if toolVersion == "" {
+			toolVersion = module.defaultVer
+		}
+		for _, tool := range module.tools {
+			if gomod.HasTool(existing, tool) {
+				ch.addDep(module.component, "go.mod", "tool", tool, toolVersion, toolVersion, false)
+				continue
+			}
+			ch.addDep(module.component, "go.mod", "tool", tool, "", toolVersion, true)
 		}
 	}
 
-	for _, tool := range manifest.Tools {
-		if tool.Manager == "" {
-			continue
-		}
-		current := readMiseTool(r.root, tool.Name)
+	for _, tool := range tools {
+		current := readMiseTool(r.root, tool.spec)
 		switch {
 		case current == "":
-			ch.addDep(manifest.Name, "mise.toml", tool.Name, "", tool.Default, true)
-		case compareVersions(current, tool.Min) < 0:
-			return fmt.Errorf("component %q requires tool %s >= %s but mise.toml records %s; run `mise use -g %s@%s` first", manifest.Name, tool.Name, tool.Min, current, tool.Name, tool.Default)
+			ch.addDep(tool.component, "mise.toml", "mise", tool.spec, "", tool.defaultVer, true)
+		case compareVersions(current, tool.min) < 0:
+			return fmt.Errorf("component %q requires tool %s >= %s but mise.toml records %s; run `mise use -g %s@%s` first", tool.component, tool.spec, tool.min, current, tool.spec, tool.defaultVer)
 		default:
-			ch.addDep(manifest.Name, "mise.toml", tool.Name, current, current, false)
+			ch.addDep(tool.component, "mise.toml", "mise", tool.spec, current, current, false)
 		}
 	}
 	return nil
+}
+
+// mergeModules folds every manifest's Go modules together by module path:
+// defaults and minimums take the highest declared version and tool package
+// lists are unioned, so one go.mod require serves every component.
+func mergeModules(manifests []component.Manifest) []moduleDecl {
+	byPath := map[string]*moduleDecl{}
+	var order []string
+	for _, manifest := range manifests {
+		for _, module := range manifest.Modules {
+			decl, ok := byPath[module.Path]
+			if !ok {
+				decl = &moduleDecl{
+					path:       module.Path,
+					defaultVer: module.Default,
+					min:        module.Min,
+					component:  manifest.Name,
+				}
+				byPath[module.Path] = decl
+				order = append(order, module.Path)
+			} else {
+				if compareVersions(module.Default, decl.defaultVer) > 0 {
+					decl.defaultVer = module.Default
+				}
+				if compareVersions(module.Min, decl.min) > 0 {
+					decl.min = module.Min
+				}
+			}
+			for _, tool := range module.Tools {
+				if !contains(decl.tools, tool) {
+					decl.tools = append(decl.tools, tool)
+				}
+			}
+		}
+	}
+	sort.Strings(order)
+	out := make([]moduleDecl, 0, len(order))
+	for _, path := range order {
+		decl := byPath[path]
+		sort.Strings(decl.tools)
+		out = append(out, *decl)
+	}
+	return out
+}
+
+// mergeTools folds every manifest's mise tools together by exact spec key and
+// takes the highest declared default and minimum.
+func mergeTools(manifests []component.Manifest) []toolDecl {
+	bySpec := map[string]*toolDecl{}
+	var order []string
+	for _, manifest := range manifests {
+		for _, tool := range manifest.Tools {
+			if tool.Manager == "" {
+				continue
+			}
+			decl, ok := bySpec[tool.Spec]
+			if !ok {
+				decl = &toolDecl{
+					name:       tool.Name,
+					spec:       tool.Spec,
+					defaultVer: tool.Default,
+					min:        tool.Min,
+					component:  manifest.Name,
+				}
+				bySpec[tool.Spec] = decl
+				order = append(order, tool.Spec)
+			} else {
+				if compareVersions(tool.Default, decl.defaultVer) > 0 {
+					decl.defaultVer = tool.Default
+				}
+				if compareVersions(tool.Min, decl.min) > 0 {
+					decl.min = tool.Min
+				}
+			}
+		}
+	}
+	sort.Strings(order)
+	out := make([]toolDecl, 0, len(order))
+	for _, spec := range order {
+		out = append(out, *bySpec[spec])
+	}
+	return out
 }
 
 // readGoMod reads the project go.mod.
@@ -64,7 +182,8 @@ func readGoMod(root string) (*modfile.File, error) {
 	return file, nil
 }
 
-// writeGoMod writes the go.mod requirements the install plan recorded.
+// writeGoMod writes the go.mod requirements and tool directives the install
+// plan recorded.
 func (r *run) writeGoMod(ch *changes) error {
 	file, err := readGoMod(r.root)
 	if err != nil {
@@ -75,11 +194,21 @@ func (r *run) writeGoMod(ch *changes) error {
 		if entry.kind != changeDep || entry.Dep == nil || entry.Dep.Kind != "go.mod" || !entry.Dep.Added {
 			continue
 		}
-		if gomod.HasRequire(file, entry.Dep.Path) {
-			continue
-		}
-		if err := file.AddRequire(entry.Dep.Path, entry.Dep.To); err != nil {
-			return fmt.Errorf("add %s to go.mod: %w", entry.Dep.Path, err)
+		switch entry.Dep.Directive {
+		case "tool":
+			if gomod.HasTool(file, entry.Dep.Path) {
+				continue
+			}
+			if err := file.AddTool(entry.Dep.Path); err != nil {
+				return fmt.Errorf("add tool %s to go.mod: %w", entry.Dep.Path, err)
+			}
+		default:
+			if gomod.HasRequire(file, entry.Dep.Path) {
+				continue
+			}
+			if err := file.AddRequire(entry.Dep.Path, entry.Dep.To); err != nil {
+				return fmt.Errorf("add %s to go.mod: %w", entry.Dep.Path, err)
+			}
 		}
 		changed = true
 	}
@@ -93,15 +222,15 @@ func (r *run) writeGoMod(ch *changes) error {
 	return nil
 }
 
-// readMiseTool reads the recorded mise.toml version of one tool, or "" when
-// the entry is absent.
-func readMiseTool(root, tool string) string {
+// readMiseTool reads the recorded mise.toml version of one exact tool key, or
+// "" when the entry is absent.
+func readMiseTool(root, spec string) string {
 	data, err := os.ReadFile(filepath.Join(root, "mise.toml"))
 	if err != nil {
 		return ""
 	}
 	for _, line := range strings.Split(string(data), "\n") {
-		if name, version, ok := parseMiseToolLine(line); ok && name == tool {
+		if name, version, ok := parseMiseToolLine(line); ok && name == spec {
 			return version
 		}
 	}

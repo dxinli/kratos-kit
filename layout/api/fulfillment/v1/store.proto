@@ -1,0 +1,50 @@
+syntax = "proto3";
+
+package fulfillment.v1;
+
+import "google/protobuf/timestamp.proto";
+import "buf/validate/validate.proto";
+
+option go_package = "github.com/dxinli/layout/api/fulfillment/v1;v1";
+
+// StoreService 是门店主数据的内部契约。
+//
+// fulfillment 是门店主数据（含营业状态）的唯一权威（ADR-0048）。本服务只开
+// gRPC，不写 google.api.http：对外 HTTP 注解只放在接入层（staff/storefront），
+// 这样 docs/openapi 只描述对客接口（ADR-0019 / API-def-03）。
+service StoreService {
+  // GetStore 查询门店详情。
+  // perm: store.detail
+  rpc GetStore(GetStoreRequest) returns (GetStoreResponse);
+}
+
+message GetStoreRequest {
+  // 门店 ID。调用方必须同时携带数据范围（scope），scope 外与不存在返回同一个
+  // STORE_NOT_FOUND（ARCH-sec-02）。
+  string store_id = 1 [(buf.validate.field).string = {min_len: 1, max_len: 64}];
+}
+
+message GetStoreResponse {
+  Store store = 1 [(buf.validate.field).required = true];
+}
+
+message Store {
+  string store_id = 1 [(buf.validate.field).string = {min_len: 1, max_len: 64}];
+  string city_id = 2;
+  string name = 3;
+  StoreBusinessStatus status = 4;
+  // 非营业状态的原因（对客展示），营业中为空。
+  string status_reason = 5;
+  // 预计恢复营业时间；无计划时为空。
+  google.protobuf.Timestamp expected_resume_at = 6;
+}
+
+// 营业四态（ADR-0048）：open 营业中、resting 休息中、paused 暂停营业、
+// closed 已打烊。值只增不改（铁律 8 / ADR-0094）。
+enum StoreBusinessStatus {
+  STORE_BUSINESS_STATUS_UNSPECIFIED = 0;
+  STORE_BUSINESS_STATUS_OPEN = 1;
+  STORE_BUSINESS_STATUS_RESTING = 2;
+  STORE_BUSINESS_STATUS_PAUSED = 3;
+  STORE_BUSINESS_STATUS_CLOSED = 4;
+}

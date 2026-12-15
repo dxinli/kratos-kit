@@ -74,6 +74,7 @@ func TestInitRegistersProjectAndApps(t *testing.T) {
 
 [project]
 name = "xianke"
+layout = "builtin"
 
 [[app]]
 name = "fulfillment"
@@ -113,6 +114,7 @@ func TestInitDefaultsWhenConfigsAndComposeAreMissing(t *testing.T) {
 
 [project]
 name = "xianke"
+layout = "builtin"
 
 [[app]]
 name = "demo"
@@ -282,6 +284,20 @@ func TestInitReconcileRejectsLayerChange(t *testing.T) {
 	}
 	if after := mustRead(t, filepath.Join(root, "kratos-kit.toml")); after != before {
 		t.Errorf("rejected reconcile rewrote the registry:\n%s", after)
+	}
+}
+
+func TestInitRejectsRefWithBuiltinLayout(t *testing.T) {
+	root := initProject(t)
+	_, stderr, code := runInit(t, "init", "--ref", "main")
+	if code == 0 {
+		t.Fatal("init with --ref and no --layout succeeded, want an error")
+	}
+	if !strings.Contains(stderr, "--ref") {
+		t.Errorf("stderr = %q, want a --ref refusal", stderr)
+	}
+	if _, err := os.Stat(filepath.Join(root, "kratos-kit.toml")); err == nil {
+		t.Fatal("metadata written despite the built-in layout --ref refusal")
 	}
 }
 

@@ -1,0 +1,4 @@
+# 统一行尾：文本文件一律以 LF 入库、以 LF 检出。
+# 避免 Windows 的 core.autocrlf=true 与 WSL 的 autocrlf=false 之间出现「整文件行尾漂移」，
+# 那会让 git diff 把 41 行 go.mod 显示成 82 行改动。二进制由 Git 自动识别，不受影响。
+* text=auto eol=lf

@@ -11,7 +11,9 @@ directories; v1 ships with seven: `postgres`, `sqlc`, `redis`, `grpc-client`,
 - `schema`, `name` (must match the directory), `category`
   (`data` / `codegen` / `client` / `contrib`), `layers`, `requires`,
   `description`; optional `generator` (`data`).
-- `modules` (path / default / min), `tools` (name / manager / default / min).
+- `modules` (path / default / min, optional `tools` package paths inside the
+  module added to go.mod as `tool` directives); `tools` for non-Go mise tools
+  (`name` / `manager = "mise"` / backend-qualified `spec` / default / min).
 - `files`: `src -> dst`, dst app-relative, escape-checked.
 - `proto_files`: the component-owned `conf_<component>.proto`.
 - `proto_fields`: fields for `Data` / `Bootstrap` with fixed numbers; `Bootstrap`

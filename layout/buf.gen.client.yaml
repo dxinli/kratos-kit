@@ -1,0 +1,21 @@
+version: v2
+# 客户端产物模板：TS 类型与 OpenAPI，只覆盖 app/interface/* 的接入层契约。
+# make gen 按 app/interface/* 拼 --path；服务层契约不面向前端，因此不进入这里。
+# app new 只调用 buf.gen.yaml（Go 产物），不会触碰本模板。
+inputs:
+  - directory: api
+plugins:
+  - local: protoc-gen-es
+    out: clients/packages/types/src/gen
+    # TS 依赖用相对路径引用（如 ../../google/api/annotations_pb），不加 include_imports 依赖文件不会生成。
+    include_imports: true
+    opt:
+      - target=ts
+  - local: protoc-gen-openapi
+    out: docs/openapi
+    strategy: all
+    opt:
+      - fq_schema_naming=true
+      - default_response=false
+      - title=layout-api
+      - version=1.0.0

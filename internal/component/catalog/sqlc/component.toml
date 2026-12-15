@@ -1,7 +1,8 @@
 # sqlc — 代码生成组件：数据后端（generator = "data"），依赖 postgres。
 # migrations / sqlc.yaml / internal/data/queries 由本组件创建（表迁移由人编写，
 # 单文件 goose：Up/Down 同文件）；gen data 读取 migrations 的 Up 段并生成 sqlc
-# 代码，kit 本身不运行 sqlc。
+# 代码，kit 本身不运行 sqlc。sqlc 与 goose 都在 modules 里以 go.mod tool 声明，
+# 版本随对应 module 的 require 统一管理。
 schema = 1
 name = "sqlc"
 category = "codegen"
@@ -9,10 +10,11 @@ layers = ["service"]
 requires = ["postgres"]
 description = "sqlc data backend: migrations, queries and generated models for gen data."
 generator = "data"
-modules = []
-tools = [
-  { name = "sqlc", manager = "mise", default = "v1.31.1", min = "v1.27.0" },
+modules = [
+  { path = "github.com/sqlc-dev/sqlc", default = "v1.31.1", min = "v1.27.0", tools = ["github.com/sqlc-dev/sqlc/cmd/sqlc"] },
+  { path = "github.com/pressly/goose/v3", default = "v3.30.2", min = "v3.30.2", tools = ["github.com/pressly/goose/v3/cmd/goose"] },
 ]
+tools = []
 files = [
   { src = "files/sqlc.yaml.tmpl", dst = "sqlc.yaml" },
   { src = "files/migrations/00001_init.sql.tmpl", dst = "migrations/00001_init.sql" },

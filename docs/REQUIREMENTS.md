@@ -19,17 +19,17 @@
 - ADR 只记录布局/架构决策；术语变更只改 `GLOSSARY.md`。
 - 本阶段不接入 CI 门禁。
 - `app new` 不执行项目级 `make gen`，只生成自己单元的编译产物。
-- 不内嵌项目骨架模板；项目骨架来自外部 `--layout`。
+- 项目骨架默认来自 kratos-kit 仓库内的内建 layout；外部 `--layout` 可选覆盖。
 - v1 不支持 `app component remove`、项目级模板覆盖、外部组件安装（不暴露 `--from`）。
-- 不维护组件版本清单；依赖版本以 `go.mod` / `mise.toml` 为准。
-- 应用骨架模板与组件目录内嵌在 kratos-kit；layout 不携带应用模板。
+- 不维护组件版本清单；依赖与工具版本以 `go.mod` / `mise.toml` 为准。
+- 应用骨架模板与组件目录内嵌在 kratos-kit；layout 不携带应用模板与组件工具。
 
 ## 3. 命令与输入输出
 
 ### 3.0 命令语法
 
 ```text
-kratos-kit project new <dir> --layout <path|url> [--ref <ref>] --module <path> [--name <project>] [--env-prefix <PREFIX>]
+kratos-kit project new <dir> [--layout <path|url>] [--ref <ref>] --module <path> [--name <project>] [--env-prefix <PREFIX>]
 kratos-kit project init [--layout <path|url>] [--ref <ref>] [--reconcile]
 kratos-kit app new <name> --service|--interface [--grpc-port 9000|--http-port 8080] [--image-prefix <prefix>]
 kratos-kit app list [--json] [--check]
@@ -74,7 +74,7 @@ kratos-kit gen api <app> \
 
   [project]
   name = "xianke"
-  layout = "../xianke/layout"   # 本地路径相对项目根；git URL 原样
+  layout = "../xianke/layout"   # 本地路径相对项目根；git URL 原样；内建为 "builtin"
   # ref = "main"                # 仅 git URL
   # commit = "..."              # 仅 git URL，解析后记录
 
@@ -100,8 +100,9 @@ kratos-kit gen api <app> \
 
 ### 3.2 project new
 
-- 输入：`--layout`（必填；本地路径或 git URL + `--ref`）、`--module`（必填）、`--name`（默认目标目录名）、`--env-prefix`（默认 name 大写）。
-- 输出：复制 layout 模板仓库的 tracked 文件，并改写模块路径、项目名、环境前缀；写 `kratos-kit.toml`。
+- 输入：`--layout`（可选；缺省用内建 layout，显式给本地路径或 git URL + `--ref` 时覆盖）、`--module`（必填）、`--name`（默认目标目录名）、`--env-prefix`（默认 name 大写）。
+- 输出：复制 layout 的 tracked 文件（内建 layout 复制其全部模板文件），并改写模块路径、项目名、环境前缀；写 `kratos-kit.toml`。
+- 内建 layout 位于 kratos-kit 仓库根 `layout/`，保留自己的 `go.mod` 作为独立嵌套 module；kit 把它的快照通过 `go:embed` 编进二进制，`layout/` 变更后运行 `go generate ./internal/layout` 更新快照。
 - 排除：
   - `.git`、`_output`、`.tmp`
   - `app/**`、`api/**`（生成空目录）
@@ -110,18 +111,18 @@ kratos-kit gen api <app> \
   - `kratos-kit.toml`（layout 自带的元数据不复制）
   - `*.pb.go`、`clients/packages/types/src/gen/**`、`docs/openapi/openapi.yaml`
 - 目标目录必须为空（或只含 `.git`）；不自动 `git init`；不自动执行 `make setup` / `make gen`。
-- 应用骨架模板与组件目录内嵌在 kratos-kit；layout 不携带它们。
+- 应用骨架模板与组件目录内嵌在 kratos-kit；layout 不携带它们，也不携带组件所需的工具。
 - 项目骨架：`api/`、`app/`、`deploy/compose/services/` 为空；应用单元、Compose 片段与 Dockerfile 由 `app new` 生成。
-- v1 不提供默认模板地址。
-- layout 路径表示：本地路径存相对项目根、正斜杠；git URL 存 URL + `ref` + 解析后的 `commit`。
+- `--ref` 仅用于外部 git URL layout；内建 layout 或本地路径传 `--ref` 报错。
+- layout 路径表示：内建写 `layout = "builtin"` 且不写 `ref` / `commit`；外部本地路径存相对项目根、正斜杠；git URL 存 URL + `ref` + 解析后的 `commit`。
 
 ### 3.3 `project init`
 
-- 输入：可选的 `--layout` / `--ref`。
+- 输入：可选的 `--layout` / `--ref`；未给 `--layout` 时记录内建 layout。
 - 行为：从 cwd 向上最近的 `go.mod` 找项目根；扫描 `app/service/*`、`app/interface/*` 与各 `configs/config.yaml`，写 `kratos-kit.toml`。
 - 端口：从 `configs/config.yaml` 的 `server.grpc.address` / `server.http.address` 取最后一段；缺失时 service 用 9000、interface 用 8080。
 - image：从 `deploy/compose/services/<name>.yml` 的 `image:` 取；缺失时用 `<module 最后一段>/<name>`。
-- `layout` 只有显式给出才记录；解析与 `project new` 相同。
+- `--layout` 显式给出外部 layout 时按 `project new` 相同规则解析并记录；未给时写 `layout = "builtin"`；`--ref` 只用于外部 git URL。
 - 组件先留空；用户之后用 `app component add --adopt` 登记已有安装。
 - 不修改代码、不跑 buf / wire。
 - 元数据已存在时报错。
@@ -218,12 +219,17 @@ Kratos contrib 继续按同一机制加入（registry、metrics、auth 的更多
   2. 元数据有、部分缺失：只补缺失项；已存在文件（包括手改过的）不覆盖。
   3. 元数据无、组件文件不存在：正常安装。
   4. 元数据无、但组件文件已存在：报错；`--adopt` 只登记并补装配缝，不重写叶子文件。
-- 版本策略：`go.mod` / `mise.toml` 已有条目原样保留，不覆盖、不升级；缺失时写入组件目录默认版本；低于组件声明的 `min_version` 时报错并给出升级命令。
-- 安装内容：按组件清单写叶子文件、`conf_<component>.proto`、共享 `conf.proto` 的 import 与字段（含首个数据组件按需创建 `Data` 消息）、`config.yaml` 的 data / clients / 组件配置段、`data.go` 装配项、`wire.go` / `main.go` / server 中间件链与构造器参数、`server.ProviderSet`、`go.mod` / `mise.toml`。
+- 版本与工具策略：
+  - Go 工具走 `go-tool`：工具版本与其所属 Go module 的版本统一，写在组件清单 `modules` 条目里；kit 在项目根 `go.mod` 写该 module 的 `require` 与 `tool` 指令，`go tool <name>` 调用，不写 `mise.toml`。库和工具共用一行 `require`，不会出现两个版本源。
+  - 非 Go 工具走 `mise`：组件清单 `tools` 声明工具名、`manager = "mise"`、带 backend 的 `spec`（如 `aqua:koalaman/shellcheck`）、default、min；kit 在 `mise.toml` 写精确 `spec` key，禁止裸名。
+  - 已有 `go.mod` / `mise.toml` 条目原样保留，不覆盖、不升级；缺失时写入默认版本；低于声明的 `min` 时报错并给出升级命令。多个组件声明同一 Go module 或 mise spec 时合并声明，默认与 min 取最高版本。
+  - sqlc 组件固定声明 `sqlc` 与 `goose` 两个 Go 工具（各自 module 的 `tools`），不提供关闭 goose 的开关。
+  - layout 不携带组件所需的工具；工具由组件安装到项目。
+- 安装内容：按组件清单写叶子文件、`conf_<component>.proto`、共享 `conf.proto` 的 import 与字段（含首个数据组件按需创建 `Data` 消息）、`config.yaml` 的 data / clients / 组件配置段、`data.go` 装配项、`wire.go` / `main.go` / server 中间件链与构造器参数、`server.ProviderSet`、`go.mod`（require 与 tool） / `mise.toml`。
 - `grpc-client` 只安装 Clients 壳与接缝：`conf_grpc_client.proto` 的空 `Clients` 消息、`Bootstrap` 字段 3、`configs/config.yaml` 的 `clients: {}` 根（内联空映射，YAML null 会让 required 的 `Clients` 校验失败）、`data.go` 的 `data-downstreams` 标记与 `clientsCfg *conf.Clients` 参数、`wire.go` / `main.go` 接线；不装 leaf 文件、不装 `data-close`，也不手写 `clientsCfg` 的 nil 校验。它不在 `Data` 里放连接 map，也不统一关闭；强类型下游字段、适配器、连接与 endpoint 由 `gen data --downstream` 生成。
 - 执行顺序：内存渲染 → 快照 → 写盘 → `buf generate --path`（如改 proto）→ `go tool wire` → `go mod tidy` → `go build ./...` → 写元数据。
 - 失败回滚：恢复快照、删除新建文件；外部下载与模块缓存不回滚并报告。
-- `--dry-run` 打印将写的文件、proto 字段、依赖与工具变更；`--check` 不写，未安装或有漂移时非零退出。
+- `--dry-run` 打印将写的文件、proto 字段、依赖与工具变更（`go.mod` require / tool 指令、`mise.toml` 精确 spec）；`--check` 不写，未安装或有漂移时非零退出，并校验组件声明的工具确实存在且版本不低于 `min`。
 - v1 不暴露 `--from`；外部组件协议见 4.3。
 
 **数据组件启动契约**（postgres、redis、grpc-client 与后续 MQ 共用，详见 ADR-0006）：
@@ -254,7 +260,7 @@ data 生成按组件分派：
 
 **schema 读取（service 应用）**
 
-- 用 sqlc 读 `migrations/*.sql`：工具生成临时 `sqlc.yaml`，`schema` 指向 migrations，`queries` 放一个 dummy `SELECT 1`，开 `emit_pointers_for_null_types`，运行 `sqlc generate`。
+- 用 sqlc 读 `migrations/*.sql`：工具生成临时 `sqlc.yaml`，`schema` 指向 migrations，`queries` 放一个 dummy `SELECT 1`，开 `emit_pointers_for_null_types`，通过 `go tool sqlc generate` 运行。
 - 迁移文件是单文件 goose 格式：`<5 位序号>_<topic>.sql`（如 `00001_init.sql`、`00002_stores.sql`），`-- +goose Up` 与 `-- +goose Down` 写在同一个文件，不拆成 `.up.sql` / `.down.sql`；kit 只读 Up 段，sqlc 识别 goose 注解后只按 Up 建 schema。`migrations/`、`sqlc.yaml`、`internal/data/queries/` 由 `app component add sqlc` 创建；表迁移由人编写。`gen data` 不创建 `sqlc.yaml`。旧项目的 `.up.sql` 文件仍可读取，`.down.sql` 跳过。
 - 表名从 migrations 的 `CREATE TABLE` 扫描；列、Go 类型、可空性从临时生成的 `models.go` 读取。
 - 不引入 `pg_query_go`、不连接 PG。
@@ -354,8 +360,8 @@ components/postgres/
 - `schema`：清单格式版本；kit 不认识就报错。
 - `name`、`category`（`data` / `codegen` / `client` / `contrib`）、`layers`、`requires`、`description`。
 - `generator`：可选；`data` 表示数据生成能力。
-- `modules`：Go 模块 path、default、min。
-- `tools`：工具名、manager（`mise` / `go-tool`）、default、min。
+- `modules`：Go 模块 path、default、min，以及可选的 `tools` 列表（该 module 内要加入 `go.mod` `tool` 指令的工具包路径，必须位于 module path 内）；库和工具共用该 module 的版本。
+- `tools`：非 Go 工具名、`manager = "mise"`、带 backend 的 `spec`（如 `aqua:koalaman/shellcheck`）、default、min；禁止裸名 spec。
 - `files`：`src → dst`；`dst` 相对 app 目录，kit 校验不得逃逸。
 - `proto_files`：组件自有 `conf_<component>.proto`；组件只提供 message 体，kit 生成文件头。
 - `proto_fields`：插入 `Data` / `Bootstrap` 的字段名、类型、固定字段号。
@@ -426,8 +432,9 @@ v1 不启用外部组件安装：不暴露 `--from`，只读内置组件目录�
 
 ## 8. 测试
 
-- 单元：名称校验、注解解析、文件归属、追加式 AST、主键/类型映射、Compose 片段、命令解析；元数据读写与规范化、组件清单校验、装配缝插入、proto 文件头/import/字段号合并、安装状态、版本策略、路径逃逸、`app list --check` 漂移、Dockerfile 渲染；`Data` 消息按需创建（骨架无 Data，首个数据组件创建，后续组件幂等）；下游适配器按 RPC service 命名、同名升级、`Data` 无连接 map。
-- golden：`project new` 项目骨架（排除、改写、`tools/kratos-kit/templates/**` 不复制、layout 元数据不复制、`kratos-kit.toml`）；`app new` service/interface 核心树（含 Dockerfile、Compose、最小 `data.go`、conf 标记）；`project init`；`app component add` v1 组件（含 logging / tracing / auth 的层过滤与中间件顺序）；`app list` 表格与 JSON；`gen data`（fixture `models.go` + 约定）；`gen proto`（标准 CRUD proto、按 service 判定存在性、create-only）；`gen api`（有/无注解、keyset、update_mask）。
+- 单元：名称校验、注解解析、文件归属、追加式 AST、主键/类型映射、Compose 片段、命令解析；元数据读写与规范化、组件清单校验、工具声明与多组件合并、装配缝插入、proto 文件头/import/字段号合并、安装状态、版本策略、路径逃逸、`app list --check` 漂移、Dockerfile 渲染；`Data` 消息按需创建（骨架无 Data，首个数据组件创建，后续组件幂等）；下游适配器按 RPC service 命名、同名升级、`Data` 无连接 map。
+- golden：`project new` 项目骨架（内建 layout 默认、外部 layout 覆盖、排除、改写、`tools/kratos-kit/templates/**` 不复制、layout 元数据不复制、`kratos-kit.toml`）；`app new` service/interface 核心树（含 Dockerfile、Compose、最小 `data.go`、conf 标记）；`project init`；`app component add` v1 组件（含 logging / tracing / auth 的层过滤与中间件顺序）；`app list` 表格与 JSON；`gen data`（fixture `models.go` + 约定）；`gen proto`（标准 CRUD proto、按 service 判定存在性、create-only）；`gen api`（有/无注解、keyset、update_mask）。
+- 内建 layout 快照与 `layout/` 一致性测试：快照过期时提示运行 `go generate ./internal/layout`。
 - 集成：生成到临时目录，`go build ./...`（或 `go vet`），二次执行幂等，`--check` 通过/漂移失败，`--dry-run` 不写；模拟 buf/wire 失败验证回滚；验证 stale `conf.pb.go` 能被 `--check` 发现。
 - `app new` 后在生成项目里执行 `go build ./...`；`make gen && make build` 作为 layout 侧验收。
 - sqlc 依赖：单元测试用 fixture `models.go`；需要 sqlc 的集成测试在 sqlc 缺失时跳过。
@@ -435,10 +442,10 @@ v1 不启用外部组件安装：不暴露 `--from`，只读内置组件目录�
 
 ## 9. 验收场景
 
-1. `project new --layout` 生成项目骨架：`api/`、`app/`、`deploy/compose/services/` 为空；`tools/kratos-kit/templates/` 不存在；layout 自带的 `kratos-kit.toml` 不复制；写出的元数据含 project 与 layout。
+1. `project new` 缺省使用内建 layout、显式 `--layout` 使用外部 layout，生成项目骨架：`api/`、`app/`、`deploy/compose/services/` 为空；`tools/kratos-kit/templates/` 不存在；layout 自带的 `kratos-kit.toml` 不复制；写出的元数据含 project 与 layout（内建为 `layout = "builtin"`，无 ref/commit）。
 2. `app new <name> --service` / `--interface` 生成核心骨架、conf/config、Compose 片段、Dockerfile、最小 `data.go`、本单元编译产物与元数据条目；`conf.proto` 不含 Data 消息或 Data 字段；在生成项目里 `go build ./...` 通过。
 3. `project init` 在已有 layout 项目写出元数据；`app list` 能列出应用；`app list --check` 在目录缺失或组件缺文件时非零退出。
-4. `app component add <app> postgres sqlc`：自动带 postgres；生成 `conf_postgres.proto`、`internal/data/postgres.go`、`Data.Database`、`data.database`、`sqlc.yaml`、单文件 goose 迁移 `migrations/00001_init.sql`、`internal/data/queries/`；`go build ./...` 通过；重复执行幂等；元数据记录组件。
+4. `app component add <app> postgres sqlc`：自动带 postgres；生成 `conf_postgres.proto`、`internal/data/postgres.go`、`Data.Database`、`data.database`、`sqlc.yaml`、单文件 goose 迁移 `migrations/00001_init.sql`、`internal/data/queries/`；`go.mod` 增加 sqlc 与 goose 的 `require` 以及两条 `tool` 指令，不写 `mise.toml`；`go build ./...` 通过；重复执行幂等；元数据记录组件。
 5. 组件层限制：interface 加 postgres、service 加 grpc-client 报错；`sqlc` 自动解析 `postgres`；循环依赖报错。
 6. `gen data <app> --all`：不修改 conf/config；生成 `biz/repo.go`、`internal/data/<table>.go`、queries、ProviderSet 条目；跑 wire 后可编译。
 7. `gen proto <app> --all`：为缺失的 Repo 生成标准 CRUD proto；只写源码，不跑 buf，不产生 `*.pb.go`；已有对应 proto service 的 Repo 跳过；重复执行幂等。
@@ -446,7 +453,7 @@ v1 不启用外部组件安装：不暴露 `--from`，只读内置组件目录�
 9. `app component add <app> grpc-client` 后 `gen data <app> --downstream fulfillment.StoreService`：安装完壳即可启动（`clients: {}`）；生成 `Clients` 强类型字段、endpoint、`Data.store` 与 `store.go`，适配器独占连接；同名 service 升级为 `<downstream>_<service>.go`；data 单独可编译。
 10. `app list --check` 不把 port/image 与 conf/compose 的值差异当漂移；只在登记表与文件系统结构不一致时失败。
 11. 安装失败（模拟 buf / wire / go build 失败）回滚文件与元数据；`--dry-run` 不写；`--check` 不写且能发现漂移。
-12. 版本策略：`go.mod` / `mise.toml` 已有版本保持不变；缺失时写入默认版本；低于最小版本时报错。
+12. 版本策略：`go.mod` / `mise.toml` 已有版本保持不变；缺失时写入默认版本（Go 工具写 `require` + `tool`，非 Go 工具写带 backend 的 mise spec）；低于最小版本时报错。
 13. v1 不暴露外部组件 `--from`；`component.toml` 的 `source` / `ref` / `commit` 字段保留但只写 `embedded`。
 14. 同名应用跨层或任一输出根已存在时 `app new` 失败；service 传 `--http-port`、interface 传 `--grpc-port` 报错。
 </content>

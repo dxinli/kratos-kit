@@ -26,6 +26,7 @@ func TestExecuteWithProjectInitDrivesRegistry(t *testing.T) {
 
 [project]
 name = "xianke"
+layout = "builtin"
 
 [[app]]
 name = "fulfillment"

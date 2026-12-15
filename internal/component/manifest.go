@@ -20,18 +20,23 @@ var ValidCategories = []string{"data", "codegen", "client", "contrib"}
 var ValidLayers = []string{"service", "interface"}
 
 // Module is a Go module the component may install, with its default and
-// minimum versions.
+// minimum versions. Tools lists package paths (inside this module) that are
+// added to the project's go.mod tool directive, letting the library and its
+// tool share one version.
 type Module struct {
 	Path    string
 	Default string
 	Min     string
+	Tools   []string
 }
 
-// Tool is a tool the component may install, with its manager and
-// default and minimum versions.
+// Tool is a non-Go tool the component may install through mise, with its
+// command name, exact mise tool key (spec, backend-qualified) and default and
+// minimum versions.
 type Tool struct {
 	Name    string `toml:"name"`
 	Manager string
+	Spec    string
 	Default string
 	Min     string
 }
@@ -130,6 +135,9 @@ func ParseManifest(data []byte) (Manifest, error) {
 	m.ProtoFields = normalizeNil(m.ProtoFields)
 	m.Seams = normalizeNil(m.Seams)
 	m.Modules = normalizeNil(m.Modules)
+	for i := range m.Modules {
+		m.Modules[i].Tools = normalizeNil(m.Modules[i].Tools)
+	}
 	m.Tools = normalizeNil(m.Tools)
 	return m, nil
 }
@@ -179,10 +187,50 @@ func (m Manifest) validateShape() error {
 	if m.Generator != "" && m.Generator != "data" {
 		return fmt.Errorf("component %q has invalid generator %q, want empty or %q", m.Name, m.Generator, "data")
 	}
+	if err := m.validateTools(); err != nil {
+		return err
+	}
 	if err := m.validatePaths(); err != nil {
 		return err
 	}
 	return m.validateProtoFields()
+}
+
+// validateTools pins the tool declaration contract: Go tools are package
+// paths inside a declared module (sharing that module's version), and non-Go
+// tools go through mise with an explicit backend-qualified spec key.
+func (m Manifest) validateTools() error {
+	for _, module := range m.Modules {
+		if strings.TrimSpace(module.Path) == "" {
+			return fmt.Errorf("component %q has a module with no path", m.Name)
+		}
+		for _, tool := range module.Tools {
+			tool = strings.TrimSpace(tool)
+			if tool == "" {
+				return fmt.Errorf("component %q module %q has an empty tool path", m.Name, module.Path)
+			}
+			if tool != module.Path && !strings.HasPrefix(tool, module.Path+"/") {
+				return fmt.Errorf("component %q tool %q is not inside module %q", m.Name, tool, module.Path)
+			}
+			name := tool[strings.LastIndex(tool, "/")+1:]
+			if name == "" {
+				return fmt.Errorf("component %q tool %q has no command name", m.Name, tool)
+			}
+		}
+	}
+	for _, tool := range m.Tools {
+		if strings.TrimSpace(tool.Name) == "" {
+			return fmt.Errorf("component %q has a tool with no name", m.Name)
+		}
+		if tool.Manager != "mise" {
+			return fmt.Errorf("component %q tool %q has invalid manager %q, want %q", m.Name, tool.Name, tool.Manager, "mise")
+		}
+		backend, pkg, ok := strings.Cut(tool.Spec, ":")
+		if !ok || strings.TrimSpace(backend) == "" || strings.TrimSpace(pkg) == "" {
+			return fmt.Errorf("component %q tool %q spec %q must be backend-qualified (<backend>:<package>)", m.Name, tool.Name, tool.Spec)
+		}
+	}
+	return nil
 }
 
 // validatePaths rejects any declared path that escapes the app directory:

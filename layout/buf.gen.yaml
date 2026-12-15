@@ -1,0 +1,20 @@
+version: v2
+# api 模块的 Go 生成模板：Go / gRPC / HTTP。
+# 校验规则（buf.validate CEL）不生成代码：protovalidate-go 在运行时读 descriptor 执行；接入点是 pkg/validation 的中间件。
+# 启动配置结构用另一份 buf.gen.config.yaml（app 模块），客户端产物用 buf.gen.client.yaml（app/interface/*）。
+inputs:
+  # 只取 api 模块；缺失会把 app 模块的 conf.proto 错位生成到 api 下。
+  - directory: api
+# 不设 clean: true：out 指向 api（含 .proto 源文件），clean 会先清空输出目录。
+plugins:
+  # local 的 value 是命令 argv：buf 直接执行它、与插件走标准输入输出通信。
+  # `go tool protoc-gen-go` 绕开 PATH，从 go.mod 的 tool 指令选中版本执行（版本与库同源）。
+  - local: ["go", "tool", "protoc-gen-go"]
+    out: api
+    opt: paths=source_relative
+  - local: ["go", "tool", "protoc-gen-go-grpc"]
+    out: api
+    opt: paths=source_relative
+  - local: ["go", "tool", "protoc-gen-go-http"]
+    out: api
+    opt: paths=source_relative

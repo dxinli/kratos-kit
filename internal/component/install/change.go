@@ -58,7 +58,9 @@ func (c *changes) hasWork() bool {
 type depChange struct {
 	// Kind is "go.mod" or "mise.toml".
 	Kind string
-	// Path is the declared module path or tool name.
+	// Directive is "require", "tool" or "mise".
+	Directive string
+	// Path is the declared module path, tool package path or mise spec key.
 	Path string
 	// From is the version already recorded, or "" when the entry is new.
 	From string
@@ -97,12 +99,12 @@ func (c *changes) addSeam(componentName, target, marker, fragment string) {
 }
 
 // addDep records one dependency / tool decision.
-func (c *changes) addDep(componentName, kind, path, from, to string, added bool) {
+func (c *changes) addDep(componentName, kind, directive, path, from, to string, added bool) {
 	c.entries = append(c.entries, change{
 		kind:      changeDep,
 		Component: componentName,
 		Target:    path,
-		Dep:       &depChange{Kind: kind, Path: path, From: from, To: to, Added: added},
+		Dep:       &depChange{Kind: kind, Directive: directive, Path: path, From: from, To: to, Added: added},
 	})
 }
 
@@ -116,6 +118,12 @@ func (r *run) buildChanges(manifests []component.Manifest) (*changes, error) {
 		if err := r.buildComponentChanges(manifest, ch); err != nil {
 			return nil, err
 		}
+	}
+	// Dependency policy runs once across all resolved manifests so a tool and
+	// its module, or duplicate declarations from several components, share a
+	// single planned require/tool entry.
+	if err := r.depChanges(manifests, ch); err != nil {
+		return nil, err
 	}
 	sort.SliceStable(ch.entries, func(i, j int) bool {
 		if ch.entries[i].Component != ch.entries[j].Component {
@@ -215,10 +223,5 @@ func (r *run) buildComponentChanges(manifest component.Manifest, ch *changes) er
 		}
 	}
 
-	// Dependency policy: existing entries stand, missing ones get the
-	// component default, entries below min_version are an error.
-	if err := r.depChanges(manifest, ch); err != nil {
-		return err
-	}
 	return nil
 }

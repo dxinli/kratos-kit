@@ -52,7 +52,7 @@ project entry and every existing app and component entry.`,
 			return runInit(opts, cmd.OutOrStdout(), cmd.ErrOrStderr())
 		},
 	}
-	cmd.Flags().StringVar(&opts.layout, "layout", "", "layout source: local path (relative to project root) or git URL")
+	cmd.Flags().StringVar(&opts.layout, "layout", "", "layout source: local path (relative to project root) or git URL (default: built-in layout)")
 	cmd.Flags().StringVar(&opts.ref, "ref", "", "git ref for a remote layout (not supported for local layouts)")
 	cmd.Flags().BoolVar(&opts.reconcile, "reconcile", false, "add app entries missing from an existing registry; existing entries are preserved")
 	return cmd
@@ -156,6 +156,10 @@ func initProject(root string, module string, opts initOptions) (meta.Project, er
 	project := meta.Project{Name: projectName(module)}
 
 	if opts.layout == "" {
+		if opts.ref != "" {
+			return meta.Project{}, fmt.Errorf("--ref requires a git URL layout; the default layout is built-in")
+		}
+		project.Layout = "builtin"
 		return project, nil
 	}
 	if err := layout.RequireGit(); err != nil {

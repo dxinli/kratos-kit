@@ -1,0 +1,26 @@
+# 依赖
+node_modules/
+
+# 构建输出
+bin/
+dist/
+build/
+out/
+_output/
+.next/
+.nuxt/
+coverage/
+*.tsbuildinfo
+
+# 日志与操作系统临时文件
+*.log
+npm-debug.log*
+.DS_Store
+Thumbs.db
+
+# 本地草稿与中间产物
+docs/scratch/
+.tmp/
+
+# 编辑器配置
+.zed/

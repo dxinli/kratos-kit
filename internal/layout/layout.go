@@ -13,12 +13,13 @@ import (
 	"strings"
 )
 
-// Source is the resolved source of a project skeleton: either a local git
-// work tree or a temporary clone of a git URL.
+// Source is the resolved source of a project skeleton: a local git work tree,
+// a temporary clone of a git URL, or the extracted built-in layout.
 type Source struct {
 	root    string
 	url     string
 	ref     string
+	builtin bool
 	cleanup func() error
 }
 
@@ -28,6 +29,9 @@ func (s *Source) Root() string { return s.root }
 // Describe returns the summary label for the layout source, naming the git ref
 // when the layout came from a URL.
 func (s *Source) Describe() string {
+	if s.builtin {
+		return "builtin"
+	}
 	if s.url != "" {
 		ref := s.ref
 		if ref == "" {

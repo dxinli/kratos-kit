@@ -42,10 +42,14 @@ func (r *run) printPlan(changes *changes, manifests []component.Manifest) error 
 			case changeSeam:
 				_, _ = fmt.Fprintf(out, "  seam %s -> %s\n", entry.SeamMarker, entry.Target)
 			case changeDep:
+				label := entry.Dep.Kind
+				if entry.Dep.Kind == "go.mod" && entry.Dep.Directive == "tool" {
+					label = "go.mod tool"
+				}
 				if entry.Dep.Added {
-					_, _ = fmt.Fprintf(out, "  add %s %s\n", entry.Dep.Kind, entry.Dep.Path)
+					_, _ = fmt.Fprintf(out, "  add %s %s\n", label, entry.Dep.Path)
 				} else {
-					_, _ = fmt.Fprintf(out, "  keep %s %s (existing %s)\n", entry.Dep.Kind, entry.Dep.Path, entry.Dep.From)
+					_, _ = fmt.Fprintf(out, "  keep %s %s (existing %s)\n", label, entry.Dep.Path, entry.Dep.From)
 				}
 			}
 		}
@@ -87,6 +91,13 @@ func (r *run) check(changes *changes, manifests []component.Manifest) error {
 	for _, entry := range changes.entries {
 		if entry.kind == changeFile && entry.Create && r.hasComponent(entry.Component) {
 			drifts = append(drifts, fmt.Sprintf("component %q file %s is missing though metadata records the component", entry.Component, entry.Target))
+		}
+		if entry.kind == changeDep && entry.Dep != nil && entry.Dep.Added {
+			label := entry.Dep.Kind
+			if entry.Dep.Kind == "go.mod" {
+				label = "go.mod " + entry.Dep.Directive
+			}
+			drifts = append(drifts, fmt.Sprintf("component %q misses %s %s", entry.Component, label, entry.Dep.Path))
 		}
 	}
 	// The checked-in conf.pb.go must match its proto: a hand-edited conf.proto

@@ -46,6 +46,9 @@ type Entry struct {
 // warnings. Paths accepted by exclude are dropped before the existence check,
 // so a deleted excluded file does not warn.
 func (s *Source) TrackedEntries(exclude func(string) bool) ([]Entry, []string, error) {
+	if s.builtin {
+		return s.builtinEntries(exclude)
+	}
 	raw, err := gitOutput(s.root, "ls-files", "-s", "-z")
 	if err != nil {
 		return nil, nil, fmt.Errorf("list tracked files in layout %s: %v", s.root, err)

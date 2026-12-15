@@ -24,7 +24,11 @@ kratos-kit 内嵌的模板集合与规则：`app new` 的应用模板按输出�
 
 ## 组件
 
-可添加到应用的结构化集成单元：Kratos contrib 模块（registry、config、tracing、metrics、认证、编码、可观测性）与基础设施集成（postgres、redis、sqlc、下游 gRPC client、logging、tracing、auth）。由模板与清单定义，可携带 Go 依赖、代码、conf/config 与部署片段；组件内部可声明生成能力（如 sqlc、ent），由 `gen data` 分派。用户只看到一层组件。**避免**：中间件、插件。
+可添加到应用的结构化集成单元：Kratos contrib 模块（registry、config、tracing、metrics、认证、编码、可观测性）与基础设施集成（postgres、redis、sqlc、下游 gRPC client、logging、tracing、auth）。由模板与清单定义，可携带 Go 依赖、工具、代码、conf/config 与部署片段；组件内部可声明生成能力（如 sqlc、ent），由 `gen data` 分派。用户只看到一层组件。**避免**：中间件、插件。
+
+## 工具声明
+
+**组件**对所需工具及版本的声明：Go 工具并入其所属 Go module 的版本约束，项目以 `go.mod` 的 `require` 与 `tool` 指令安装并用 `go tool` 调用；非 Go 工具按带后端限定的 mise 工具 key 安装。layout 不携带组件所需的工具。版本以 `go.mod` / `mise.toml` 为准。**避免**：工具依赖、插件依赖。
 
 ## 组件目录
 
@@ -60,7 +64,11 @@ Kratos transport middleware，如 `recovery`、`validation`、tracing、metrics�
 
 ## layout
 
-`--layout` 指向的输入模板仓库；`project new` 只复制其 tracked 文件；不携带应用模板。**避免**：模板项目、骨架。
+`--layout` 指向的输入模板仓库；`project new` 只复制其 tracked 文件；不携带应用模板与**组件**工具。缺省使用随 kratos-kit 发布的内建 layout；显式给出外部 `--layout` 时覆盖内建。**避免**：模板项目、骨架。
+
+## 内建 layout
+
+随 kratos-kit 发布的内置 layout（仓库根 `layout/`），在 `project new` / `project init` 未指定外部 `--layout` 时作为项目骨架来源；元数据记为 `layout = "builtin"`。**避免**：默认模板、内置模板。
 
 ## Compose 片段
 

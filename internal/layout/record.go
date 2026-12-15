@@ -13,6 +13,10 @@ import (
 // the project root with forward slashes.
 func Record(projectRoot string, src *Source) (meta.Project, error) {
 	project := meta.Project{}
+	if src.builtin {
+		project.Layout = "builtin"
+		return project, nil
+	}
 	if src.url != "" {
 		commit, err := resolveCommit(src.root)
 		if err != nil {
