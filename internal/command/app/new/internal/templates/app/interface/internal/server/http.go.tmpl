@@ -14,7 +14,11 @@ import (
 )
 
 // NewHTTPServer 注册生成的 HTTP handler。
-func NewHTTPServer(c *conf.Server, svc *service.{{.PascalName}}Service) *http.Server {
+func NewHTTPServer(
+	c *conf.Server,
+	svc *service.{{.PascalName}}Service,
+	// kratos-kit:server-params
+) *http.Server {
 	hc := c.GetHttp()
 	timeout, err := hc.HTTPTimeout()
 	if err != nil {
@@ -26,6 +30,9 @@ func NewHTTPServer(c *conf.Server, svc *service.{{.PascalName}}Service) *http.Se
 		http.Timeout(timeout),
 		http.Middleware(
 			recovery.Recovery(),
+			// kratos-kit:middleware-tracing
+			// kratos-kit:middleware-logging
+			// kratos-kit:middleware-auth
 			validation.Middleware(),
 		),
 	)

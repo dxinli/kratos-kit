@@ -56,6 +56,9 @@ func v1Manifests() []component.Manifest {
 		{Name: "sqlc", Category: "codegen", Layers: []string{"service"}, Requires: []string{"postgres"}, Generator: "data", Description: "sqlc data backend."},
 		{Name: "redis", Category: "data", Layers: []string{"service", "interface"}, Description: "Redis integration."},
 		{Name: "grpc-client", Category: "client", Layers: []string{"interface"}, Description: "Downstream gRPC clients."},
+		{Name: "auth", Category: "contrib", Layers: []string{"service", "interface"}, Description: "JWT auth middleware."},
+		{Name: "logging", Category: "contrib", Layers: []string{"service", "interface"}, Description: "Request logging middleware."},
+		{Name: "tracing", Category: "contrib", Layers: []string{"service", "interface"}, Description: "OpenTelemetry tracing."},
 	}
 }
 
@@ -101,6 +104,8 @@ func TestComponentListAvailableTable(t *testing.T) {
 		"redis", "service, interface",
 		"sqlc", "codegen", "postgres",
 		"grpc-client", "client", "interface",
+		"auth", "contrib",
+		"logging", "tracing",
 	} {
 		if !strings.Contains(stdout, want) {
 			t.Errorf("available table missing %q:\n%s", want, stdout)
@@ -144,11 +149,11 @@ func TestComponentListAvailableJSON(t *testing.T) {
 	if err := json.Unmarshal([]byte(stdout), &comps); err != nil {
 		t.Fatalf("decode JSON: %v; stdout:\n%s", err, stdout)
 	}
-	if len(comps) != 4 {
-		t.Fatalf("components = %d, want 4", len(comps))
+	if len(comps) != 7 {
+		t.Fatalf("components = %d, want 7", len(comps))
 	}
-	if comps[0].Name != "grpc-client" || comps[0].Category != "client" {
-		t.Errorf("first = %#v, want sorted grpc-client", comps[0])
+	if comps[0].Name != "auth" || comps[0].Category != "contrib" {
+		t.Errorf("first = %#v, want sorted auth", comps[0])
 	}
 	byName := map[string]struct {
 		category  string

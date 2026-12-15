@@ -283,6 +283,9 @@ func (r *run) confChanges(manifest component.Manifest, ch *changes) error {
 	}
 
 	for _, seam := range manifest.Seams {
+		if !seam.AppliesTo(r.opts.App.Layer) {
+			continue
+		}
 		var fragment string
 		switch seam.Marker {
 		case "conf-imports":

@@ -1,0 +1,10 @@
+// Auth 是 JWT 认证配置：secret 由环境变量 {{.EnvPrefix}}_AUTH_SECRET 注入，
+// 启动校验保证非空；令牌通过 Authorization: Bearer <token> 传递。
+message Auth {
+  // HS256 共享密钥。
+  string secret = 1 [(buf.validate.field).string.min_len = 1];
+  // 可选：令牌的 iss 必须匹配该值。
+  string issuer = 2;
+  // 额外放行的 operation 前缀；grpc.health.v1.Health 与 reflection 始终放行。
+  repeated string skip_prefixes = 3;
+}

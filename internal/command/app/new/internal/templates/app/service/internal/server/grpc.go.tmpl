@@ -12,7 +12,11 @@ import (
 )
 
 // NewGRPCServer 注册生成的 gRPC 实现。
-func NewGRPCServer(c *conf.Server, svc *service.{{.PascalName}}Service) *grpc.Server {
+func NewGRPCServer(
+	c *conf.Server,
+	svc *service.{{.PascalName}}Service,
+	// kratos-kit:server-params
+) *grpc.Server {
 	gc := c.GetGrpc()
 	timeout, err := gc.GRPCTimeout()
 	if err != nil {
@@ -24,6 +28,9 @@ func NewGRPCServer(c *conf.Server, svc *service.{{.PascalName}}Service) *grpc.Se
 		grpc.Timeout(timeout),
 		grpc.Middleware(
 			recovery.Recovery(),
+			// kratos-kit:middleware-tracing
+			// kratos-kit:middleware-logging
+			// kratos-kit:middleware-auth
 			validation.Middleware(),
 		),
 	)

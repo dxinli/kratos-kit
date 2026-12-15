@@ -1,0 +1,12 @@
+package server
+
+import (
+	"github.com/go-kratos/kratos/contrib/otel/v3/tracing"
+	"github.com/go-kratos/kratos/v3/middleware"
+	"go.opentelemetry.io/otel/trace"
+)
+
+// tracingMiddleware 为每个请求创建 OTel server span，并传播 trace context。
+func tracingMiddleware(tp trace.TracerProvider) middleware.Middleware {
+	return tracing.Server(tracing.WithTracerProvider(tp))
+}

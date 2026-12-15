@@ -1,0 +1,38 @@
+package server
+
+import (
+	"context"
+	"strings"
+
+	kratosjwt "github.com/go-kratos/kratos/contrib/middleware/jwt/v3"
+	"github.com/go-kratos/kratos/v3/middleware"
+	"github.com/go-kratos/kratos/v3/middleware/selector"
+	"github.com/golang-jwt/jwt/v5"
+
+	"{{.Module}}/app/{{.Layer}}/{{.Name}}/internal/conf"
+)
+
+// authMiddleware 校验 Bearer JWT，并把 claims 放进 ctx（jwt.FromContext）。
+// 健康检查与反射端点始终放行，否则容器探针会被 401 拒绝。
+func authMiddleware(cfg *conf.Auth) middleware.Middleware {
+	opts := []jwt.ParserOption{jwt.WithExpirationRequired()}
+	if cfg.GetIssuer() != "" {
+		opts = append(opts, jwt.WithIssuer(cfg.GetIssuer()))
+	}
+	verify := kratosjwt.Server(
+		func(*jwt.Token) (any, error) { return []byte(cfg.GetSecret()), nil },
+		kratosjwt.WithParserOptions(opts...),
+	)
+	return selector.Server(verify).Match(func(_ context.Context, operation string) bool {
+		if strings.HasPrefix(operation, "/grpc.health.v1.Health/") ||
+			strings.HasPrefix(operation, "/grpc.reflection.") {
+			return false
+		}
+		for _, prefix := range cfg.GetSkipPrefixes() {
+			if prefix != "" && strings.HasPrefix(operation, prefix) {
+				return false
+			}
+		}
+		return true
+	}).Build()
+}

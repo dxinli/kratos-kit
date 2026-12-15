@@ -149,13 +149,13 @@ kratos-kit gen api <app> \
 - **不生成**：`Data` / `Database` 配置字段、pgx 数据层、`migrations/`、`sqlc.yaml`、`internal/data/queries/`。这些由 `app component add` 安装。
 - `conf.proto`：
   - `Bootstrap { Server server = 1; }`；`Server` 按层是扁平 `ServerGRPC` / `ServerHTTP`。`app new` 不写 `Data` 消息、`Data data = 2` 或 `Clients`。
-  - 共享文件带 `// kratos-kit:conf-imports`、`// kratos-kit:bootstrap-data`、`// kratos-kit:conf-messages` 标记；`conf-messages` 是共享消息的插入点，骨架期没有 Data 类型。
+  - 共享文件带 `// kratos-kit:conf-imports`、`// kratos-kit:bootstrap-data`、`// kratos-kit:bootstrap-fields`、`// kratos-kit:conf-messages` 标记；两层都有 `bootstrap-fields`，组件（如 auth / tracing / grpc-client）可追加自己的 `Bootstrap` 字段；`conf-messages` 是共享消息的插入点，骨架期没有 Data 类型。
   - 首个声明 `Data` 字段的数据组件（postgres / redis）安装时，kit 在 `conf-messages` 处创建 `message Data { // kratos-kit:conf-fields }`，在 `bootstrap-data` 处写入 `Data data = 2 [(buf.validate.field).required = true]`，随后写入该组件的字段与 `config.yaml` 的 `data:` 段；后续数据组件只追加字段。interface 的 `Clients` 由 `grpc-client` 组件作为 `Bootstrap` 字段 3 添加，config 仍是根级 `clients:`。
   - 消息形状与 layout 参考应用一致（`Data` 字段与配置段由组件补齐）；`Bootstrap.Validate()` 用 protovalidate；CEL 规则由组件安装时添加。
   - 配置段与字段同源：没有数据组件时 `Bootstrap` 不引用 `Data`，`config.yaml` 也没有 `data:`；首个数据组件同时创建消息、字段与 `data:` 段。启动参数校验全部由 `Bootstrap.Validate()` 的 protovalidate 规则完成：`Data data = 2` 与组件消息字段标 `required = true`，字段值用 proto 规则；缺少 `data:` 段时启动即报校验错误。生成代码（`data-init` 片段、组件的构造函数、下游适配器）不手写 nil / 空值校验，直接使用校验后的配置。
 - `configs/config.yaml`：只含 `server`；不含 `data`。数据配置由组件安装。
 - `internal/conf/helpers.go`：只提供层的 timeout 方法（service `ServerGRPC.GRPCTimeout()`，interface `ServerHTTP.HTTPTimeout()`）；`Database.ConnLifetime()` 由 postgres 组件在 `// kratos-kit:conf-helpers` 标记处追加到同一文件，helper 不按组件拆文件。
-- `internal/server`：从 conf getter 取传输配置，调用层 timeout 方法，错误直接 `panic`；中间件含 `recovery.Recovery()` 与 `pkg/validation.Middleware()`；不做 nil 兜底分支。interface 的 `/healthz` 用 `srv.HandleFunc` 返回 200。
+- `internal/server`：从 conf getter 取传输配置，调用层 timeout 方法，错误直接 `panic`；核心中间件固定为 `recovery.Recovery()` → `validation.Middleware()`，中间件链里预留 `// kratos-kit:middleware-tracing`、`// kratos-kit:middleware-logging`、`// kratos-kit:middleware-auth` 三个槽位，组件按该顺序插入；构造器是多行签名，参数列表末尾带 `// kratos-kit:server-params`，`server.go` 的 `ProviderSet` 带 `// kratos-kit:server-providers`；不做 nil 兜底分支。interface 的 `/healthz` 用 `srv.HandleFunc` 返回 200。
 - `internal/data/data.go`：最小、与组件无关的装配缝：
   - `Data` 结构体、`NewData`、`Close`、`ProviderSet`；
   - 带 `// kratos-kit:data-fields`、`// kratos-kit:data-params`、`// kratos-kit:providers` 等标记；
@@ -196,8 +196,11 @@ v1 组件目录：
 | `sqlc` | codegen | service | postgres | data |
 | `redis` | data | service / interface | — | — |
 | `grpc-client` | client | interface | — | — |
+| `logging` | contrib | service / interface | — | — |
+| `tracing` | contrib | service / interface | — | — |
+| `auth` | contrib | service / interface | — | — |
 
-Kratos contrib（registry、config、tracing、metrics、auth、encoding、error-tracking）后续按同一机制加入。
+Kratos contrib 继续按同一机制加入（registry、metrics、auth 的更多方案、error-tracking 等）。
 
 `app component list`：
 
@@ -209,14 +212,14 @@ Kratos contrib（registry、config、tracing、metrics、auth、encoding、error
 
 - 依赖按 DAG 自动解析；`sqlc` 自动带 `postgres`；循环依赖报错。
 - 组件名在单个 app 内唯一；v1 只有内置组件，不允许与内置同名；外部组件启用后才评估 `--replace`。
-- 层限制：`postgres` / `sqlc` 只允许 service；`grpc-client` 只允许 interface；`redis` 两层都可以。违反时报错。
+- 层限制：`postgres` / `sqlc` 只允许 service；`grpc-client` 只允许 interface；`redis`、`logging`、`tracing`、`auth` 两层都可以。装配缝可声明 `layers`，只在本层安装；未声明表示组件允许的所有层。违反时报错。
 - 安装状态：
   1. 元数据有、文件与装配缝齐全：幂等空操作。
   2. 元数据有、部分缺失：只补缺失项；已存在文件（包括手改过的）不覆盖。
   3. 元数据无、组件文件不存在：正常安装。
   4. 元数据无、但组件文件已存在：报错；`--adopt` 只登记并补装配缝，不重写叶子文件。
 - 版本策略：`go.mod` / `mise.toml` 已有条目原样保留，不覆盖、不升级；缺失时写入组件目录默认版本；低于组件声明的 `min_version` 时报错并给出升级命令。
-- 安装内容：按组件清单写叶子文件、`conf_<component>.proto`、共享 `conf.proto` 的 import 与字段（含首个数据组件按需创建 `Data` 消息）、`config.yaml` 的 data / clients 段、`data.go` 装配项、`wire.go` / `main.go` / server 中间件链、`go.mod` / `mise.toml`。
+- 安装内容：按组件清单写叶子文件、`conf_<component>.proto`、共享 `conf.proto` 的 import 与字段（含首个数据组件按需创建 `Data` 消息）、`config.yaml` 的 data / clients / 组件配置段、`data.go` 装配项、`wire.go` / `main.go` / server 中间件链与构造器参数、`server.ProviderSet`、`go.mod` / `mise.toml`。
 - `grpc-client` 只安装 Clients 壳与接缝：`conf_grpc_client.proto` 的空 `Clients` 消息、`Bootstrap` 字段 3、`configs/config.yaml` 的 `clients: {}` 根（内联空映射，YAML null 会让 required 的 `Clients` 校验失败）、`data.go` 的 `data-downstreams` 标记与 `clientsCfg *conf.Clients` 参数、`wire.go` / `main.go` 接线；不装 leaf 文件、不装 `data-close`，也不手写 `clientsCfg` 的 nil 校验。它不在 `Data` 里放连接 map，也不统一关闭；强类型下游字段、适配器、连接与 endpoint 由 `gen data --downstream` 生成。
 - 执行顺序：内存渲染 → 快照 → 写盘 → `buf generate --path`（如改 proto）→ `go tool wire` → `go mod tidy` → `go build ./...` → 写元数据。
 - 失败回滚：恢复快照、删除新建文件；外部下载与模块缓存不回滚并报告。
@@ -230,6 +233,16 @@ Kratos contrib（registry、config、tracing、metrics、auth、encoding、error
 - 连通性：同步存储（postgres、redis）启动探测，失败即退出；客户端（grpc-client 的下游适配器、后续 MQ）可惰性连接，错误在首次使用时暴露。模式写进组件文档。
 - 禁用态：v1 不支持“装了但禁用”；需要就安装，不需要就不安装。某个依赖允许运行期不可用，用惰性客户端，不用空配置。
 - 默认值：非敏感地址可有本地默认；DSN、凭据、密钥由环境变量提供，YAML 留空默认，显式空值也失败，不做静默回落。
+
+**中间件组件契约**（logging、tracing、auth 共用，详见 ADR-0008）：
+
+- 中间件不是组件；组件通过服务端装配缝安装中间件，用户只看到 `logging` / `tracing` / `auth`。
+- 槽位与顺序固定为 `// kratos-kit:middleware-tracing` → `// kratos-kit:middleware-logging` → `// kratos-kit:middleware-auth`，位于 `recovery.Recovery()` 与 `validation.Middleware()` 之间；组件只在自己的槽位追加一行中间件调用，不重排核心中间件。
+- 构造器参数放在 `// kratos-kit:server-params` 之后；组件配置走 `Bootstrap` 字段 + `config-data` 根 + `wire-params` / `composition-root`，不需要改 `message Server`。需要 provider 生命周期的组件（tracing）把构造器加到 `// kratos-kit:server-providers`，cleanup 由 wire 管理。
+- `logging`：`logging.Server(logger)`，复用 main 的 `*slog.Logger`，无配置。
+- `auth`：JWT HS256，`auth.secret` 必填并由 `${AUTH_SECRET:}` 注入；可选 `issuer`；`grpc.health.v1.Health/*` 与 `grpc.reflection.*` 始终放行，额外前缀用 `auth.skip_prefixes`。claims 通过 contrib `jwt.FromContext` 读取。
+- `tracing`：OTLP gRPC exporter + OTel SDK TracerProvider，配置 `tracing.service_name`（必填）、`endpoint`、`insecure`、`sample_ratio`；provider 由 wire 在 `wireApp` 的依赖图里构造，cleanup 由 wire 调用；`sample_ratio` / `insecure` 用 YAML 字面量，因为默认 resolver 不做环境变量类型转换。
+- 配置段：`auth:`、`tracing:` 为根级 key，与 `data:` / `clients:` 并列；`auth.secret`、`tracing.service_name` 缺失时由 `Bootstrap.Validate()` 在启动阶段报错。
 
 ### 3.7 `gen data`
 
@@ -315,7 +328,7 @@ data 生成按组件分派：
     - 生成 `biz/<service>.go` 的 usecase 方法，方法体调用对应 Repo 方法。
     - 链路到 Repo 接口为止；`internal/data/<table>.go` 的实现归 data 模块。
   - **无注解**：按复杂业务处理，生成可编译的 TODO 骨架，不生成 Repo 调用。
-- 批量更新 `biz/biz.go`、`service/service.go`、`server` 注册；按 service/method 排序。
+- 批量更新 `biz/biz.go`、`service/service.go`、`server` 注册；按 service/method 排序。`server` 构造器的 service 参数插在 `// kratos-kit:server-params` 之前（组件安装的中间件参数留在标记之后），无标记的旧骨架保持原行为。
 - 只补缺失方法，不覆盖已有方法体。
 - 运行 `buf` / `wire` / `tidy` / `build`，并更新编译产物；失败回滚。
 - api 不写 `data/`，也不写 conf/config；只读 `biz/repo.go` 的接口。
@@ -346,15 +359,16 @@ components/postgres/
 - `files`：`src → dst`；`dst` 相对 app 目录，kit 校验不得逃逸。
 - `proto_files`：组件自有 `conf_<component>.proto`；组件只提供 message 体，kit 生成文件头。
 - `proto_fields`：插入 `Data` / `Bootstrap` 的字段名、类型、固定字段号。
-- `seams`：目标文件、标记名、插入模板。
+- `seams`：目标文件、标记名、插入模板；可选 `layers` 限定只在某些层安装（空表示组件允许的所有层，必须是组件 `layers` 的子集）。
 
 ### 4.2 装配缝与配置 proto
 
 - 共享 `conf.proto` 保留 `Bootstrap`、`Server` 与 `// kratos-kit:conf-messages` 插入点；`import` 块带 `// kratos-kit:conf-imports` 标记，`Bootstrap` 带 `// kratos-kit:bootstrap-data` 标记。`Data` 消息由首个数据组件安装时创建，带 `// kratos-kit:conf-fields` 标记；骨架期不存在。
 - 每个组件配置 message 放在 `internal/conf/conf_<component>.proto`；kit 生成 `syntax` / `package` / `go_package` / imports 文件头。
 - kit 在共享文件加 import 与字段行；`Bootstrap` 的字段号 1、2 保留给 `server`、`data`，组件与 `clients` 字段从 3 起；同一消息内字段号不得重复。
-- 其他装配缝：`internal/data/data.go` 的 providers / data-fields / data-params / data-init / data-close；`configs/config.yaml` 的 config-data；`internal/conf/helpers.go` 的 conf-helpers（组件派生方法追加到单文件，不新建 `*_helper.go`）；`internal/conf/conf_grpc_client.proto` 的 clients-fields；`internal/conf/conf.proto` 的 bootstrap-data（共享 Data 字段）、bootstrap-fields（组件自己的 `Bootstrap` 字段）与 conf-messages（共享消息创建）；`internal/data/data.go` 的 data-downstreams（`Data` 内的下游适配器字段）；`cmd/wire.go` / `cmd/main.go` 的 wire 参数与组合根；`server/grpc.go` / `http.go` 的中间件链。
-- 所有装配缝都是追加式的：标记位于它扩展的构造内部，片段行插在标记之后；`config-data` 在根键缺失时创建根键（`config-data-root` 指令选择 `data` 之外的根，如 `clients`）并在根内放标记。片段已应用（每个非指令、非空行都已出现）时跳过，因此多组件可叠加在同一文件、重跑幂等。
+- 其他装配缝：`internal/data/data.go` 的 providers / data-fields / data-params / data-init / data-close；`configs/config.yaml` 的 config-data；`internal/conf/helpers.go` 的 conf-helpers（组件派生方法追加到单文件，不新建 `*_helper.go`）；`internal/conf/conf_grpc_client.proto` 的 clients-fields；`internal/conf/conf.proto` 的 bootstrap-data（共享 Data 字段）、bootstrap-fields（组件自己的 `Bootstrap` 字段）与 conf-messages（共享消息创建）；`internal/data/data.go` 的 data-downstreams（`Data` 内的下游适配器字段）；`cmd/wire.go` / `cmd/main.go` 的 wire 参数与组合根；`server/grpc.go` / `http.go` 的 `server-params`（构造器参数）、`middleware-tracing` / `middleware-logging` / `middleware-auth`（中间件槽位），以及 `server/server.go` 的 `server-providers`（ProviderSet 条目）。
+- seam 可声明 `layers`，安装与 `app list --check` 都只处理当前 app 层适用的 seam；service 与 interface 的 server 文件不同，双层组件为每个目标各声明一条 seam。
+- 所有装配缝都是追加式的：标记位于它扩展的构造内部，片段行插在标记之后；三个 `middleware-*` 槽位在骨架中固定顺序，组件只往自己的槽位追加，因此链顺序不依赖安装先后。`config-data` 在根键缺失时创建根键（`config-data-root` 指令选择 `data` / `clients` / `auth` / `tracing` 等根）并在根内放标记。片段已应用（每个非指令、非空行都已出现）时跳过，因此多组件可叠加在同一文件、重跑幂等。`app list --check` 会渲染片段并与目标内容比较，删掉中间件/字段行会报漂移，而不只是检查标记是否存在。
 - 标记之外的内容不由组件修改；失败或删除组件时撤销叶子文件、import、字段与装配项。
 
 ### 4.3 外部组件
@@ -375,12 +389,13 @@ v1 不启用外部组件安装：不暴露 `--from`，只读内置组件目录�
 | 模块 | 拥有的文件 | 批量命令 |
 | --- | --- | --- |
 | app new | 核心骨架、`deploy/compose/services/<name>.yml`、`deploy/docker/<name>.Dockerfile`、元数据 app 条目、初始编译产物 | `app new` |
-| 组件 | `internal/data/<component>.go`、`internal/conf/conf_<component>.proto`（含 `conf_grpc_client.proto` 的 Clients 壳）、`conf.proto` 的 import/字段（含按需创建的 `Data` 消息与 `Clients` 字段）、`config.yaml` 的 data / clients 段、`internal/data/data.go` / `wire.go` / `main.go` / server 装配缝、`go.mod` / `mise.toml` 条目 | `app component add` |
+| 组件 | `internal/data/<component>.go`、`internal/server/<component>.go`、`internal/observability/<component>.go`、`internal/conf/conf_<component>.proto`（含 `conf_grpc_client.proto` 的 Clients 壳）、`conf.proto` 的 import/字段（含按需创建的 `Data` 消息、`Clients` / `Auth` / `Tracing` 字段）、`config.yaml` 的 data / clients / auth / tracing 段、`internal/data/data.go` / `wire.go` / `main.go` / server 装配缝（`server-params`、`server-providers`、`middleware-*`）、`go.mod` / `mise.toml` 条目 | `app component add` |
 | data | `biz/repo.go`、`internal/data/<table>.go`、`internal/data/queries/*.sql`、`internal/data/data.go` 的 ProviderSet 条目、下游 `internal/data/<service>.go` 与 `Data` 的强类型字段、`Clients` 下游 message/字段与 endpoint | `gen data` |
 | api 契约 | `api/<app>/v1/*.proto` | `gen proto` |
 | api 链路 | `biz/<service>.go`、`service/<service>.go`、`server/*`、`biz/biz.go`、`service/service.go` | `gen api` |
 
 - 文件级归属，不是目录级：`internal/data/data.go` 的骨架归 app new，组件与 data 只改自己的装配项；`internal/data/<resource>.go` 归组件或 data。
+- `internal/server/*.go` 的骨架归 app new；组件只在 `server-params` / `server-providers` / `middleware-*` 标记处追加，`gen api` 只加 service 注册与构造器参数（参数插在 `server-params` 之前）。
 - api 契约与 api 链路都只读 `biz/repo.go` 的接口与结构体；`gen proto` 写 proto，`gen api` 不写 proto；两者都不写 conf/config，不写 `data/`。
 - data 不写 api 文件；组件已安装 conf/config 的 schema，表模式不再改。下游模式由 gen data 追加 `Clients` 下游 message/字段、endpoint 与强类型 `Data` 字段；`Data` 不使用连接 map。
 - 编译产物不再固定归 `app new`：`gen api` / `app component add` / `gen data` 下游负责跑 buf / wire、更新 `conf.pb.go` / `*.pb.go` / `wire_gen.go`，并纳入回滚。`gen proto` 只写 proto 源码，不跑工具；`*.pb.go` 由随后的 `gen api` 生成。
@@ -412,7 +427,7 @@ v1 不启用外部组件安装：不暴露 `--from`，只读内置组件目录�
 ## 8. 测试
 
 - 单元：名称校验、注解解析、文件归属、追加式 AST、主键/类型映射、Compose 片段、命令解析；元数据读写与规范化、组件清单校验、装配缝插入、proto 文件头/import/字段号合并、安装状态、版本策略、路径逃逸、`app list --check` 漂移、Dockerfile 渲染；`Data` 消息按需创建（骨架无 Data，首个数据组件创建，后续组件幂等）；下游适配器按 RPC service 命名、同名升级、`Data` 无连接 map。
-- golden：`project new` 项目骨架（排除、改写、`tools/kratos-kit/templates/**` 不复制、layout 元数据不复制、`kratos-kit.toml`）；`app new` service/interface 核心树（含 Dockerfile、Compose、最小 `data.go`、conf 标记）；`project init`；`app component add` 四个 v1 组件；`app list` 表格与 JSON；`gen data`（fixture `models.go` + 约定）；`gen proto`（标准 CRUD proto、按 service 判定存在性、create-only）；`gen api`（有/无注解、keyset、update_mask）。
+- golden：`project new` 项目骨架（排除、改写、`tools/kratos-kit/templates/**` 不复制、layout 元数据不复制、`kratos-kit.toml`）；`app new` service/interface 核心树（含 Dockerfile、Compose、最小 `data.go`、conf 标记）；`project init`；`app component add` v1 组件（含 logging / tracing / auth 的层过滤与中间件顺序）；`app list` 表格与 JSON；`gen data`（fixture `models.go` + 约定）；`gen proto`（标准 CRUD proto、按 service 判定存在性、create-only）；`gen api`（有/无注解、keyset、update_mask）。
 - 集成：生成到临时目录，`go build ./...`（或 `go vet`），二次执行幂等，`--check` 通过/漂移失败，`--dry-run` 不写；模拟 buf/wire 失败验证回滚；验证 stale `conf.pb.go` 能被 `--check` 发现。
 - `app new` 后在生成项目里执行 `go build ./...`；`make gen && make build` 作为 layout 侧验收。
 - sqlc 依赖：单元测试用 fixture `models.go`；需要 sqlc 的集成测试在 sqlc 缺失时跳过。

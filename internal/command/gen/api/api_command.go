@@ -519,8 +519,11 @@ func appendServerRegistration(content string, s apiServicePlan, varName string) 
 		return content, nil
 	}
 
-	// 1. The constructor parameter: before the closing paren of the
-	// signature, so existing parameters keep their order.
+	// 1. The constructor parameter. A multi-line signature reserves the
+	// trailing kratos-kit:server-params marker for component-installed
+	// middleware parameters, so service parameters go before the marker and
+	// component parameters keep their place after it. Single-line signatures
+	// keep the historical inline insertion.
 	sig := "func New" + layerName(layer) + "Server("
 	sigIdx := strings.Index(content, sig)
 	if sigIdx < 0 {
@@ -545,8 +548,7 @@ func appendServerRegistration(content string, s apiServicePlan, varName string) 
 	if closeIdx < 0 {
 		return "", fmt.Errorf("server constructor signature does not close")
 	}
-	param := ", " + varName + " *service." + s.Service
-	withParam := content[:closeIdx] + param + content[closeIdx:]
+	withParam := insertConstructorParam(content, sigIdx, closeIdx, varName+" *service."+s.Service)
 
 	// 2. The registration line: inserted as its own line after the
 	// placeholder's registration.
@@ -563,6 +565,53 @@ func appendServerRegistration(content string, s apiServicePlan, varName string) 
 		lineEnd++ // include the newline
 	}
 	return withParam[:lineEnd] + "\t" + register + "\n" + withParam[lineEnd:], nil
+}
+
+// insertConstructorParam adds one parameter to a server constructor
+// signature. A single-line signature keeps the historical inline form; a
+// multi-line signature gains a proper parameter line, inserted before the
+// trailing server-params marker when present so component-installed
+// middleware parameters stay after it.
+func insertConstructorParam(content string, sigIdx, closeIdx int, param string) string {
+	sig := content[sigIdx:closeIdx]
+	if !strings.Contains(sig, "\n") {
+		return content[:closeIdx] + ", " + param + content[closeIdx:]
+	}
+	insertAt := strings.LastIndex(content[:closeIdx], "\n") + 1
+	if rel := strings.Index(sig, "// kratos-kit:server-params"); rel >= 0 {
+		insertAt = strings.LastIndex(content[:sigIdx+rel], "\n") + 1
+	}
+	var shifted int
+	content, shifted = ensureParamComma(content, insertAt)
+	insertAt = shifted
+	return content[:insertAt] + "\t" + param + ",\n" + content[insertAt:]
+}
+
+// ensureParamComma makes the last non-empty, non-comment line before
+// insertAt end in a comma or an open paren, so inserting a new parameter
+// line cannot trigger Go's automatic semicolon insertion or a double comma.
+// It returns the possibly rewritten content and the adjusted insertAt.
+func ensureParamComma(content string, insertAt int) (string, int) {
+	pos := insertAt
+	for pos > 0 {
+		lineBegin := strings.LastIndex(content[:pos-1], "\n") + 1
+		line := content[lineBegin : pos-1]
+		trimmed := strings.TrimSpace(line)
+		if trimmed == "" || strings.HasPrefix(trimmed, "//") {
+			pos = lineBegin
+			continue
+		}
+		if strings.HasSuffix(trimmed, ",") || strings.HasSuffix(trimmed, "(") {
+			return content, insertAt
+		}
+		at := lineBegin + len(strings.TrimRight(line, " \t"))
+		content = content[:at] + "," + content[at:]
+		if at < insertAt {
+			insertAt++
+		}
+		return content, insertAt
+	}
+	return content, insertAt
 }
 
 // layerName maps a transport to its constructor name: grpc -> GRPC, http -> HTTP.

@@ -65,6 +65,54 @@ seams = [{ target = "internal/data/data.go", marker = "providers", template = "s
 	}
 }
 
+// TestValidateSeamLayers pins the layer narrowing contract: a seam may only
+// name layers the component allows, and an empty list applies to all of them.
+func TestValidateSeamLayers(t *testing.T) {
+	base := strings.Replace(validManifest("auth"), `layers = ["service"]`, `layers = ["service", "interface"]`, 1)
+
+	scoped := base + `seams = [{ target = "internal/server/http.go", marker = "middleware", template = "seams/middleware.txt.tmpl", layers = ["interface"] }]`
+	m, err := ParseManifest([]byte(scoped))
+	if err != nil {
+		t.Fatalf("parse manifest: %v", err)
+	}
+	if err := m.Validate("auth"); err != nil {
+		t.Fatalf("validate manifest: %v", err)
+	}
+	if !m.Seams[0].AppliesTo("interface") {
+		t.Error("interface seam does not apply to interface")
+	}
+	if m.Seams[0].AppliesTo("service") {
+		t.Error("interface seam applies to service")
+	}
+
+	unscoped := base + `seams = [{ target = "internal/server/server.go", marker = "providers", template = "seams/providers.txt.tmpl" }]`
+	m, err = ParseManifest([]byte(unscoped))
+	if err != nil {
+		t.Fatalf("parse manifest: %v", err)
+	}
+	if !m.Seams[0].AppliesTo("service") || !m.Seams[0].AppliesTo("interface") {
+		t.Error("seam without layers does not apply to every component layer")
+	}
+
+	for _, tc := range []struct {
+		name string
+		body string
+	}{
+		{"invalid layer", base + `seams = [{ target = "x.go", marker = "m", template = "t", layers = ["worker"] }]`},
+		{"layer outside component", strings.Replace(validManifest("auth"), `layers = ["service"]`, `layers = ["service"]`, 1) + `seams = [{ target = "x.go", marker = "m", template = "t", layers = ["interface"] }]`},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			m, err := ParseManifest([]byte(tc.body))
+			if err != nil {
+				t.Fatalf("parse manifest: %v", err)
+			}
+			if err := m.Validate("auth"); err == nil {
+				t.Fatal("manifest with an invalid seam layer validated")
+			}
+		})
+	}
+}
+
 // TestParseManifestRejectsUnknownKeys pins strictness: a manifest with a key
 // the format does not know is an error, not silently ignored.
 func TestParseManifestRejectsUnknownKeys(t *testing.T) {

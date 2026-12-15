@@ -1,0 +1,38 @@
+# tracing — OpenTelemetry 追踪：OTLP gRPC exporter、TracerProvider 与 server 中间件。
+schema = 1
+name = "tracing"
+category = "contrib"
+layers = ["service", "interface"]
+requires = []
+description = "OpenTelemetry server tracing with an OTLP exporter, tracer provider and middleware."
+generator = ""
+modules = [
+  { path = "github.com/go-kratos/kratos/contrib/otel/v3", default = "v3.0.0-20261123032133-56cfd65deee9", min = "v3.0.0-20261123032133-56cfd65deee9" },
+  { path = "go.opentelemetry.io/otel", default = "v1.43.0", min = "v1.43.0" },
+  { path = "go.opentelemetry.io/otel/trace", default = "v1.43.0", min = "v1.43.0" },
+  { path = "go.opentelemetry.io/otel/sdk", default = "v1.43.0", min = "v1.43.0" },
+  { path = "go.opentelemetry.io/otel/exporters/otlp/otlptrace/otlptracegrpc", default = "v1.43.0", min = "v1.43.0" },
+]
+tools = []
+files = [
+  { src = "files/internal/observability/tracing.go.tmpl", dst = "internal/observability/tracing.go" },
+  { src = "files/internal/server/tracing.go.tmpl", dst = "internal/server/tracing.go" },
+]
+proto_files = [
+  { src = "proto/tracing.proto.tmpl", dst = "internal/conf/conf_tracing.proto" },
+]
+proto_fields = [
+  { message = "Bootstrap", name = "tracing", type = "Tracing", number = 5 },
+]
+seams = [
+  { target = "internal/conf/conf.proto", marker = "conf-imports", template = "seams/conf-imports.txt.tmpl" },
+  { target = "internal/conf/conf.proto", marker = "bootstrap-fields", template = "seams/conf-fields.txt.tmpl" },
+  { target = "configs/config.yaml", marker = "config-data", template = "seams/config-data.yaml.tmpl" },
+  { target = "cmd/wire.go", marker = "wire-params", template = "seams/wire-params.txt.tmpl" },
+  { target = "cmd/main.go", marker = "composition-root", template = "seams/main.txt.tmpl" },
+  { target = "internal/server/server.go", marker = "server-providers", template = "seams/server-providers.txt.tmpl" },
+  { target = "internal/server/grpc.go", marker = "server-params", template = "seams/server-params.txt.tmpl", layers = ["service"] },
+  { target = "internal/server/http.go", marker = "server-params", template = "seams/server-params.txt.tmpl", layers = ["interface"] },
+  { target = "internal/server/grpc.go", marker = "middleware-tracing", template = "seams/middleware.txt.tmpl", layers = ["service"] },
+  { target = "internal/server/http.go", marker = "middleware-tracing", template = "seams/middleware.txt.tmpl", layers = ["interface"] },
+]

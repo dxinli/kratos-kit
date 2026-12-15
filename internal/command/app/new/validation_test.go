@@ -131,7 +131,10 @@ func TestAppNewServerMatchesReferenceShape(t *testing.T) {
 			layer: layerService,
 			file:  "internal/server/grpc.go",
 			want: []string{
-				"func NewGRPCServer(c *conf.Server, svc *service.DemoService) *grpc.Server {",
+				"func NewGRPCServer(",
+				"c *conf.Server,",
+				"svc *service.DemoService,",
+				"// kratos-kit:server-params",
 				"gc := c.GetGrpc()",
 				"gc.GRPCTimeout()",
 				"grpc.Address(gc.Address)",
@@ -147,7 +150,10 @@ func TestAppNewServerMatchesReferenceShape(t *testing.T) {
 			layer: layerInterface,
 			file:  "internal/server/http.go",
 			want: []string{
-				"func NewHTTPServer(c *conf.Server, svc *service.DemoService) *http.Server {",
+				"func NewHTTPServer(",
+				"c *conf.Server,",
+				"svc *service.DemoService,",
+				"// kratos-kit:server-params",
 				"hc := c.GetHttp()",
 				"hc.HTTPTimeout()",
 				"http.Address(hc.Address)",
@@ -200,12 +206,12 @@ func TestAppNewWireComposition(t *testing.T) {
 		{
 			layer:          layerService,
 			newApp:         "func newApp(logger *slog.Logger, gs *kgrpc.Server, _ *data.Data) *kratos.App {",
-			serverProvider: "var ProviderSet = wire.NewSet(NewGRPCServer)",
+			serverProvider: "NewGRPCServer,",
 		},
 		{
 			layer:          layerInterface,
 			newApp:         "func newApp(logger *slog.Logger, hs *khttp.Server, _ *data.Data) *kratos.App {",
-			serverProvider: "var ProviderSet = wire.NewSet(NewHTTPServer)",
+			serverProvider: "NewHTTPServer,",
 		},
 	}
 	for _, tc := range cases {
@@ -224,8 +230,9 @@ func TestAppNewWireComposition(t *testing.T) {
 
 			server := apptest.MustRead(t, filepath.Join(appDir, "internal", "server", "server.go"))
 			apptest.AssertContains(t, server, tc.serverProvider)
+			apptest.AssertContains(t, server, "// kratos-kit:server-providers")
 			apptest.AssertNotContains(t, server, "NewApp")
-			apptest.AssertNotContains(t, server, "kratos")
+			apptest.AssertNotContains(t, server, "github.com/go-kratos/kratos")
 
 			data := apptest.MustRead(t, filepath.Join(appDir, "internal", "data", "data.go"))
 			apptest.AssertContains(t, data, "var ProviderSet = wire.NewSet(")

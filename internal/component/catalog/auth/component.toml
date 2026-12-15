@@ -1,0 +1,33 @@
+# auth — JWT 认证中间件：HS256 共享密钥，健康检查与反射端点始终放行。
+schema = 1
+name = "auth"
+category = "contrib"
+layers = ["service", "interface"]
+requires = []
+description = "JWT bearer authentication middleware (HS256) with health and reflection bypass."
+generator = ""
+modules = [
+  { path = "github.com/go-kratos/kratos/contrib/middleware/jwt/v3", default = "v3.0.0-20261123032133-56cfd65deee9", min = "v3.0.0-20261123032133-56cfd65deee9" },
+  { path = "github.com/golang-jwt/jwt/v5", default = "v5.3.1", min = "v5.3.1" },
+]
+tools = []
+files = [
+  { src = "files/internal/server/auth.go.tmpl", dst = "internal/server/auth.go" },
+]
+proto_files = [
+  { src = "proto/auth.proto.tmpl", dst = "internal/conf/conf_auth.proto" },
+]
+proto_fields = [
+  { message = "Bootstrap", name = "auth", type = "Auth", number = 4 },
+]
+seams = [
+  { target = "internal/conf/conf.proto", marker = "conf-imports", template = "seams/conf-imports.txt.tmpl" },
+  { target = "internal/conf/conf.proto", marker = "bootstrap-fields", template = "seams/conf-fields.txt.tmpl" },
+  { target = "configs/config.yaml", marker = "config-data", template = "seams/config-data.yaml.tmpl" },
+  { target = "cmd/wire.go", marker = "wire-params", template = "seams/wire-params.txt.tmpl" },
+  { target = "cmd/main.go", marker = "composition-root", template = "seams/main.txt.tmpl" },
+  { target = "internal/server/grpc.go", marker = "server-params", template = "seams/server-params.txt.tmpl", layers = ["service"] },
+  { target = "internal/server/http.go", marker = "server-params", template = "seams/server-params.txt.tmpl", layers = ["interface"] },
+  { target = "internal/server/grpc.go", marker = "middleware-auth", template = "seams/middleware.txt.tmpl", layers = ["service"] },
+  { target = "internal/server/http.go", marker = "middleware-auth", template = "seams/middleware.txt.tmpl", layers = ["interface"] },
+]
