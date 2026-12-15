@@ -538,7 +538,6 @@ func appendServerRegistration(content string, s apiServicePlan, varName string) 
 			depth--
 			if depth == 0 {
 				closeIdx = i
-				break
 			}
 		}
 		if closeIdx >= 0 {

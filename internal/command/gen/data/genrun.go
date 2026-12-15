@@ -683,7 +683,7 @@ func mergeGoImports(content string, paths []string) string {
 			var b strings.Builder
 			b.WriteString("import (")
 			for _, p := range paths {
-				b.WriteString("\n\t\"" + p + "\"")
+				fmt.Fprintf(&b, "\n\t\"%s\"", p)
 			}
 			b.WriteString("\n)")
 			out = append([]string{b.String()}, out...)

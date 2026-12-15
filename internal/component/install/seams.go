@@ -81,10 +81,10 @@ func mergeImports(lines []string, imports map[string]bool) []string {
 				path := strings.Trim(rest, `"`)
 				var b strings.Builder
 				b.WriteString("import (")
-				b.WriteString("\n\t\"" + path + "\"")
+				fmt.Fprintf(&b, "\n\t\"%s\"", path)
 				for _, p := range sortedKeys(imports) {
 					if p != path {
-						b.WriteString("\n\t\"" + p + "\"")
+						fmt.Fprintf(&b, "\n\t\"%s\"", p)
 					}
 				}
 				b.WriteString("\n)")
@@ -97,7 +97,7 @@ func mergeImports(lines []string, imports map[string]bool) []string {
 			var b strings.Builder
 			b.WriteString("import (")
 			for _, path := range sortedKeys(imports) {
-				b.WriteString("\n\t\"" + path + "\"")
+				fmt.Fprintf(&b, "\n\t\"%s\"", path)
 			}
 			b.WriteString("\n)")
 			out = append([]string{b.String()}, out...)

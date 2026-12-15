@@ -53,7 +53,7 @@ func Render(appName, module string, repo bizrepo.Interface) (string, error) {
 		b.WriteString("import \"google/protobuf/timestamp.proto\";\n")
 	}
 	b.WriteString("import \"google/protobuf/field_mask.proto\";\n")
-	b.WriteString("\noption go_package = \"" + module + "/api/" + appName + "/v1;v1\";\n\n")
+	fmt.Fprintf(&b, "\noption go_package = \"%s/api/%s/v1;v1\";\n\n", module, appName)
 
 	fmt.Fprintf(&b, "// %s 是 %s 的标准 CRUD 契约：Create / Get / List / Update / Delete，\n", entity, entity)
 	fmt.Fprintf(&b, "// 每条 rpc 的 // repo: 注解指向 biz/repo.go 的 %s.%s，service 层按注解\n", repo.Name, crudRepoMethod(entity))

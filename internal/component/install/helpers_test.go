@@ -586,7 +586,8 @@ func treeSnapshot(t *testing.T, root string) string {
 		for _, entry := range entries {
 			path := filepath.Join(dir, entry.Name())
 			if entry.IsDir() {
-				b.WriteString(path + "/\n")
+				b.WriteString(path)
+				b.WriteString("/\n")
 				walk(path)
 				continue
 			}
@@ -594,7 +595,7 @@ func treeSnapshot(t *testing.T, root string) string {
 			if err != nil {
 				continue
 			}
-			b.WriteString(path + "=" + fmt.Sprintf("%x", sha256Hex(data)) + "\n")
+			fmt.Fprintf(&b, "%s=%x\n", path, sha256Hex(data))
 		}
 	}
 	walk(root)

@@ -44,6 +44,7 @@
 - 批量 `gen data <app> --all`、`gen proto <app> --all`、`gen api <app> --all`：按表/Repo/service 排序；只补缺失；不覆盖已有实现；`app component add` 同样追加式、幂等。
 - 复杂业务只出可编译骨架，不生成业务逻辑。
 - 外部组件：v1 不暴露 `--from`；`source/ref/commit` 字段与协议保留；启用门槛见 ADR-0003（受信来源、钉死 commit、staging diff + 显式 apply、禁止 hooks/外部生成器、路径校验）。
+- 本地诊断（提交前必跑，不接入 CI 门禁）：`gofmt -l .` 输出为空；`go vet ./...` 通过；`gopls check $(git ls-files '*.go')` 无 warning（新增代码不得留下 `writestring`、SA4000 等 gopls 默认分析器告警；用 `gopls check -severity=hint $(git ls-files '*.go')` 审视拼接、循环、现代化等性能建议）；`golangci-lint run ./...` 本次改动不得新增 errcheck / staticcheck / unused 问题；`go test -race ./...` 无竞态。性能敏感路径用 `go test -bench=. -benchmem -run=^$` 或 pprof 对比，避免循环内字符串拼接与多余分配。
 - 布局/架构决策写 `docs/adr/`；需求变更改 `docs/REQUIREMENTS.md`，术语变更改 `GLOSSARY.md`，约束变更改本文件。
 
 ## Agent skills

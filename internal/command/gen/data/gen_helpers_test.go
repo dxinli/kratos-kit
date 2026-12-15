@@ -1,6 +1,7 @@
 package data
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -121,7 +122,7 @@ func genFileSnapshot(t *testing.T, root string, rels ...string) string {
 		if err != nil {
 			t.Fatalf("read %s: %v", rel, err)
 		}
-		b.WriteString(rel + "=" + string(data) + "\n")
+		fmt.Fprintf(&b, "%s=%s\n", rel, data)
 	}
 	return b.String()
 }
@@ -146,7 +147,7 @@ func genTreeSnapshot(t *testing.T, root string) string {
 		if err != nil {
 			return err
 		}
-		b.WriteString(filepath.ToSlash(rel) + "=" + string(data) + "\n")
+		fmt.Fprintf(&b, "%s=%s\n", filepath.ToSlash(rel), data)
 		return nil
 	})
 	if err != nil {
@@ -163,12 +164,16 @@ func diffTrees(t *testing.T, before, after string) string {
 	afterLines := strings.Split(after, "\n")
 	for _, line := range afterLines {
 		if !containsStr(beforeLines, line) && line != "" {
-			b.WriteString("+ " + line + "\n")
+			b.WriteString("+ ")
+			b.WriteString(line)
+			b.WriteString("\n")
 		}
 	}
 	for _, line := range beforeLines {
 		if !containsStr(afterLines, line) && line != "" {
-			b.WriteString("- " + line + "\n")
+			b.WriteString("- ")
+			b.WriteString(line)
+			b.WriteString("\n")
 		}
 	}
 	return b.String()

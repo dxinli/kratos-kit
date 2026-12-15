@@ -41,7 +41,7 @@ func renderBizUsecaseMethods(s apiServicePlan, repo bizrepo.Interface) []string 
 			continue
 		}
 		var b strings.Builder
-		b.WriteString("// " + rpc.Name + " " + rpcDoc(rpc) + "\n")
+		fmt.Fprintf(&b, "// %s %s\n", rpc.Name, rpcDoc(rpc))
 		fmt.Fprintf(&b, "func (uc *%sUsecase) %s(ctx context.Context%s) %s {\n", s.Base, rpc.Name, argsDecl(method), trimmedResults(method))
 		fmt.Fprintf(&b, "\treturn uc.repo.%s(ctx", method.Name)
 		for _, arg := range method.Args {
@@ -87,7 +87,7 @@ func renderServiceHeader(s apiServicePlan, repo bizrepo.Interface) string {
 	b.WriteString("package service\n\n")
 	b.WriteString("import (\n")
 	for _, imp := range imports {
-		b.WriteString("\t" + imp + "\n")
+		fmt.Fprintf(&b, "\t%s\n", imp)
 	}
 	b.WriteString(")\n\n")
 	fmt.Fprintf(&b, "// %s 实现生成的传输接口。\n", s.Service)
@@ -115,7 +115,9 @@ func renderServiceMethods(s apiServicePlan, repo bizrepo.Interface) ([]string, e
 			return nil, fmt.Errorf("annotation target %s no longer resolves", rpc.Annotation)
 		}
 		var b strings.Builder
-		renderAnnotatedHandler(&b, s, rpc, repo, entities)
+		if err := renderAnnotatedHandler(&b, s, rpc, repo, entities); err != nil {
+			return nil, err
+		}
 		blocks = append(blocks, b.String())
 	}
 	for _, name := range sortedKeys(entities) {
@@ -139,7 +141,7 @@ func renderAnnotatedHandler(b *strings.Builder, s apiServicePlan, rpc apiRPCPlan
 	req := s.Messages[rpc.Request]
 	resp := s.Messages[rpc.Response]
 
-	b.WriteString("// " + rpc.Name + " " + rpcDoc(rpc) + "\n")
+	fmt.Fprintf(b, "// %s %s\n", rpc.Name, rpcDoc(rpc))
 	fmt.Fprintf(b, "func (s *%s) %s(ctx context.Context, req *v1.%s) (*v1.%s, error) {\n", s.Service, rpc.Name, rpc.Request, rpc.Response)
 
 	switch verbKind(rpc.Name) {
@@ -152,7 +154,7 @@ func renderAnnotatedHandler(b *strings.Builder, s apiServicePlan, rpc apiRPCPlan
 			entities[msg] = struct{}{}
 			fmt.Fprintf(b, "\treturn &v1.%s{%s: %sToProto(m)}, nil\n", rpc.Response, naming.GoFieldName(resp[0].Name), naming.LowerFirst(msg))
 		} else {
-			b.WriteString("\treturn &v1." + rpc.Response + "{}, nil\n")
+			fmt.Fprintf(b, "\treturn &v1.%s{}, nil\n", rpc.Response)
 		}
 	case "create":
 		if msg := entityMessageNameOf(s, rpc); msg != "" {
@@ -163,23 +165,23 @@ func renderAnnotatedHandler(b *strings.Builder, s apiServicePlan, rpc apiRPCPlan
 			if len(resp) > 0 && isEntityMessageField(resp[0]) && strings.TrimPrefix(resp[0].Type, ".") == msg {
 				fmt.Fprintf(b, "\treturn &v1.%s{%s: %sToProto(m)}, nil\n", rpc.Response, naming.GoFieldName(resp[0].Name), naming.LowerFirst(msg))
 			} else {
-				b.WriteString("\treturn &v1." + rpc.Response + "{}, nil\n")
+				fmt.Fprintf(b, "\treturn &v1.%s{}, nil\n", rpc.Response)
 			}
 		} else {
 			fmt.Fprintf(b, "\tif err := s.uc.%s(ctx); err != nil {\n", rpc.Name)
 			b.WriteString("\t\treturn nil, err\n\t}\n")
-			b.WriteString("\treturn &v1." + rpc.Response + "{}, nil\n")
+			fmt.Fprintf(b, "\treturn &v1.%s{}, nil\n", rpc.Response)
 		}
 	case "list":
-		b.WriteString("\tpage, err := s.uc." + rpc.Name + "(ctx, req.GetPageSize(), req.GetPageToken())\n")
+		fmt.Fprintf(b, "\tpage, err := s.uc.%s(ctx, req.GetPageSize(), req.GetPageToken())\n", rpc.Name)
 		b.WriteString("\tif err != nil {\n\t\treturn nil, err\n\t}\n")
 		if msg := responseEntityName(resp); msg != "" {
 			entities[msg] = struct{}{}
-			b.WriteString("\titems := make([]*v1." + msg + ", 0, len(page.Items))\n")
-			b.WriteString("\tfor i := range page.Items {\n\t\titems = append(items, " + naming.LowerFirst(msg) + "ToProto(&page.Items[i]))\n\t}\n")
+			fmt.Fprintf(b, "\titems := make([]*v1.%s, 0, len(page.Items))\n", msg)
+			fmt.Fprintf(b, "\tfor i := range page.Items {\n\t\titems = append(items, %sToProto(&page.Items[i]))\n\t}\n", naming.LowerFirst(msg))
 			fmt.Fprintf(b, "\treturn &v1.%s{Items: items, NextToken: page.NextToken}, nil\n", rpc.Response)
 		} else {
-			b.WriteString("\treturn &v1." + rpc.Response + "{}, nil\n")
+			fmt.Fprintf(b, "\treturn &v1.%s{}, nil\n", rpc.Response)
 		}
 	case "update":
 		if hasGetRPC(s) {
@@ -188,27 +190,27 @@ func renderAnnotatedHandler(b *strings.Builder, s apiServicePlan, rpc apiRPCPlan
 			if idField.Name != "" && idField.Name != req[0].Name {
 				idExpr = "req." + naming.GoGetterName(idField.Name) + "()"
 			}
-			b.WriteString("\tm, err := s.uc.Get" + s.Base + "(ctx, " + idExpr + ")\n")
+			fmt.Fprintf(b, "\tm, err := s.uc.Get%s(ctx, %s)\n", s.Base, idExpr)
 			b.WriteString("\tif err != nil {\n\t\treturn nil, err\n\t}\n")
-			b.WriteString("\t" + maskApplierName(s.Base) + "(m, req." + naming.GoGetterName(req[0].Name) + "(), req.GetUpdateMask().GetPaths())\n")
+			fmt.Fprintf(b, "\t%s(m, req.%s(), req.GetUpdateMask().GetPaths())\n", maskApplierName(s.Base), naming.GoGetterName(req[0].Name))
 			fmt.Fprintf(b, "\tif err := s.uc.%s(ctx, m); err != nil {\n", rpc.Name)
 			b.WriteString("\t\treturn nil, err\n\t}\n")
 			if msg := wrappedMessageName(s, rpc); msg != "" {
 				entities[msg] = struct{}{}
 				fmt.Fprintf(b, "\treturn &v1.%s{%s: %sToProto(m)}, nil\n", rpc.Response, naming.GoFieldName(resp[0].Name), naming.LowerFirst(msg))
 			} else {
-				b.WriteString("\treturn &v1." + rpc.Response + "{}, nil\n")
+				fmt.Fprintf(b, "\treturn &v1.%s{}, nil\n", rpc.Response)
 			}
 		} else {
 			b.WriteString("\t// TODO 手写业务：Update 无对应的 Get 用例时由调用方补全。\n")
-			b.WriteString("\treturn &v1." + rpc.Response + "{}, nil\n")
+			fmt.Fprintf(b, "\treturn &v1.%s{}, nil\n", rpc.Response)
 		}
 	case "delete":
 		arg := firstArgName(method)
 		field := argReqField(req, arg)
 		fmt.Fprintf(b, "\tif err := s.uc.%s(ctx, req.%s()); err != nil {\n", rpc.Name, naming.GoGetterName(field.Name))
 		b.WriteString("\t\treturn nil, err\n\t}\n")
-		b.WriteString("\treturn &v1." + rpc.Response + "{}, nil\n")
+		fmt.Fprintf(b, "\treturn &v1.%s{}, nil\n", rpc.Response)
 	default:
 		// Annotated but non-CRUD: the chain calls the Repo through the usecase.
 		args := []string{}
@@ -219,7 +221,7 @@ func renderAnnotatedHandler(b *strings.Builder, s apiServicePlan, rpc apiRPCPlan
 		}
 		fmt.Fprintf(b, "\t_, err := s.uc.%s(ctx%s)\n", rpc.Name, strings.Join(args, ", "))
 		b.WriteString("\tif err != nil {\n\t\treturn nil, err\n\t}\n")
-		b.WriteString("\treturn &v1." + rpc.Response + "{}, nil\n")
+		fmt.Fprintf(b, "\treturn &v1.%s{}, nil\n", rpc.Response)
 	}
 	b.WriteString("}\n\n")
 	return nil
@@ -268,20 +270,20 @@ func renderConverters(message string, fields []proto.Field, entityFields []bizre
 	}
 	var b strings.Builder
 	entity := naming.LowerFirst(message)
-	b.WriteString("// " + message + "ToProto 把领域结构转换为契约实体。\n")
+	fmt.Fprintf(&b, "// %sToProto 把领域结构转换为契约实体。\n", message)
 	fmt.Fprintf(&b, "func %sToProto(m *biz.%s) *v1.%s {\n", entity, message, message)
 	b.WriteString("\tif m == nil {\n\t\treturn nil\n\t}\n")
-	b.WriteString("\tout := &v1." + message + "{}\n")
+	fmt.Fprintf(&b, "\tout := &v1.%s{}\n", message)
 	for _, field := range fields {
 		assignToProto(&b, field, entityFields, "out")
 	}
 	b.WriteString("\treturn out\n")
 	b.WriteString("}\n\n")
 
-	b.WriteString("// " + message + "FromProto 把契约实体转换为领域结构。\n")
+	fmt.Fprintf(&b, "// %sFromProto 把契约实体转换为领域结构。\n", message)
 	fmt.Fprintf(&b, "func %sFromProto(p *v1.%s) *biz.%s {\n", entity, message, message)
 	b.WriteString("\tif p == nil {\n\t\treturn nil\n\t}\n")
-	b.WriteString("\tout := &biz." + message + "{}\n")
+	fmt.Fprintf(&b, "\tout := &biz.%s{}\n", message)
 	for _, field := range fields {
 		assignFromProto(&b, field, entityFields, "out")
 	}
@@ -319,11 +321,11 @@ func assignToProto(b *strings.Builder, field proto.Field, entityFields []bizrepo
 	case "*string", "*bool", "*int32", "*int64":
 		// Nullable scalars keep their pointers: a nil biz field stays the
 		// proto zero value.
-		b.WriteString("\tif m." + goName + " != nil {\n\t\t" + fieldPath + " = *m." + goName + "\n\t}\n")
+		fmt.Fprintf(b, "\tif m.%s != nil {\n\t\t%s = *m.%s\n\t}\n", goName, fieldPath, goName)
 	case "*time.Time":
-		b.WriteString("\tif m." + goName + " != nil {\n\t\t" + fieldPath + " = timestamppb.New(*m." + goName + ")\n\t}\n")
+		fmt.Fprintf(b, "\tif m.%s != nil {\n\t\t%s = timestamppb.New(*m.%s)\n\t}\n", goName, fieldPath, goName)
 	default:
-		b.WriteString("\t" + fieldPath + " = m." + goName + "\n")
+		fmt.Fprintf(b, "\t%s = m.%s\n", fieldPath, goName)
 	}
 }
 
@@ -334,13 +336,13 @@ func assignFromProto(b *strings.Builder, field proto.Field, entityFields []bizre
 	expr := target + "." + goName + " = p." + naming.GoGetterName(field.Name) + "()"
 	switch goType {
 	case "*string":
-		b.WriteString("\tv := p." + naming.GoGetterName(field.Name) + "()\n\t" + target + "." + goName + " = &v\n")
+		fmt.Fprintf(b, "\tv := p.%s()\n\t%s.%s = &v\n", naming.GoGetterName(field.Name), target, goName)
 	case "*bool", "*int32", "*int64":
-		b.WriteString("\tval := p." + naming.GoGetterName(field.Name) + "()\n\t" + target + "." + goName + " = &val\n")
+		fmt.Fprintf(b, "\tval := p.%s()\n\t%s.%s = &val\n", naming.GoGetterName(field.Name), target, goName)
 	case "*time.Time":
-		b.WriteString("\tif ts := p." + naming.GoGetterName(field.Name) + "(); ts != nil {\n\t\tt := ts.AsTime()\n\t\t" + target + "." + goName + " = &t\n\t}\n")
+		fmt.Fprintf(b, "\tif ts := p.%s(); ts != nil {\n\t\tt := ts.AsTime()\n\t\t%s.%s = &t\n\t}\n", naming.GoGetterName(field.Name), target, goName)
 	default:
-		b.WriteString("\t" + expr + "\n")
+		fmt.Fprintf(b, "\t%s\n", expr)
 	}
 }
 
@@ -492,10 +494,10 @@ func renderBizSkeleton(s apiServicePlan) (string, error) {
 	fmt.Fprintf(&b, "// New%sUsecase 装配用例。\n", s.Base)
 	fmt.Fprintf(&b, "func New%sUsecase() *%sUsecase { return &%sUsecase{} }\n\n", s.Base, s.Base, s.Base)
 	for _, rpc := range s.RPCs {
-		b.WriteString("// " + rpc.Name + " TODO 手写业务。\n")
+		fmt.Fprintf(&b, "// %s TODO 手写业务。\n", rpc.Name)
 		results := skeletonResultTypes(s.Messages[rpc.Response])
 		fmt.Fprintf(&b, "func (uc *%sUsecase) %s(ctx context.Context%s) (%s) {\n", s.Base, rpc.Name, skeletonArgs(s.Messages[rpc.Request]), skeletonResult(results))
-		b.WriteString("\t// TODO 手写业务。\n\treturn " + skeletonReturn(results) + "\n")
+		fmt.Fprintf(&b, "\t// TODO 手写业务。\n\treturn %s\n", skeletonReturn(results))
 		b.WriteString("}\n\n")
 	}
 	return b.String(), nil
@@ -585,9 +587,9 @@ func renderServiceSkeleton(s apiServicePlan) (string, error) {
 	fmt.Fprintf(&b, "\treturn &%s{uc: uc}\n", s.Service)
 	b.WriteString("}\n\n")
 	for _, rpc := range s.RPCs {
-		b.WriteString("// " + rpc.Name + " TODO 手写业务。\n")
+		fmt.Fprintf(&b, "// %s TODO 手写业务。\n", rpc.Name)
 		fmt.Fprintf(&b, "func (s *%s) %s(ctx context.Context, req *v1.%s) (*v1.%s, error) {\n", s.Service, rpc.Name, rpc.Request, rpc.Response)
-		b.WriteString("\t// TODO 手写业务：调用 biz." + s.Base + "Usecase。" + rpc.Name + "。\n")
+		fmt.Fprintf(&b, "\t// TODO 手写业务：调用 biz.%sUsecase。%s。\n", s.Base, rpc.Name)
 		fmt.Fprintf(&b, "\treturn &v1.%s{}, nil\n", rpc.Response)
 		b.WriteString("}\n\n")
 	}
@@ -609,17 +611,17 @@ func renderUpdateMaskApplier(entity string, fields []proto.Field, entityFields [
 		protoName := protoFieldName(field)
 		switch goTypeOf(entityFields, field.Name) {
 		case "*string":
-			b.WriteString("		case \"" + field.Name + "\":\n")
-			b.WriteString("			if patch." + protoName + " != \"\" {\n				e := patch." + protoName + "\n				m." + bizName + " = &e\n			}\n")
+			fmt.Fprintf(&b, "\t\tcase \"%s\":\n", field.Name)
+			fmt.Fprintf(&b, "\t\t\tif patch.%s != \"\" {\n\t\t\t\te := patch.%s\n\t\t\t\tm.%s = &e\n\t\t\t}\n", protoName, protoName, bizName)
 		case "*bool", "*int32", "*int64":
-			b.WriteString("		case \"" + field.Name + "\":\n")
-			b.WriteString("			if patch." + protoName + " {\n				e := patch." + protoName + "\n				m." + bizName + " = &e\n			}\n")
+			fmt.Fprintf(&b, "\t\tcase \"%s\":\n", field.Name)
+			fmt.Fprintf(&b, "\t\t\tif patch.%s {\n\t\t\t\te := patch.%s\n\t\t\t\tm.%s = &e\n\t\t\t}\n", protoName, protoName, bizName)
 		case "*time.Time":
-			b.WriteString("		case \"" + field.Name + "\":\n")
-			b.WriteString("			if ts := patch." + protoName + "; ts != nil {\n				t := ts.AsTime()\n				m." + bizName + " = &t\n			}\n")
+			fmt.Fprintf(&b, "\t\tcase \"%s\":\n", field.Name)
+			fmt.Fprintf(&b, "\t\t\tif ts := patch.%s; ts != nil {\n\t\t\t\tt := ts.AsTime()\n\t\t\t\tm.%s = &t\n\t\t\t}\n", protoName, bizName)
 		default:
-			b.WriteString("		case \"" + field.Name + "\":\n")
-			b.WriteString("			m." + bizName + " = patch." + protoName + "\n")
+			fmt.Fprintf(&b, "\t\tcase \"%s\":\n", field.Name)
+			fmt.Fprintf(&b, "\t\t\tm.%s = patch.%s\n", bizName, protoName)
 		}
 	}
 	b.WriteString("		}\n	}\n")

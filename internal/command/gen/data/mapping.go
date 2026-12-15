@@ -186,6 +186,6 @@ func placeholders(n int) string {
 // queries are stable regardless of declaration order collisions.
 func sortedModelColumns(cols []modelColumn) []modelColumn {
 	out := append([]modelColumn(nil), cols...)
-	sort.SliceStable(out, func(i, j int) bool { return out[i].Name < out[i].Name })
+	sort.SliceStable(out, func(i, j int) bool { return out[i].Name < out[j].Name })
 	return out
 }

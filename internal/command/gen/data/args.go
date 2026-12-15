@@ -78,7 +78,7 @@ func renderCreate(p tablePlan) (args string, call string) {
 		}
 		expr := argExpr(c, "m."+naming.GoFieldName(c.Name))
 		exprs = append(exprs, expr)
-		b.WriteString("\t\t" + naming.GoFieldName(c.Name) + ": " + expr + ",\n")
+		fmt.Fprintf(&b, "\t\t%s: %s,\n", naming.GoFieldName(c.Name), expr)
 	}
 	if len(exprs) <= 1 {
 		return "", strings.Join(exprs, ", ")
@@ -96,7 +96,7 @@ func renderUpdate(p tablePlan) (args string, call string) {
 		}
 		expr := argExpr(c, "m."+naming.GoFieldName(c.Name))
 		exprs = append(exprs, expr)
-		b.WriteString("\t\t" + naming.GoFieldName(c.Name) + ": " + expr + ",\n")
+		fmt.Fprintf(&b, "\t\t%s: %s,\n", naming.GoFieldName(c.Name), expr)
 	}
 	if len(exprs) <= 1 {
 		return "", strings.Join(exprs, ", ")
@@ -109,7 +109,7 @@ func renderUpdate(p tablePlan) (args string, call string) {
 func renderBizFields(p tablePlan) string {
 	var b strings.Builder
 	for _, c := range p.cols {
-		b.WriteString("\t\t" + naming.GoFieldName(c.Name) + ": " + conversionExpr(c, "row."+naming.GoFieldName(c.Name)) + ",\n")
+		fmt.Fprintf(&b, "\t\t%s: %s,\n", naming.GoFieldName(c.Name), conversionExpr(c, "row."+naming.GoFieldName(c.Name)))
 	}
 	return b.String()
 }
