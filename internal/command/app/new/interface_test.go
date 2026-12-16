@@ -73,7 +73,7 @@ func TestNewInterfaceGeneratesSkeleton(t *testing.T) {
 	httpServer := apptest.MustRead(t, filepath.Join(root, "app", "interface", "demo", "internal", "server", "http.go"))
 	apptest.AssertContains(t, httpServer, "v1.RegisterDemoHTTPServer(srv, svc)")
 	apptest.AssertContains(t, httpServer, `srv.HandleFunc("/healthz"`)
-	apptest.AssertContains(t, httpServer, "validation.Middleware()")
+	apptest.AssertContains(t, httpServer, "validationMiddleware()")
 	apptest.AssertContains(t, httpServer, `hc.HTTPTimeout()`)
 	apptest.AssertContains(t, httpServer, "http.StatusOK")
 

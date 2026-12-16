@@ -1,6 +1,6 @@
 version: v2
 # api 模块的 Go 生成模板：Go / gRPC / HTTP。
-# 校验规则（buf.validate CEL）不生成代码：protovalidate-go 在运行时读 descriptor 执行；接入点是 pkg/validation 的中间件。
+# 校验规则（buf.validate CEL）不生成代码：protovalidate-go 在运行时读 descriptor 执行；接入点是应用骨架 internal/server 的 validationMiddleware。
 inputs:
   # 只取 api 模块；缺失会把 app 模块的 conf.proto 错位生成到 api 下。
   - directory: api

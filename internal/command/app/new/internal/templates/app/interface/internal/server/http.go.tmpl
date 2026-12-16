@@ -7,7 +7,6 @@ import (
 	v1 "{{.Module}}/api/{{.Name}}/v1"
 	"{{.Module}}/app/{{.Layer}}/{{.Name}}/internal/conf"
 	"{{.Module}}/app/{{.Layer}}/{{.Name}}/internal/service"
-	"{{.Module}}/pkg/validation"
 
 	"github.com/go-kratos/kratos/v3/middleware/recovery"
 	"github.com/go-kratos/kratos/v3/transport/http"
@@ -33,7 +32,7 @@ func NewHTTPServer(
 			// kratos-kit:middleware-tracing
 			// kratos-kit:middleware-logging
 			// kratos-kit:middleware-auth
-			validation.Middleware(),
+			validationMiddleware(),
 		),
 	)
 	v1.Register{{.PascalName}}HTTPServer(srv, svc)

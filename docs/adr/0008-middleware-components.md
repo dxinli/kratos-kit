@@ -6,7 +6,7 @@
 
 1. **中间件不是组件**：`GLOSSARY` 的“中间件”条目保持原义；组件是用户可见的安装单元，中间件是组件安装的实现细节。
 2. **三个内置中间件组件**：`logging`（Kratos core logging，复用 main 的 `*slog.Logger`）、`tracing`（Kratos contrib otel + OTel SDK OTLP）、`auth`（Kratos contrib JWT，HS256）。三者都允许 service / interface。
-3. **固定语义槽位**：两层 server 模板在 `recovery.Recovery()` 与 `validation.Middleware()` 之间预留三个标记：
+3. **固定语义槽位**：两层 server 模板在 `recovery.Recovery()` 与 `validationMiddleware()` 之间预留三个标记：
    `// kratos-kit:middleware-tracing` → `// kratos-kit:middleware-logging` → `// kratos-kit:middleware-auth`。
    组件只在自己的槽位追加一行中间件调用，链顺序固定为 recovery → tracing → logging → auth → validation，不随安装先后变化。
 4. **构造器参数缝**：server 构造器改为多行签名，参数列表末尾带 `// kratos-kit:server-params`；组件把配置/provider 参数追加在标记之后。`gen api` 把 service 参数插在标记之前，保持组件参数的位置。

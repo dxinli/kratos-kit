@@ -279,26 +279,6 @@ plugins:
     out: api
     opt: paths=source_relative
 `)
-	writeGenTestFile(t, root, "pkg/validation/validation.go", `// Package validation wires protovalidate into the Kratos validation middleware.
-package validation
-
-import (
-	"buf.build/go/protovalidate"
-	"github.com/go-kratos/kratos/v3/middleware"
-	"github.com/go-kratos/kratos/v3/middleware/validate"
-	"google.golang.org/protobuf/proto"
-)
-
-// Middleware runs the buf.validate CEL rules declared in the proto.
-func Middleware() middleware.Middleware {
-	return validate.Validator(func(v any) error {
-		if msg, ok := v.(proto.Message); ok {
-			return protovalidate.Validate(msg)
-		}
-		return nil
-	})
-}
-`)
 	writeGenTestFile(t, root, filepath.Join("api", "fulfillment", "v1", "store.proto"), `syntax = "proto3";
 
 package fulfillment.v1;
@@ -354,6 +334,20 @@ message PingRequest {
 message PingResponse {
   string msg = 1;
 }
+`)
+	// Mirror the layout baseline anchor so tidy keeps the app skeleton's
+	// runtime dependencies before the first app exists.
+	writeGenTestFile(t, root, "pkg/baseline.go", `package pkg
+
+import (
+	_ "buf.build/gen/go/bufbuild/protovalidate/protocolbuffers/go/buf/validate"
+	_ "buf.build/go/protovalidate"
+	_ "github.com/go-kratos/kratos/v3"
+	_ "github.com/google/wire"
+	_ "google.golang.org/genproto/googleapis/api/annotations"
+	_ "google.golang.org/grpc"
+	_ "google.golang.org/protobuf/proto"
+)
 `)
 }
 

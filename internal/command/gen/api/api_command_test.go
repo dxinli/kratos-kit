@@ -24,7 +24,6 @@ func newAPIServiceProject(t *testing.T) string {
 	writeGenTestFile(t, root, "buf.yaml", "version: v2\nmodules:\n  - path: .\ndeps:\n  - buf.build/bufbuild/protovalidate\n  - buf.build/googleapis/googleapis\n")
 	writeGenTestFile(t, root, "buf.gen.yaml", "version: v2\nplugins:\n  - local: protoc-gen-go\n    out: .\n    opt: paths=source_relative\n  - local: protoc-gen-go-grpc\n    out: .\n    opt: paths=source_relative\n")
 	writeGenTestFile(t, root, "buf.gen.config.yaml", "version: v2\nplugins:\n  - local: protoc-gen-go\n    out: .\n    opt: paths=source_relative\n")
-	writeGenTestFile(t, root, "pkg/validation/validation.go", "// Package validation wires protovalidate into the Kratos validation middleware.\npackage validation\n\nimport (\n\t\"buf.build/go/protovalidate\"\n\t\"github.com/go-kratos/kratos/v3/middleware\"\n\t\"github.com/go-kratos/kratos/v3/middleware/validate\"\n\t\"google.golang.org/protobuf/proto\"\n)\n\n// Middleware runs the buf.validate CEL rules declared in the proto.\nfunc Middleware() middleware.Middleware {\n\treturn validate.Validator(func(v any) error {\n\t\tif msg, ok := v.(proto.Message); ok {\n\t\t\treturn protovalidate.Validate(msg)\n\t\t}\n\t\treturn nil\n\t})\n}\n")
 	appDir := filepath.Join("app", "service", "fulfillment")
 	writeGenTestFile(t, root, filepath.Join(appDir, "cmd", "main.go"), apiMainFixture)
 	writeGenTestFile(t, root, filepath.Join(appDir, "cmd", "wire.go"), apiWireFixture)
@@ -210,10 +209,8 @@ import (
 	v1 "` + genModule + `/api/fulfillment/v1"
 	"` + genModule + `/app/service/fulfillment/internal/conf"
 	"` + genModule + `/app/service/fulfillment/internal/service"
-	"` + genModule + `/pkg/validation"
 
 	"github.com/go-kratos/kratos/v3/middleware/recovery"
-	"github.com/go-kratos/kratos/v3/middleware/validate"
 	"github.com/go-kratos/kratos/v3/transport/grpc"
 )
 
@@ -225,7 +222,7 @@ func NewGRPCServer(c *conf.Server, svc *service.FulfillmentService) *grpc.Server
 		grpc.Network(gc.Network),
 		grpc.Middleware(
 			recovery.Recovery(),
-			validation.Middleware(),
+			validationMiddleware(),
 		),
 	)
 	v1.RegisterFulfillmentServer(srv, svc)
@@ -445,10 +442,8 @@ import (
 	v1 "` + genModule + `/api/staff/v1"
 	"` + genModule + `/app/interface/staff/internal/conf"
 	"` + genModule + `/app/interface/staff/internal/service"
-	"` + genModule + `/pkg/validation"
 
 	"github.com/go-kratos/kratos/v3/middleware/recovery"
-	"github.com/go-kratos/kratos/v3/middleware/validate"
 	"github.com/go-kratos/kratos/v3/transport/http"
 )
 
@@ -460,7 +455,7 @@ func NewHTTPServer(c *conf.Server, svc *service.StaffService) *http.Server {
 		http.Network(hc.Network),
 		http.Middleware(
 			recovery.Recovery(),
-			validation.Middleware(),
+			validationMiddleware(),
 		),
 	)
 	v1.RegisterStaffHTTPServer(srv, svc)

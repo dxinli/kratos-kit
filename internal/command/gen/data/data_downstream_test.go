@@ -119,26 +119,6 @@ plugins:
     out: .
     opt: paths=source_relative
 `)
-	writeGenTestFile(t, root, "pkg/validation/validation.go", `// Package validation wires protovalidate into the Kratos validation middleware.
-package validation
-
-import (
-	"buf.build/go/protovalidate"
-	"github.com/go-kratos/kratos/v3/middleware"
-	"github.com/go-kratos/kratos/v3/middleware/validate"
-	"google.golang.org/protobuf/proto"
-)
-
-// Middleware runs the buf.validate CEL rules declared in the proto.
-func Middleware() middleware.Middleware {
-	return validate.Validator(func(v any) error {
-		if msg, ok := v.(proto.Message); ok {
-			return protovalidate.Validate(msg)
-		}
-		return nil
-	})
-}
-`)
 	// The interface app skeleton: same shape app new generates, wire params
 	// already carrying *conf.Clients from the grpc-client install.
 	writeGenTestFile(t, root, filepath.Join("app", "interface", staffApp, "cmd", "main.go"), mainGoFixture)

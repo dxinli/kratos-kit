@@ -158,7 +158,7 @@ kratos-kit gen api <app> \
   - 配置段与字段同源：没有数据组件时 `Bootstrap` 不引用 `Data`，`config.yaml` 也没有 `data:`；首个数据组件同时创建消息、字段与 `data:` 段。启动参数校验全部由 `Bootstrap.Validate()` 的 protovalidate 规则完成：`Data data = 2` 与组件消息字段标 `required = true`，字段值用 proto 规则；缺少 `data:` 段时启动即报校验错误。生成代码（`data-init` 片段、组件的构造函数、下游适配器）不手写 nil / 空值校验，直接使用校验后的配置。
 - `configs/config.yaml`：只含 `server`；不含 `data`。数据配置由组件安装。
 - `internal/conf/helpers.go`：只提供层的 timeout 方法（service `ServerGRPC.GRPCTimeout()`，interface `ServerHTTP.HTTPTimeout()`）；`Database.ConnLifetime()` 由 postgres 组件在 `// kratos-kit:conf-helpers` 标记处追加到同一文件，helper 不按组件拆文件。
-- `internal/server`：从 conf getter 取传输配置，调用层 timeout 方法，错误直接 `panic`；核心中间件固定为 `recovery.Recovery()` → `validation.Middleware()`，中间件链里预留 `// kratos-kit:middleware-tracing`、`// kratos-kit:middleware-logging`、`// kratos-kit:middleware-auth` 三个槽位，组件按该顺序插入；构造器是多行签名，参数列表末尾带 `// kratos-kit:server-params`，`server.go` 的 `ProviderSet` 带 `// kratos-kit:server-providers`；不做 nil 兜底分支。interface 的 `/healthz` 用 `srv.HandleFunc` 返回 200。
+- `internal/server`：从 conf getter 取传输配置，调用层 timeout 方法，错误直接 `panic`；核心中间件固定为 `recovery.Recovery()` → `validationMiddleware()`，`validationMiddleware()` 定义在模板生成的 `internal/server/validation.go`（app new 拥有，不再依赖 layout 的 `pkg/validation`），中间件链里预留 `// kratos-kit:middleware-tracing`、`// kratos-kit:middleware-logging`、`// kratos-kit:middleware-auth` 三个槽位，组件按该顺序插入；构造器是多行签名，参数列表末尾带 `// kratos-kit:server-params`，`server.go` 的 `ProviderSet` 带 `// kratos-kit:server-providers`；不做 nil 兜底分支。interface 的 `/healthz` 用 `srv.HandleFunc` 返回 200。
 - `internal/data/data.go`：最小、与组件无关的装配缝：
   - `Data` 结构体、`NewData`、`Close`、`ProviderSet`；
   - 带 `// kratos-kit:data-fields`、`// kratos-kit:data-params`、`// kratos-kit:providers` 等标记；
@@ -246,7 +246,7 @@ Kratos contrib 继续按同一机制加入（registry、metrics、auth 的更多
 **中间件组件契约**（logging、tracing、auth 共用，详见 ADR-0008）：
 
 - 中间件不是组件；组件通过服务端装配缝安装中间件，用户只看到 `logging` / `tracing` / `auth`。
-- 槽位与顺序固定为 `// kratos-kit:middleware-tracing` → `// kratos-kit:middleware-logging` → `// kratos-kit:middleware-auth`，位于 `recovery.Recovery()` 与 `validation.Middleware()` 之间；组件只在自己的槽位追加一行中间件调用，不重排核心中间件。
+- 槽位与顺序固定为 `// kratos-kit:middleware-tracing` → `// kratos-kit:middleware-logging` → `// kratos-kit:middleware-auth`，位于 `recovery.Recovery()` 与 `validationMiddleware()` 之间；组件只在自己的槽位追加一行中间件调用，不重排核心中间件。
 - 构造器参数放在 `// kratos-kit:server-params` 之后；组件配置走 `Bootstrap` 字段 + `config-data` 根 + `wire-params` / `composition-root`，不需要改 `message Server`。需要 provider 生命周期的组件（tracing）把构造器加到 `// kratos-kit:server-providers`，cleanup 由 wire 管理。
 - `logging`：`logging.Server(logger)`，复用 main 的 `*slog.Logger`，无配置。
 - `auth`：JWT HS256，`auth.secret` 必填并由 `${AUTH_SECRET:}` 注入；可选 `issuer`；`grpc.health.v1.Health/*` 与 `grpc.reflection.*` 始终放行，额外前缀用 `auth.skip_prefixes`。claims 通过 contrib `jwt.FromContext` 读取。
