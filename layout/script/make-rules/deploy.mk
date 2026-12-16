@@ -9,22 +9,25 @@ ENV_FILE ?= $(ROOT_DIR)/.env.$(ENV)
 COMPOSE_ENV := $(if $(wildcard $(ENV_FILE)),--env-file $(ENV_FILE),)
 COMPOSE := docker compose $(COMPOSE_ENV) -f $(COMPOSE_FILE)
 
-# 环境变量优先于 .env 文件：先记下环境来源的值，再加载文件。
-ENV_POSTGRES_USER := $(if $(filter environment,$(origin POSTGRES_USER)),$(POSTGRES_USER))
-ENV_POSTGRES_PASSWORD := $(if $(filter environment,$(origin POSTGRES_PASSWORD)),$(POSTGRES_PASSWORD))
-ENV_POSTGRES_HOST_PORT := $(if $(filter environment,$(origin POSTGRES_HOST_PORT)),$(POSTGRES_HOST_PORT))
+# 环境变量优先于 .env 文件：先按文件中的键记录环境/命令行来源的值，再加载文件并恢复。
+# .env.<env> 只支持每行 KEY=VALUE（可带 # 注释），由 Make 读入后导出给所有子进程。
+ENV_FILE_VARS := $(if $(wildcard $(ENV_FILE)),$(shell sed -n 's/^[[:space:]]*\([A-Za-z_][A-Za-z0-9_]*\)=.*/\1/p' '$(ENV_FILE)' | sort -u))
+ENV_FILE_PRESERVE := $(foreach v,$(ENV_FILE_VARS),$(if $(filter environment command,$(origin $(v))),$(v)))
+$(foreach v,$(ENV_FILE_PRESERVE),$(eval _ENV_FILE_ORIG_$(v) := $(value $(v))))
 -include $(ENV_FILE)
-ifneq ($(ENV_POSTGRES_USER),)
-POSTGRES_USER := $(ENV_POSTGRES_USER)
-endif
-ifneq ($(ENV_POSTGRES_PASSWORD),)
-POSTGRES_PASSWORD := $(ENV_POSTGRES_PASSWORD)
-endif
-ifneq ($(ENV_POSTGRES_HOST_PORT),)
-POSTGRES_HOST_PORT := $(ENV_POSTGRES_HOST_PORT)
+$(foreach v,$(ENV_FILE_PRESERVE),$(eval $(v) := $$(_ENV_FILE_ORIG_$(v))))
+ifneq ($(strip $(ENV_FILE_VARS)),)
+export $(ENV_FILE_VARS)
 endif
 
-.PHONY: deploy.up deploy.down deploy.test-it deploy.migrate deploy.migrate.% deploy.compose-config
+.PHONY: deploy.env.init deploy.up deploy.down deploy.test-it deploy.migrate deploy.migrate.% deploy.compose-config
+
+# 本地环境文件：只在不存在时从模板生成，不覆盖本地修改。
+deploy.env.init:
+	@if [ ! -f "$(ROOT_DIR)/.env.dev" ] && [ -f "$(ROOT_DIR)/.env.example" ]; then \
+		cp "$(ROOT_DIR)/.env.example" "$(ROOT_DIR)/.env.dev"; \
+		echo "已生成 .env.dev（来自 .env.example）"; \
+	fi
 
 deploy.up:
 	@$(COMPOSE) up -d

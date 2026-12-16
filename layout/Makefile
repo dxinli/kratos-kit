@@ -25,10 +25,11 @@ export USAGE_OPTIONS
 .PHONY: all
 all: tidy gen format lint test build
 
-## setup: Install mise tools + pnpm deps; Go/Node/pnpm must be on PATH (not managed by mise).
+## setup: Install mise tools + pnpm deps and initialize local .env.dev; Go/Node/pnpm must be on PATH (not managed by mise).
 .PHONY: setup
 setup:
 	@$(MAKE) tools.install
+	@$(MAKE) deploy.env.init
 
 ## tidy: go mod tidy.
 .PHONY: tidy
