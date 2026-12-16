@@ -41,7 +41,7 @@ func TestNewRunnerRequestAndSteps(t *testing.T) {
 				t.Fatalf("app new exit code = %d, want 0; stderr:\n%s", code, stderr)
 			}
 
-			wantSteps := []string{"preflight", "conf", "api", "wire"}
+			wantSteps := []string{"preflight", "conf", "api", "tidy", "wire"}
 			if !reflect.DeepEqual(fake.steps, wantSteps) {
 				t.Fatalf("runner steps = %v, want %v", fake.steps, wantSteps)
 			}
@@ -163,7 +163,7 @@ func TestNewRollsBackWhenRunnerFails(t *testing.T) {
 			sibling = layerService
 		}
 		t.Run(layer, func(t *testing.T) {
-			for _, step := range []string{"preflight", "conf", "api", "wire"} {
+			for _, step := range []string{"preflight", "conf", "api", "tidy", "wire"} {
 				t.Run(step, func(t *testing.T) {
 					root := newTestProject(t, "github.com/example/demo-project")
 					const bufgen = "version: v2\nplugins: []\n"

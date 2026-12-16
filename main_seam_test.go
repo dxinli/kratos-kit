@@ -57,7 +57,7 @@ func TestExecuteWithObservesAppNewToolCalls(t *testing.T) {
 		t.Fatalf("executeWith exit code = %d, want 0; stderr:\n%s", code, stderr.String())
 	}
 
-	want := []string{"preflight", "conf", "api", "wire"}
+	want := []string{"preflight", "conf", "api", "tidy", "wire"}
 	if !reflect.DeepEqual(fake.steps, want) {
 		t.Fatalf("tool steps = %v, want %v", fake.steps, want)
 	}

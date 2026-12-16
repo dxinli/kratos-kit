@@ -112,7 +112,7 @@ kratos-kit gen api <app> \
   - `*.pb.go`、`clients/packages/types/src/gen/**`、`docs/openapi/openapi.yaml`
 - 目标目录必须为空（或只含 `.git`）；不自动 `git init`；不自动执行 `make setup` / `make gen`。
 - 应用骨架模板与组件目录内嵌在 kratos-kit；layout 不携带它们，也不携带组件所需的工具。
-- 项目基线依赖：layout 的 `go.mod` 承载 Go 版本 / toolchain、项目级 `tool` 指令（`protoc-gen-go`、`protoc-gen-go-grpc`、`protoc-gen-go-http`、`wire`）及固定版本，以及应用骨架与生成代码直接需要的运行库（Kratos v3、grpc、protobuf、protovalidate 等），由 `project new` 随 `go.mod` 复制并改写 module。`app new` 只读取 `module` / Go 版本并在生成后跑 tidy / build，不写依赖条目；组件声明依赖由 `app component add` 写入；传递依赖由 `go mod tidy` 维护，不在 layout 中显式固定。
+- 项目基线依赖：layout 的 `go.mod` 承载 Go 版本 / toolchain、项目级 `tool` 指令（`protoc-gen-go`、`protoc-gen-go-grpc`、`protoc-gen-go-http`、`wire`）及其固定版本，由 `project new` 随 `go.mod` 复制并改写 module，不携带应用运行库。应用骨架与生成代码直接需要的运行库基线（Kratos v3、grpc、protobuf、protovalidate、genproto API、wire 等）随 `app new` 发布：`app new` 向项目 `go.mod` 补写缺失的 `require`（已有条目保留版本），生成后执行 `go mod tidy` 再运行 wire。组件声明依赖由 `app component add` 写入；传递依赖由 `go mod tidy` 维护，不在 layout 中显式固定。
 - 项目骨架：`api/`、`app/`、`deploy/compose/services/` 为空；应用单元、Compose 片段与 Dockerfile 由 `app new` 生成。
 - `--ref` 仅用于外部 git URL layout；内建 layout 或本地路径传 `--ref` 报错。
 - layout 路径表示：内建写 `layout = "builtin"` 且不写 `ref` / `commit`；外部本地路径存相对项目根、正斜杠；git URL 存 URL + `ref` + 解析后的 `commit`。
@@ -149,6 +149,7 @@ kratos-kit gen api <app> \
   - `deploy/docker/<name>.Dockerfile`
   - 本单元编译产物：`internal/conf/conf.pb.go`、`api/<name>/v1/*.pb.go`、`cmd/wire_gen.go`
   - `kratos-kit.toml` 中的 app 条目（components 为空）
+- 依赖与生成顺序：向项目 `go.mod` 补写缺失的应用骨架运行库基线 `require`（已有条目原样保留），然后按 conf → api → `go mod tidy` → wire 顺序生成编译产物；失败时回滚本次创建的文件与 `go.mod` / `go.sum` / 元数据变更。
 - **不生成**：`Data` / `Database` 配置字段、pgx 数据层、`migrations/`、`sqlc.yaml`、`internal/data/queries/`。这些由 `app component add` 安装。
 - `conf.proto`：
   - `Bootstrap { Server server = 1; }`；`Server` 按层是扁平 `ServerGRPC` / `ServerHTTP`。`app new` 不写 `Data` 消息、`Data data = 2` 或 `Clients`。
@@ -397,15 +398,15 @@ v1 不启用外部组件安装：不暴露 `--from`，只读内置组件目录�
 
 | 模块 | 拥有的文件 | 批量命令 |
 | --- | --- | --- |
-| app new | 核心骨架、`deploy/compose/services/<name>.yml`、`deploy/docker/<name>.Dockerfile`、元数据 app 条目、初始编译产物 | `app new` |
-| layout | `go.mod` / `go.sum` 的**项目基线依赖**（Go 版本 / toolchain、`tool` 指令与版本、应用骨架与生成代码所需的直接运行库），`mise.toml` 工程级工具 | `project new`（复制） |
+| app new | 核心骨架、`deploy/compose/services/<name>.yml`、`deploy/docker/<name>.Dockerfile`、项目 `go.mod` 的骨架运行库基线 `require` 条目、元数据 app 条目、初始编译产物 | `app new` |
+| layout | `go.mod` / `go.sum` 的 toolchain 与 `tool` 指令基线（Go 版本、`tool` 指令及工具 module 版本），`mise.toml` 工程级工具 | `project new`（复制） |
 | 组件 | `internal/data/<component>.go`、`internal/server/<component>.go`、`internal/observability/<component>.go`、`internal/conf/conf_<component>.proto`（含 `conf_grpc_client.proto` 的 Clients 壳）、`conf.proto` 的 import/字段（含按需创建的 `Data` 消息、`Clients` / `Auth` / `Tracing` 字段）、`config.yaml` 的 data / clients / auth / tracing 段、`internal/data/data.go` / `wire.go` / `main.go` / server 装配缝（`server-params`、`server-providers`、`middleware-*`）、组件声明的 `go.mod` / `mise.toml` 条目 | `app component add` |
 | data | `biz/repo.go`、`internal/data/<table>.go`、`internal/data/queries/*.sql`、`internal/data/data.go` 的 ProviderSet 条目、下游 `internal/data/<service>.go` 与 `Data` 的强类型字段、`Clients` 下游 message/字段与 endpoint | `gen data` |
 | api 契约 | `api/<app>/v1/*.proto` | `gen proto` |
 | api 链路 | `biz/<service>.go`、`service/<service>.go`、`server/*`、`biz/biz.go`、`service/service.go` | `gen api` |
 
 - 文件级归属，不是目录级：`internal/data/data.go` 的骨架归 app new，组件与 data 只改自己的装配项；`internal/data/<resource>.go` 归组件或 data。
-- `go.mod` / `go.sum` 的基线条目归 layout（随 `project new` 复制），组件只追加自己声明且缺失的 `require` / `tool` 条目；`app new` 只读取 `module` / Go 版本并在生成后跑 tidy / build。传递依赖与 direct / indirect 标注由 `go mod tidy` 派生，不算归属；`grpc` 由 layout 基线固定（高于 `grpc-client` 的 min），组件不覆盖已有版本。
+- `go.mod` / `go.sum` 的 toolchain 与 `tool` 指令归 layout（随 `project new` 复制）；应用骨架运行库基线 `require` 归 `app new`（缺失才写、已有条目保留）；组件只追加自己声明且缺失的 `require` / `tool` 条目。传递依赖与 direct / indirect 标注由 `go mod tidy` 派生，不算归属；`grpc` 由基线固定（layout 工具依赖与 `app new` 基线一致，高于 `grpc-client` 的 min），组件不覆盖已有版本。
 - `internal/server/*.go` 的骨架归 app new；组件只在 `server-params` / `server-providers` / `middleware-*` 标记处追加，`gen api` 只加 service 注册与构造器参数（参数插在 `server-params` 之前）。
 - api 契约与 api 链路都只读 `biz/repo.go` 的接口与结构体；`gen proto` 写 proto，`gen api` 不写 proto；两者都不写 conf/config，不写 `data/`。
 - data 不写 api 文件；组件已安装 conf/config 的 schema，表模式不再改。下游模式由 gen data 追加 `Clients` 下游 message/字段、endpoint 与强类型 `Data` 字段；`Data` 不使用连接 map。
