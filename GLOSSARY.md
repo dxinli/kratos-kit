@@ -30,6 +30,10 @@ kratos-kit 内嵌的模板集合与规则：`app new` 的应用模板按输出�
 
 **组件**对所需工具及版本的声明：Go 工具并入其所属 Go module 的版本约束，项目以 `go.mod` 的 `require` 与 `tool` 指令安装并用 `go tool` 调用；非 Go 工具按带后端限定的 mise 工具 key 安装。layout 不携带组件所需的工具。版本以 `go.mod` / `mise.toml` 为准。**避免**：工具依赖、插件依赖。
 
+## 项目基线依赖
+
+layout 的 `go.mod` 为项目骨架、生成的**应用骨架**与生成代码及项目级工具固定版本的 Go 依赖：Go 版本与 toolchain、`tool` 指令及其版本，以及应用骨架与生成代码直接需要的运行库（Kratos v3、grpc、protobuf、protovalidate 等）。由 layout 承载并随 `project new` 复制；`app new` 只读取 module 与 Go 版本并在生成后跑 tidy / build，不改写依赖条目。**组件**声明的依赖由 `app component add` 写入；传递依赖由 `go mod tidy` 维护，不属于基线声明。**避免**：全局依赖、layout 依赖、传递依赖清单。
+
 ## 组件目录
 
 kratos-kit 内置的组件定义集合；项目不携带、不覆盖。每个组件含清单、模板、装配缝声明与可选的生成能力（如 sqlc、ent）。**避免**：插件市场、模板目录。
