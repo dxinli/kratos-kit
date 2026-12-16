@@ -64,7 +64,7 @@ Kratos transport middleware，如 `recovery`、`validation`、tracing、metrics�
 
 ## 项目骨架
 
-`project new` 生成的工程：layout 仓库的 tracked 文件经模块路径、项目名、环境变量前缀改写后的产物；`api/`、`app/`、`deploy/compose/services/` 为空目录；写项目**元数据**。**避免**：模板项目、初始项目、最小 layout。
+`project new` 生成的工程：layout 仓库的 tracked 文件经模块路径、项目名、环境变量前缀改写后的产物；`api/`、`app/` 含 README 目录说明，`deploy/compose/services/` 为空目录；写项目**元数据**。**避免**：模板项目、初始项目、最小 layout。
 
 ## layout
 

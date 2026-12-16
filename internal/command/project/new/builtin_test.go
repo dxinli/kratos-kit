@@ -45,7 +45,7 @@ func TestNewUsesBuiltinLayoutByDefault(t *testing.T) {
 			t.Errorf("built-in skeleton lacks %s: %v", rel, err)
 		}
 	}
-	for _, rel := range []string{"api", "app", "deploy/compose/services"} {
-		assertEmptyDir(t, target, rel)
-	}
+	assertFile(t, target, "app/README.md", appReadme)
+	assertFile(t, target, "api/README.md", apiReadme)
+	assertEmptyDir(t, target, "deploy/compose/services")
 }

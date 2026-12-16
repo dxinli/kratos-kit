@@ -102,10 +102,10 @@ kratos-kit gen api <app> \
 
 - 输入：`--layout`（可选；缺省用内建 layout，显式给本地路径或 git URL + `--ref` 时覆盖）、`--module`（必填）、`--name`（默认目标目录名）、`--env-prefix`（默认 name 大写）。
 - 输出：复制 layout 的 tracked 文件（内建 layout 复制其全部模板文件），并改写模块路径、项目名、环境前缀；写 `kratos-kit.toml`。
-- 内建 layout 位于 kratos-kit 仓库根 `layout/`，保留自己的 `go.mod` 作为独立嵌套 module；kit 把它的快照通过 `go:embed` 编进二进制，`layout/` 变更后运行 `go generate ./internal/layout` 更新快照。内建 layout 只保留工程骨架与工具配置，不携带参考应用、`api/` 契约或生成 TS；应用骨架与契约由 `app new` 生成，项目输出中的 `api/`、`app/`、`deploy/compose/services/` 为空目录。
+- 内建 layout 位于 kratos-kit 仓库根 `layout/`，保留自己的 `go.mod` 作为独立嵌套 module；kit 把它的快照通过 `go:embed` 编进二进制，`layout/` 变更后运行 `go generate ./internal/layout` 更新快照。内建 layout 只保留工程骨架与工具配置，不携带参考应用、`api/` 契约或生成 TS；应用骨架与契约由 `app new` 生成，项目输出中的 `api/`、`app/` 只保留 README 目录说明，`deploy/compose/services/` 为空目录。
 - 排除：
   - `.git`、`_output`、`.tmp`
-  - `app/**`、`api/**`（生成空目录）
+  - `app/**`、`api/**`（保留 `README.md` 目录说明，其余排除；无文件时生成空目录）
   - `deploy/compose/services/**`（生成空目录）
   - `tools/kratos-kit/templates/**`
   - `kratos-kit.toml`（layout 自带的元数据不复制）
@@ -113,7 +113,7 @@ kratos-kit gen api <app> \
 - 目标目录必须为空（或只含 `.git`）；不自动 `git init`；不自动执行 `make setup` / `make gen`。
 - 应用骨架模板与组件目录内嵌在 kratos-kit；layout 不携带它们，也不携带组件所需的工具。
 - 项目基线依赖：layout 的 `go.mod` 承载 Go 版本 / toolchain、项目级 `tool` 指令（`protoc-gen-go`、`protoc-gen-go-grpc`、`protoc-gen-go-http`、`wire`）及其固定版本，由 `project new` 随 `go.mod` 复制并改写 module，不携带应用运行库。应用骨架与生成代码直接需要的运行库基线（Kratos v3、grpc、protobuf、protovalidate、genproto API、wire 等）随 `app new` 发布：`app new` 向项目 `go.mod` 补写缺失的 `require`（已有条目保留版本），生成后执行 `go mod tidy` 再运行 wire。组件声明依赖由 `app component add` 写入；传递依赖由 `go mod tidy` 维护，不在 layout 中显式固定。
-- 项目骨架：`api/`、`app/`、`deploy/compose/services/` 为空；应用单元、Compose 片段与 Dockerfile 由 `app new` 生成。
+- 项目骨架：`api/`、`app/` 只带 README 目录说明，`deploy/compose/services/` 为空；应用单元、Compose 片段与 Dockerfile 由 `app new` 生成。
 - `--ref` 仅用于外部 git URL layout；内建 layout 或本地路径传 `--ref` 报错。
 - layout 路径表示：内建写 `layout = "builtin"` 且不写 `ref` / `commit`；外部本地路径存相对项目根、正斜杠；git URL 存 URL + `ref` + 解析后的 `commit`。
 

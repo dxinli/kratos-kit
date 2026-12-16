@@ -116,10 +116,19 @@ func runNew(dir string, opts newOptions, stdout, stderr io.Writer) error {
 	if err != nil {
 		return err
 	}
-	emptyDirs := []string{"api", "app", "deploy/compose/services"}
-	for _, rel := range emptyDirs {
-		if err := os.MkdirAll(filepath.Join(target, filepath.FromSlash(rel)), 0o755); err != nil {
-			return fmt.Errorf("create empty directory %s: %v", rel, err)
+	requiredDirs := []string{"api", "app", "deploy/compose/services"}
+	var emptyDirs []string
+	for _, rel := range requiredDirs {
+		abs := filepath.Join(target, filepath.FromSlash(rel))
+		if err := os.MkdirAll(abs, 0o755); err != nil {
+			return fmt.Errorf("create directory %s: %v", rel, err)
+		}
+		entries, err := os.ReadDir(abs)
+		if err != nil {
+			return fmt.Errorf("read directory %s: %v", rel, err)
+		}
+		if len(entries) == 0 {
+			emptyDirs = append(emptyDirs, rel)
 		}
 	}
 

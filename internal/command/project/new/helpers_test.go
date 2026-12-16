@@ -10,6 +10,11 @@ import (
 	projectnew "github.com/dxinli/kratos-kit/internal/command/project/new"
 )
 
+const (
+	appReadme = "# app\n\n应用按类型分布在 `app/<layer>/<svc>/`：`service` 是只开 gRPC 的领域服务，`interface` 是只暴露 HTTP 的接入层。\n用 `kratos-kit app new <name> --service|--interface` 生成骨架。\n"
+	apiReadme = "# api\n\n对外契约按服务分布在 `api/<svc>/v1/`，只放 `.proto` 与生成的 Go；由 `kratos-kit app new` / `gen proto` / `gen api` 生成。\n"
+)
+
 // run executes the project new command directly, mirroring the root's error
 // handling: errors become exit code 1 and a single "Error:" line on stderr.
 func run(t *testing.T, args ...string) (stdout, stderr string, code int) {

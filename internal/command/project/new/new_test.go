@@ -20,6 +20,8 @@ func TestNewCopiesTrackedLocalLayout(t *testing.T) {
 	assertFile(t, target, "copy-me.txt", "copy me\n")
 	assertFile(t, target, "tools/keep.txt", "keep tool\n")
 	assertFile(t, target, "tools/kratos-kit/notes.txt", "kit notes\n")
+	assertFile(t, target, "app/README.md", appReadme)
+	assertFile(t, target, "api/README.md", apiReadme)
 
 	for _, rel := range []string{
 		"app/example/main.go",
@@ -35,9 +37,7 @@ func TestNewCopiesTrackedLocalLayout(t *testing.T) {
 		assertMissing(t, target, rel)
 	}
 
-	for _, rel := range []string{"api", "app", "deploy/compose/services"} {
-		assertEmptyDir(t, target, rel)
-	}
+	assertEmptyDir(t, target, "deploy/compose/services")
 
 	if !strings.Contains(stdout, "Layout: local") {
 		t.Errorf("summary does not name the local layout source:\n%s", stdout)
@@ -45,8 +45,8 @@ func TestNewCopiesTrackedLocalLayout(t *testing.T) {
 	assertContains(t, stdout, "Target: "+target)
 	assertContains(t, stdout, "Name: newproj")
 	assertContains(t, stdout, "Env prefix: NEWPROJ")
-	assertContains(t, stdout, "Copied: 20 files")
-	assertContains(t, stdout, "Empty directories: api, app, deploy/compose/services")
+	assertContains(t, stdout, "Copied: 22 files")
+	assertContains(t, stdout, "Empty directories: deploy/compose/services")
 	assertContains(t, stdout, "cd "+target)
 	assertContains(t, stdout, "make setup")
 	assertContains(t, stdout, "make gen")

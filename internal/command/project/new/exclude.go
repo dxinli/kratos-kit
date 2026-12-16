@@ -10,8 +10,13 @@ import (
 // generated skeleton: generated output, application and API examples, Compose
 // service fragments, embedded app templates, protobuf/TypeScript/OpenAPI
 // artefacts, local build directories, and the layout's own registry (project
-// new always writes its own kratos-kit.toml).
+// new always writes its own kratos-kit.toml). The app/ and api/ README
+// placeholders survive so the generated project keeps their directory layout
+// documentation.
 func isExcluded(path string) bool {
+	if path == "app/README.md" || path == "api/README.md" {
+		return false
+	}
 	for _, prefix := range []string{
 		".git/",
 		"_output/",

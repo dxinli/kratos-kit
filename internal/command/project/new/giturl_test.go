@@ -62,7 +62,7 @@ func TestNewClonesGitURLLayoutAtDefaultHead(t *testing.T) {
 	assertFile(t, target, "copy-me.txt", "default head\n")
 	assertFile(t, target, "pkg/keep.txt", "keep me\n")
 	assertMissing(t, target, "app/example/main.go")
-	assertEmptyDir(t, target, "app")
+	assertFile(t, target, "app/README.md", appReadme)
 
 	assertContains(t, stdout, "Layout: git")
 	assertContains(t, stdout, layout.url)
