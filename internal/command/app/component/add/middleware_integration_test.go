@@ -36,7 +36,7 @@ func TestComponentAddMiddlewareService(t *testing.T) {
 		"loggingMiddleware(logger)",
 		"// kratos-kit:middleware-auth",
 		"authMiddleware(authCfg)",
-		"validation.Middleware()",
+		"validationMiddleware()",
 	)
 	for _, want := range []string{
 		"// kratos-kit:server-params",
@@ -154,7 +154,7 @@ func TestComponentAddMiddlewareInterface(t *testing.T) {
 		"tracingMiddleware(tp)",
 		"loggingMiddleware(logger)",
 		"authMiddleware(authCfg)",
-		"validation.Middleware()",
+		"validationMiddleware()",
 	)
 	if _, err := os.Stat(filepath.Join(dir, "internal", "server", "grpc.go")); err == nil {
 		t.Fatal("interface install created the service-only grpc.go")

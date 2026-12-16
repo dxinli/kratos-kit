@@ -141,7 +141,7 @@ func TestAppNewServerMatchesReferenceShape(t *testing.T) {
 				"grpc.Network(gc.Network)",
 				"grpc.Timeout(timeout)",
 				"recovery.Recovery()",
-				"validation.Middleware()",
+				"validationMiddleware()",
 				"v1.RegisterDemoServer(srv, svc)",
 			},
 			notWanted: []string{"bootstrap != nil", "conf.Duration"},
@@ -160,7 +160,7 @@ func TestAppNewServerMatchesReferenceShape(t *testing.T) {
 				"http.Network(hc.Network)",
 				"http.Timeout(timeout)",
 				"recovery.Recovery()",
-				"validation.Middleware()",
+				"validationMiddleware()",
 				"v1.RegisterDemoHTTPServer(srv, svc)",
 			},
 			notWanted: []string{"bootstrap != nil", "conf.Duration"},
@@ -179,6 +179,10 @@ func TestAppNewServerMatchesReferenceShape(t *testing.T) {
 			for _, notWanted := range tc.notWanted {
 				apptest.AssertNotContains(t, server, notWanted)
 			}
+
+			validation := apptest.MustRead(t, filepath.Join(root, "app", tc.layer, "demo", "internal", "server", "validation.go"))
+			apptest.AssertContains(t, validation, "func validationMiddleware() middleware.Middleware {")
+			apptest.AssertContains(t, validation, "protovalidate.Validate(msg)")
 
 			helpers := apptest.MustRead(t, filepath.Join(root, "app", tc.layer, "demo", "internal", "conf", "helpers.go"))
 			if tc.layer == layerService {

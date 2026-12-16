@@ -140,6 +140,20 @@ require (
 tool github.com/google/wire/cmd/wire
 `)
 	apptest.WriteFile(t, root, "kratos-kit.toml", "schema = 1\n\n[project]\nname = \"fixture\"\n")
+	// Mirror the layout baseline anchor so tidy keeps the app skeleton's
+	// runtime dependencies before the first app exists.
+	apptest.WriteFile(t, root, "pkg/baseline.go", `package pkg
+
+import (
+	_ "buf.build/gen/go/bufbuild/protovalidate/protocolbuffers/go/buf/validate"
+	_ "buf.build/go/protovalidate"
+	_ "github.com/go-kratos/kratos/v3"
+	_ "github.com/google/wire"
+	_ "google.golang.org/genproto/googleapis/api/annotations"
+	_ "google.golang.org/grpc"
+	_ "google.golang.org/protobuf/proto"
+)
+`)
 	// A buf module rooted at app keeps component proto imports
 	// service/<name>/internal/conf/conf_<component>.proto.
 	deps := "  - buf.build/bufbuild/protovalidate\n"
@@ -205,29 +219,6 @@ plugins:
   - local: protoc-gen-go
     out: app
     opt: paths=source_relative
-`)
-	// The server template imports the layout-provided validation middleware;
-	// the fixture provides the same minimal package so the generated app
-	// builds.
-	apptest.WriteFile(t, root, "pkg/validation/validation.go", `// Package validation wires protovalidate into the Kratos validation middleware.
-package validation
-
-import (
-	"buf.build/go/protovalidate"
-	"github.com/go-kratos/kratos/v3/middleware"
-	"github.com/go-kratos/kratos/v3/middleware/validate"
-	"google.golang.org/protobuf/proto"
-)
-
-// Middleware runs the buf.validate CEL rules declared in the proto.
-func Middleware() middleware.Middleware {
-	return validate.Validator(func(v any) error {
-		if msg, ok := v.(proto.Message); ok {
-			return protovalidate.Validate(msg)
-		}
-		return nil
-	})
-}
 `)
 }
 

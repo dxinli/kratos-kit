@@ -53,7 +53,7 @@ internal/command/app/new/internal/templates/
 
 `internal/service/<name>.go` 在 base 定义，两层都嵌入生成的 `v1.Unimplemented<PascalName>Server`：layout 的项目级 `buf.gen.yaml` 对 api 契约同时生成 Go / gRPC / HTTP，interface 层的 proto 也有 `_grpc.pb.go`，因此不需要按层 overlay。
 
-骨架的配置与传输与 `app new` 模板保持一致：`conf.Bootstrap.Validate()` 用 protovalidate 执行 `conf.proto` 的 CEL；`conf.proto` 核心用扁平 `ServerGRPC` / `ServerHTTP`，`Data` 为空并由组件扩展；server 从 getter 取配置、调用层 timeout 方法、错误直接 `panic`，中间件含 `recovery.Recovery()` 与 `pkg/validation.Middleware()`。
+骨架的配置与传输与 `app new` 模板保持一致：`conf.Bootstrap.Validate()` 用 protovalidate 执行 `conf.proto` 的 CEL；`conf.proto` 核心用扁平 `ServerGRPC` / `ServerHTTP`，`Data` 为空并由组件扩展；server 从 getter 取配置、调用层 timeout 方法、错误直接 `panic`，中间件含 `recovery.Recovery()` 与 `validationMiddleware()`；`validationMiddleware()` 定义在模板生成的 `internal/server/validation.go`，由 `app new` 拥有，layout 不再携带 `pkg/validation`。
 
 与数据/API 归属（ticket #14）的对齐：
 
