@@ -36,10 +36,10 @@ make test
 make lint
 ```
 
-`make setup` 会从 `.env.example` 生成本地 `.env.dev`（已存在不覆盖）；Make 把 `.env.<env>` 的变量导出给 `run` / `migrate` / `test-it`（shell/命令行环境变量优先），`<APP>_DATABASE_DSN` 未设置时按 app 名派生，不需要手工 export。
+`make setup` 会从 `.env.example` 生成本地 `.env.dev`（已存在不覆盖）；Make 把 `.env.<env>` 的变量导出给 `run` / `migrate` / `test-integration`（shell/命令行环境变量优先），`<APP>_DATABASE_DSN` 未设置时按 app 名派生，不需要手工 export。
 
 ## 状态
 
 - Makefile 管理、buf 模板、mise 工具链为已定抽象，直接沿用。
-- CI 由 `.github/workflows/ci.yml` 调用 `make ci` 与 `make test-it`。
+- CI 由 `.github/workflows/ci.yml` 调用 `make ci` 与 `make test-integration`。
 - 业务约束与项目规格由使用方在 `docs/agents/rules/` 与 `docs/spec/` 中补充。

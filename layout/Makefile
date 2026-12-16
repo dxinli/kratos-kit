@@ -16,7 +16,7 @@ Options:
   V                Set to 1 to keep `make -C` directory chatter. Default is 0.
   APPS             Apps to build. Default is all discovered under app/{service,interface}.
                    Example: make build APPS="orders users"
-  COMPOSE_FILE     Compose file used by up/down/test-it.
+  COMPOSE_FILE     Compose file used by up/down/test-integration.
                    Default is deploy/compose/docker-compose.dev.yml.
 endef
 export USAGE_OPTIONS
@@ -66,10 +66,10 @@ test:
 cover:
 	@$(MAKE) go.test.cover
 
-## test-it: Integration tests against real PostgreSQL (compose + goose migrations).
-.PHONY: test-it
-test-it:
-	@$(MAKE) deploy.test-it
+## test-integration: Integration tests against real PostgreSQL (compose + goose migrations).
+.PHONY: test-integration
+test-integration:
+	@$(MAKE) deploy.test.integration
 
 ## lint: golangci-lint + cross-service check boundary + shellcheck
 .PHONY: lint

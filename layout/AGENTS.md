@@ -13,7 +13,7 @@
 
 - 单个 `go.mod`；PostgreSQL 为数据权威，Redis 只放可丢数据，RocketMQ 承载领域事件。
 - Makefile 编排全部工具；buf 管契约与生成；mise + `go.mod` 管工具版本。
-- CI 由 `.github/workflows/ci.yml` 调用 `make ci` 与 `make test-it`。
+- CI 由 `.github/workflows/ci.yml` 调用 `make ci` 与 `make test-integration`。
 
 ## 常用命令
 
@@ -21,7 +21,7 @@
 make setup                         # 工具链
 make gen && git diff --exit-code   # 生成物 + 漂移检测
 make test                          # 单元测试
-make test-it                       # 真 PG 集成
+make test-integration              # 真 PG 集成
 make lint                          # lint 套件
 make buf-breaking                  # 契约破坏检测
 make migrate-<svc>                 # 单服务迁移

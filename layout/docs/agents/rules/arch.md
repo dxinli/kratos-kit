@@ -7,7 +7,7 @@
 - **app 类型**：`interface`（BFF）与 `service`（领域服务）；更多应用类型以 Kratos 官方文档为准，[`更多类型`](https://go-kratos.dev/zh-cn/blog/kratos/go-project-layout/#%E5%BA%94%E7%94%A8%E7%B1%BB%E5%9E%8B)。
 - **项目管理**：Makefile 编排全部工具（[`makefile.md`](./makefile.md)）。
 - **工具链**：版本由 `go.mod` / `mise.toml` / `package.json` 管理（[`tools.md`](./tools.md)）。
-- **Test**：测试分层与命令见 [`test.md`](./test.md)；CI 由 `.github/workflows/ci.yml` 调用 `make ci` 与 `make test-it`。
+- **Test**：测试分层与命令见 [`test.md`](./test.md)；CI 由 `.github/workflows/ci.yml` 调用 `make ci` 与 `make test-integration`。
 - **Config**：启动配置由 `internal/conf/conf.proto` 生成（[`configuration.md`](./configuration.md)）。
 
 ## 1. 目录组织
