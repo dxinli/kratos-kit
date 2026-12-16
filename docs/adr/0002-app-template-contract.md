@@ -2,7 +2,7 @@
 
 ## Update 2026-12-16
 
-`layout/` 只保留工程骨架与工具配置，不再携带参考应用、`api/` 契约与生成 TS：参考应用 `staff` / `fulfillment` 已删除，`project new` 生成的 `api/`、`app/` 仍为空目录，应用骨架与契约全部由 `app new` 模板生成（含 `error_reason.proto`）。layout 的 Makefile / CI 在骨架期跳过没有 proto 或 app 的步骤，`go.mod` 保留生成应用所需的 Kratos 依赖。
+`layout/` 只保留工程骨架与工具配置，不再携带参考应用、`api/` 契约与生成 TS：参考应用 `staff` / `fulfillment` 已删除，`project new` 生成的 `api/`、`app/` 仍为空目录，应用骨架与契约全部由 `app new` 模板生成（含 `error_reason.proto`）。layout 的 Makefile / CI 在骨架期跳过没有 proto 或 app 的步骤。`go.mod` 作为**项目基线依赖**保留 Go 版本 / toolchain、项目级 `tool` 指令及其版本，以及应用骨架与生成代码直接需要的运行库固定版本（Kratos v3、grpc、protobuf、protovalidate、genproto API、wire）；不显式固定传递依赖，也不依赖 direct / indirect 标注。组件声明依赖由 `app component add` 按组件清单追加，`app new` 只读 `module` / Go 版本并在生成后跑 tidy / build。
 
 ## Update 2026-12-13
 
