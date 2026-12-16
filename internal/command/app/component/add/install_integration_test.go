@@ -140,20 +140,6 @@ require (
 tool github.com/google/wire/cmd/wire
 `)
 	apptest.WriteFile(t, root, "kratos-kit.toml", "schema = 1\n\n[project]\nname = \"fixture\"\n")
-	// Mirror the layout baseline anchor so tidy keeps the app skeleton's
-	// runtime dependencies before the first app exists.
-	apptest.WriteFile(t, root, "pkg/baseline.go", `package pkg
-
-import (
-	_ "buf.build/gen/go/bufbuild/protovalidate/protocolbuffers/go/buf/validate"
-	_ "buf.build/go/protovalidate"
-	_ "github.com/go-kratos/kratos/v3"
-	_ "github.com/google/wire"
-	_ "google.golang.org/genproto/googleapis/api/annotations"
-	_ "google.golang.org/grpc"
-	_ "google.golang.org/protobuf/proto"
-)
-`)
 	// A buf module rooted at app keeps component proto imports
 	// service/<name>/internal/conf/conf_<component>.proto.
 	deps := "  - buf.build/bufbuild/protovalidate\n"

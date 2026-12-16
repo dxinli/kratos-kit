@@ -31,7 +31,10 @@ func TestNewServiceGeneratesSkeleton(t *testing.T) {
 	apptest.AssertContains(t, stdout, "make run")
 	apptest.AssertNotContains(t, stdout, "types")
 
-	apptest.AssertFile(t, root, "go.mod", "module github.com/example/demo-project\n\ngo 1.27.4\n")
+	goMod := apptest.MustRead(t, filepath.Join(root, "go.mod"))
+	apptest.AssertContains(t, goMod, "module github.com/example/demo-project")
+	apptest.AssertContains(t, goMod, "go 1.27.4")
+	apptest.AssertContains(t, goMod, "github.com/go-kratos/kratos/v3 v3.0.0")
 	apptest.AssertFile(t, root, "app/service/demo/Makefile", "include ../../../Makefile.svc\n")
 
 	proto := apptest.MustRead(t, filepath.Join(root, "api", "demo", "v1", "demo.proto"))

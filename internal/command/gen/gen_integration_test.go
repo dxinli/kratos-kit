@@ -115,20 +115,6 @@ package genapp.v1;
 
 option go_package = "github.com/example/genapp/api/placeholder/v1;placeholder";
 `)
-	// Mirror the layout baseline anchor so tidy keeps the app skeleton's
-	// runtime dependencies before the first app exists.
-	genWriteFile(t, root, "pkg/baseline.go", `package pkg
-
-import (
-	_ "buf.build/gen/go/bufbuild/protovalidate/protocolbuffers/go/buf/validate"
-	_ "buf.build/go/protovalidate"
-	_ "github.com/go-kratos/kratos/v3"
-	_ "github.com/google/wire"
-	_ "google.golang.org/genproto/googleapis/api/annotations"
-	_ "google.golang.org/grpc"
-	_ "google.golang.org/protobuf/proto"
-)
-`)
 }
 
 // integrationAppCmd returns the app command group with production deps.

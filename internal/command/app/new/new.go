@@ -11,6 +11,7 @@ import (
 	"github.com/dxinli/kratos-kit/internal/gomod"
 	"github.com/dxinli/kratos-kit/internal/meta"
 	"github.com/dxinli/kratos-kit/internal/naming"
+	"github.com/dxinli/kratos-kit/internal/snapshot"
 	"github.com/dxinli/kratos-kit/internal/tool"
 )
 
@@ -112,10 +113,23 @@ func runNew(cmd *cobra.Command, name string, opts newOptions, runner tool.ToolRu
 	if err != nil {
 		return err
 	}
-
-	if err := generateArtifacts(runner, req); err != nil {
+	// go.mod / go.sum and metadata are rewritten in place by the baseline
+	// dependency merge, tidy and the final registry write, so the snapshot is
+	// the rollback authority for them.
+	snap := snapshot.Take(root, nil, []string{"go.mod", "go.sum", meta.FileName})
+	fail := func(err error) error {
 		writer.rollbackRun(req)
+		if restoreErr := snap.Restore(); restoreErr != nil {
+			_, _ = fmt.Fprintf(cmd.ErrOrStderr(), "rollback: %v\n", restoreErr)
+		}
 		return err
+	}
+
+	if err := ensureBaselineDeps(root); err != nil {
+		return fail(err)
+	}
+	if err := generateArtifacts(runner, req); err != nil {
+		return fail(err)
 	}
 
 	// Metadata is written last: the registry gains the app entry only once the
@@ -128,8 +142,7 @@ func runNew(cmd *cobra.Command, name string, opts newOptions, runner tool.ToolRu
 		Image: imagePrefix + "/" + name,
 	})
 	if err := meta.WriteFile(meta.ProjectRoot(root), rec); err != nil {
-		writer.rollbackRun(req)
-		return err
+		return fail(err)
 	}
 
 	printSummary(cmd.OutOrStdout(), summary{
@@ -141,12 +154,16 @@ func runNew(cmd *cobra.Command, name string, opts newOptions, runner tool.ToolRu
 }
 
 // generateArtifacts runs the runner's generation steps in dependency order:
-// conf first, then the API package, then wire over both.
+// conf first, then the API package, then tidy to resolve the skeleton's new
+// dependencies, then wire over both.
 func generateArtifacts(runner tool.ToolRunner, req tool.Request) error {
 	if err := runner.GenerateConf(req); err != nil {
 		return err
 	}
 	if err := runner.GenerateAPI(req); err != nil {
+		return err
+	}
+	if err := runner.Tidy(req); err != nil {
 		return err
 	}
 	return runner.GenerateWire(req)

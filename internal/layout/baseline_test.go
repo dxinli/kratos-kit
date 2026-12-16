@@ -8,12 +8,11 @@ import (
 	"github.com/dxinli/kratos-kit/internal/gomod"
 )
 
-// TestLayoutGoModKeepsProjectBaseline guards the dependency baseline that
-// layout/ carries for every generated project: the direct runtime libraries
-// and project-level go tool versions that app new and app component add rely
-// on. Indirect/transitive entries are owned by go mod tidy and intentionally
-// not pinned here.
-func TestLayoutGoModKeepsProjectBaseline(t *testing.T) {
+// TestLayoutGoModKeepsToolchainBaseline guards the project-level toolchain
+// baseline that layout/ carries for every generated project: go tool
+// directives and their pinned module versions. Skeleton runtime libraries are
+// inserted by app new; indirect/transitive entries belong to go mod tidy.
+func TestLayoutGoModKeepsToolchainBaseline(t *testing.T) {
 	path := filepath.Join("..", "..", "layout", "go.mod")
 	if _, err := os.Stat(path); err != nil {
 		t.Skipf("layout/ source is not present in this checkout: %v", err)
@@ -27,13 +26,8 @@ func TestLayoutGoModKeepsProjectBaseline(t *testing.T) {
 		path    string
 		version string
 	}{
-		{"buf.build/go/protovalidate", "v1.4.1"},
-		{"buf.build/gen/go/bufbuild/protovalidate/protocolbuffers/go", "v1.36.12-20260825204119-511051f7f437.2"},
-		{"github.com/go-kratos/kratos/v3", "v3.0.0"},
 		{"github.com/go-kratos/kratos/cmd/protoc-gen-go-http/v3", "v3.0.0-20260626125723-668db92c2c00"},
 		{"github.com/google/wire", "v0.7.0"},
-		{"google.golang.org/genproto/googleapis/api", "v0.0.0-20260819154853-08b0e4226688"},
-		{"google.golang.org/grpc", "v1.85.0"},
 		{"google.golang.org/grpc/cmd/protoc-gen-go-grpc", "v1.6.2"},
 		{"google.golang.org/protobuf", "v1.36.12"},
 	}

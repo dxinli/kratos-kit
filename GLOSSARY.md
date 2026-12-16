@@ -32,7 +32,7 @@ kratos-kit 内嵌的模板集合与规则：`app new` 的应用模板按输出�
 
 ## 项目基线依赖
 
-layout 的 `go.mod` 为项目骨架、生成的**应用骨架**与生成代码及项目级工具固定版本的 Go 依赖：Go 版本与 toolchain、`tool` 指令及其版本，以及应用骨架与生成代码直接需要的运行库（Kratos v3、grpc、protobuf、protovalidate 等）。由 layout 承载并随 `project new` 复制；`app new` 只读取 module 与 Go 版本并在生成后跑 tidy / build，不改写依赖条目。**组件**声明的依赖由 `app component add` 写入；传递依赖由 `go mod tidy` 维护，不属于基线声明。**避免**：全局依赖、layout 依赖、传递依赖清单。
+layout 的 `go.mod` 为项目固定 Go 版本与 toolchain、项目级 `tool` 指令及其版本，随 `project new` 复制；**应用骨架**与生成代码直接需要的运行库基线（Kratos v3、grpc、protobuf、protovalidate 等）由 `app new` 在生成时补写进项目 `go.mod`，已有条目保留版本。**组件**声明的依赖由 `app component add` 写入；传递依赖由 `go mod tidy` 维护，不属于基线声明。**避免**：全局依赖、layout 依赖、传递依赖清单。
 
 ## 组件目录
 
