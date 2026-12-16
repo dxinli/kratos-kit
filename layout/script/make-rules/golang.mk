@@ -86,7 +86,9 @@ go.vet.%:
 	(cd $$d && $(GOVET) ./...)
 
 go.run.%:
-	@APP="$*" ROOT_DIR="$(ROOT_DIR)" GO="$(GO)" bash $(ROOT_DIR)/script/run-app.sh
+	@ROOT_DIR="$(ROOT_DIR)" ENV_FILE="$(ENV_FILE)" GO="$(GO)" \
+		APP="$*" APP_DIR="$(call APP_DIR_FOR,$*)" UNITS="$(UNITS)" \
+		bash $(ROOT_DIR)/script/deploy.sh run
 
 # app/*/bin 是历史上入库的骨架产物，不能在这里删；构建产物已统一到 _output。
 go.clean:
