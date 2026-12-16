@@ -16,9 +16,3 @@ fi
 go mod download
 mise install
 pnpm --dir clients/packages/types install --frozen-lockfile
-
-# 本地环境文件：只在不存在时从模板生成，不覆盖本地修改。
-if [ ! -f .env.dev ]; then
-  cp .env.dev.example .env.dev
-  echo "已生成 .env.dev（来自 .env.dev.example）"
-fi

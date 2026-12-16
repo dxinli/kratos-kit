@@ -13,7 +13,7 @@
 
 ## 2. 安装工具链
 
-`make setup` 命令从零装到可构建、可生成，幂等；实现是 `script/install-tools.sh`，根 `Makefile` 转发。它同时在 `.env.dev` 不存在时从 `.env.dev.example` 复制一份本地环境文件。
+`make setup` 命令从零装到可构建、可生成，幂等；工具安装由 `script/install-tools.sh` 完成，根 `Makefile` 转发；本地 `.env.dev` 由 Make 的 `deploy.env.init` 从 `.env.example` 初始化，不放进工具脚本。
 
 ## 3. CI 同源
 

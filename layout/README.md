@@ -36,7 +36,7 @@ make test
 make lint
 ```
 
-`make setup` 会从 `.env.dev.example` 生成本地 `.env.dev`（已存在不覆盖）；`make test-it` / `migrate` / `run` 按 app 名派生 `<APP>_DATABASE_DSN`，不需要手工 export。
+`make setup` 会从 `.env.example` 生成本地 `.env.dev`（已存在不覆盖）；Make 把 `.env.<env>` 的变量导出给 `run` / `migrate` / `test-it`（shell/命令行环境变量优先），`<APP>_DATABASE_DSN` 未设置时按 app 名派生，不需要手工 export。
 
 ## 状态
 
