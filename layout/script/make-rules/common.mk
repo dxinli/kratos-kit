@@ -18,6 +18,10 @@ APP_DIR_FOR = $(filter %/$(1)/,$(APP_DIRS))
 
 GO ?= go
 
+# 本地环境文件：ENV=dev（默认）/ci/... 选择 .env.<env>；由 deploy/run 脚本加载导出。
+ENV ?= dev
+ENV_FILE ?= $(ROOT_DIR)/.env.$(ENV)
+
 ifndef V
 MAKEFLAGS += --no-print-directory
 endif
