@@ -107,7 +107,8 @@ kratos-kit 的升级由团队按发布版本统一推进，不属于单个项目
 CI 与本地使用同一份命令和版本事实源：
 
 - `gates` job 调用 `make ci`：build → vet → lint → shellcheck → test → 生成物漂移 → buf-breaking → compose-config。
-- `integration` job 用 `ENV=ci` 与 `.env.ci` 复用同一份 compose，调用 `make test-integration`。
+- 两个 job 均在 `ENV=ci` 下使用入库的 `.env.ci`；`integration` job 复用同一份 compose，调用 `make test-integration`。
+- `buf-breaking` 基线由 workflow 传入：PR 取 base 提交，push 取推送前的提交；本地缺省对比 `main`。
 - workflow YAML 只连 job/step/缓存与 actions，不复制命令或版本号；actions 分别从 `go.mod`、`mise.toml`、
   `clients/packages/types/package.json` 读取版本。
 
@@ -177,7 +178,7 @@ shell/命令行已设置的变量优先。`<APP>_DATABASE_DSN` 未显式提供�
 - `make gen` / 生成物漂移：保证 proto、sqlc、wire 与生成 TS/OpenAPI 与源一致。
 - `make test`：单元测试（`go test -race`），覆盖 `biz` 纯逻辑；进 PR 门禁。
 - `make test-integration`：真 PostgreSQL 集成测试，覆盖 `data` 与跨服务事务；进 PR 门禁。
-- `make lint`：golangci-lint、跨服务边界检查与 shellcheck；`make buf-breaking` 对比 `main` 拒绝破坏性契约变更。
+- `make lint`：golangci-lint、跨服务边界检查与 shellcheck；`make buf-breaking` 对比基线（本地 `main`，CI 为 PR base / push 前提交）拒绝破坏性契约变更。
 - `make ci`：聚合 build → vet → lint → shellcheck → test → 生成物漂移 → buf-breaking → compose-config。
 - `make compose-config`：校验本地 compose 文件。
 
