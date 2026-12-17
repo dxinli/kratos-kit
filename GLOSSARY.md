@@ -18,6 +18,10 @@ kratos-kit 的代码生成术语。
 
 `app new` 生成的一个应用单元核心：`cmd/`、`configs/`（仅 server）、`internal/`（含最小 `data.go` 装配缝）、`api/<name>/v1`、`deploy/compose/services/<name>.yml`、`deploy/docker/<name>.Dockerfile`、**元数据**条目，以及本单元的编译产物（`conf.pb.go`、`*.pb.go`、`wire_gen.go`）。不含 Data 消息、Data/DB 配置字段、sqlc、migrations；这些由**组件**安装。**避免**：应用单元（与数据/API 单元混淆）。
 
+## 应用层（layer）
+
+Kratos 的应用类型分类：`interface`、`service`、`admin`、`job`、`task`。决定应用目录 `app/<layer>/<name>`、应用模板叠加与组件 `layers` 限制，也是**元数据**的 `layer` 字段取值；当前 `app new` 提供 `service` 与 `interface` 两种 layer 的模板。**避免**：代码分层。
+
 ## 模板契约
 
 kratos-kit 内嵌的模板集合与规则：`app new` 的应用模板按输出根组织，base 与 layer 叠加；**组件目录**按组件提供文件、配置 proto message 与**装配缝**片段。项目不携带、不覆盖模板；外部组件协议保留但 v1 不启用。**避免**：模板规范、模板协议。

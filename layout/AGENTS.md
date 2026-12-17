@@ -5,12 +5,14 @@
 
 ## 项目
 
-本项目是 Go + Kratos v3 的 monorepo 工程。两类应用：
+本项目是 Go + Kratos v3 的 monorepo 工程。Kratos 把应用分为五种 layer（`interface`、`service`、`admin`、
+`job`、`task`），应用按 `app/<layer>/<name>` 组织；项目当前使用其中两种：
 
 - `app/service/<svc>`：领域服务，只开 gRPC，持有业务规则与数据权威。
 - `app/interface/<svc>`：接入层 / BFF，只暴露 HTTP，调用下游 gRPC，不直连数据库。
 
-应用骨架由 `kratos-kit app new <name> --service|--interface` 生成（模板随 kratos-kit 发布），组件由
+其余 layer 需要时按 Kratos 官方文档调研后引入，不自行发明。应用骨架由
+`kratos-kit app new <name> --service|--interface` 生成（模板随 kratos-kit 发布），组件由
 `kratos-kit app component add` 安装；新增应用按类型生成骨架，不按个人习惯另造布局。
 
 - 单个 `go.mod`；PostgreSQL 为数据权威，Redis 只放可丢数据，RocketMQ 承载领域事件。
