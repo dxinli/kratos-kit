@@ -88,19 +88,26 @@ kratos-kit 的升级由团队按发布版本统一推进，不属于单个项目
 
 - **初始化项目**：用 `kratos-kit project new` 基于内建或指定 layout 生成工程骨架与元数据；已有项目用
   `kratos-kit project init` 补写元数据与登记应用。
+- **查看现状**：`kratos-kit app list [--json]`、`kratos-kit app list --check`、
+  `kratos-kit app component list [<app>]`；已有项目在变更前和后用它确认登记表、文件系统与已装组件状态。
 - **新增应用**：`kratos-kit app new <name> --service|--interface` 生成应用骨架与占位契约；不生成 Data/DB/sqlc。
-- **安装组件**：`kratos-kit app component add <app> <component>...` 装配数据/下游/中间件组件，并写入依赖与工具条目；
-  已有文件但未登记时先确认再使用 `--adopt`。
-- **生成骨架代码**：`kratos-kit gen data <app>`、`gen proto <app>`、`gen api <app>` 生成数据层、标准 CRUD proto
-  与 API 链路；编译产物由对应命令或随后的 `make gen` 重生成。
+- **安装组件**：先用 `kratos-kit app component list` 查看组件名、允许层、requires 与 generator，再运行
+  `kratos-kit app component add <app> <component>...` 装配数据/下游/中间件组件并写入依赖与工具条目；
+  `sqlc` 自动解析 `postgres`，重复安装幂等；已有文件但未登记时先由 `kratos-kit app list --check` 识别，
+  再使用 `--adopt` 登记并补装配缝；`--dry-run` / `--check` 分别用于预演与校验。
+- **生成骨架代码**：表模式先安装 `sqlc`（带 `postgres`）再运行
+  `kratos-kit gen data <app> --all|--table <t>...`；下游模式先安装 `grpc-client` 再运行
+  `kratos-kit gen data <app> --downstream <app>.<RpcService>`；标准 CRUD proto 由
+  `kratos-kit gen proto <app>` 生成，随后运行 `kratos-kit gen api <app>` 生成 API 链路；`gen proto` 只写 proto，
+  不运行 buf/wire；interface 的 proto 手写，不经 `gen proto`；编译产物由对应命令或随后的 `make gen` 重生成。
 - **日常构建与生成**：`make gen` 统一重生 proto、sqlc、wire；`make build` 构建全部应用到 `_output/bin`；
   `make test` / `make test-integration` / `make lint` 运行门禁；单元内命令（如 `run`、单服务 `migrate`）由
   应用目录的 `Makefile` 转发到 `Makefile.svc`。
 - **本地运行与迁移**：`make up` 启动本地依赖，`make migrate` 对全部有 `migrations/` 的领域服务执行 goose 迁移，
   单服务在应用目录运行 `make migrate`。
 
-完整命令清单以根 `Makefile` 的 `make help`、各脚本与 [`engineering.md`](../agents/rules/engineering.md) 为准，
-本文只描述流程与职责。
+完整命令清单以根 `Makefile` 的 `make help`、各脚本、`kratos-kit <command> --help` 与
+[`engineering.md`](../agents/rules/engineering.md) 为准，本文只描述流程与职责。
 
 ### 2.5 CI 与本地一致性
 

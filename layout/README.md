@@ -24,8 +24,11 @@ Go + Kratos v3 的 monorepo 工程。
 应用与契约由 kratos-kit 生成：
 
 - `kratos-kit app new <name> --service|--interface`：生成应用骨架与占位契约。
-- `kratos-kit app component add`：安装数据、下游与中间件组件。
+- `kratos-kit app list`、`kratos-kit app component list/add`：查看应用与组件状态、安装数据/下游/中间件组件。
 - `kratos-kit gen data|proto|api`：生成数据层、契约与 API 链路。
+
+使用顺序（查看现状 → 新增/安装 → 生成）见
+[`docs/spec/project-management.md`](docs/spec/project-management.md) §2.4。
 
 ## 文档
 
