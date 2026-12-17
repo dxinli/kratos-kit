@@ -34,9 +34,8 @@ jobs:
           node-version-file: clients/packages/types/package.json
           cache: pnpm
           cache-dependency-path: clients/packages/types/pnpm-lock.yaml
-      - name: 安装 JS 依赖（make gen 需要 protoc-gen-es：local 插件，走 PATH）
-        working-directory: clients/packages/types
-        run: pnpm install --frozen-lockfile
+      - name: 安装项目依赖（与本地 make setup 共用 tools.install）
+        run: make tools.install
       # 八项门禁顺序固定（check.mk check.ci）：build → vet → lint → shellcheck → test →
       # 生成物漂移 → buf-breaking → compose-config，其余 YAML 不另写命令。
       - name: CI 八项门禁

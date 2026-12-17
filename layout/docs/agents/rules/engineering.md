@@ -31,7 +31,7 @@
 - **TOOL-03**：Go 生成工具由 `go.mod` 的 `tool` 指令管理，一律通过 `go tool <name>` 调用。
 - **TOOL-04**：生成器与 linter（buf、openapi 生成器、golangci-lint、shellcheck 等）由 `mise.toml` 管理；只改 `mise.toml` 一处，本地重跑 `make setup` 生效。
 - **TOOL-05**：Node 与 pnpm 版本（`engines.node` / `packageManager`）及 JS 依赖（含 TS 生成器）由 `clients/packages/types/package.json` + `pnpm-lock.yaml` 管理；只改 `package.json`，重跑 `pnpm install` 后 `make gen`。
-- **TOOL-06**：`make setup` 从零装到可构建、可生成且幂等；工具安装由 `script/install-tools.sh` 完成，根 `Makefile` 转发；本地 `.env.dev` 由 Make 的 `deploy.env.init` 从 `.env.example` 初始化，不放进工具脚本。
+- **TOOL-06**：前置工具 Go、mise、Node、pnpm 由用户安装并在 `PATH` 中，本仓库不自动安装；`make setup` 在上述工具就绪时从零装到可构建、可生成且幂等；安装编排在 `script/make-rules/tools.mk` 的 `tools.install`（Go modules、`mise install`、pnpm 依赖），根 `Makefile` 与 CI 都调用它；本地 `.env.dev` 由 Make 的 `deploy.env.init` 从 `.env.example` 初始化，不放进 `tools.install`。
 - **TOOL-07**：CI 与本地同一事实源（mise-action 读 `mise.toml` / setup-go 读 `go.mod` / setup-node 与 pnpm action 读 `types/package.json`），禁止在 workflow YAML 另写版本号。
 - **TOOL-08**：Go 工具（wire、proto 插件、组件声明的 sqlc / goose）一律经 `go tool` 从 `go.mod` 的 `tool` 指令取版本；CI 不通过 mise 另行安装；组件工具随 `app component add` 写入 `go.mod`。
 - **TOOL-09**：Go 工具升级：`go get -tool <pkg>@<version>` → `make gen` → 提交 `go.mod`/`go.sum` 与生成物，逐个工具升级。

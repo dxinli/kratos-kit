@@ -47,7 +47,7 @@ flowchart LR
 | `make` | 全仓唯一构建入口，编排生成、构建、测试、部署辅助与门禁 | 仓库内 `Makefile`、`Makefile.svc` 与 `script/make-rules/*.mk` | `make <target>`；分类规则见 [`engineering.md`](../agents/rules/engineering.md) §1 |
 | Go 工具链 | 编译、测试、依赖管理 | `go.mod` 的 `toolchain` 行 | Go 自身按 `go.mod` 选择；CI 用 setup-go 读 `go.mod` |
 | Go 工具（`wire`、proto 插件、`sqlc`、`goose`） | 装配生成、proto 生成、数据层与迁移 | `go.mod` 的 `tool` 指令（及其 `require` 版本） | 一律经 `go tool <name>`；`wire`/proto 插件随项目模板提供，`sqlc`/`goose` 由组件安装写入 |
-| `mise` | 生成器与 linter（`buf`、openapi 生成器、`golangci-lint`、`shellcheck` 等） | `mise.toml` | `make setup` 安装；根上下文 Make 把 mise 的 PATH 拼入；详见 [`engineering.md`](../agents/rules/engineering.md) §2 |
+| `mise` | 生成器与 linter（`buf`、openapi 生成器、`golangci-lint`、`shellcheck` 等） | `mise.toml` | mise 由用户安装并在 `PATH` 中；`make setup` 执行 `mise install`；根上下文 Make 把 mise 的 PATH 拼入；详见 [`engineering.md`](../agents/rules/engineering.md) §2 |
 | Node / `pnpm` | `clients/packages/types` 的 TS 依赖与 TS 生成器（`protoc-gen-es`） | `clients/packages/types/package.json` + `pnpm-lock.yaml` | `make setup` 安装依赖；生成时从 `node_modules/.bin` 入 PATH |
 | Docker Compose | 本地 PostgreSQL/Redis 等依赖、集成测试与迁移 | `deploy/compose/docker-compose.dev.yml` | `make up` / `down` / `migrate` / `test-integration`；环境文件由 `.env.<env>` 提供 |
 
@@ -57,10 +57,10 @@ flowchart LR
 
 `make setup` 是本地工具链的唯一安装入口，幂等，从零装到可构建、可生成：
 
-- 调用 `script/install-tools.sh`：必要时安装 `mise`，执行 `go mod download`、`mise install`、
-  `pnpm --dir clients/packages/types install --frozen-lockfile`。
+- 调用 `tools.install`：依次执行 `go mod download`、`mise install`、
+  `pnpm --dir clients/packages/types install --frozen-lockfile`；CI 也调用同一目标安装项目依赖。
 - 调用 `deploy.env.init`：从 `.env.example` 生成本地 `.env.dev`，已存在时不覆盖。
-- 前提：Go、Node、pnpm 自身需在 `PATH` 中（不由 mise 管理），见根 `Makefile` 的 `setup` 注释。
+- 前提：Go、mise、Node、pnpm 由用户安装并需在 `PATH` 中（mise 只管 `mise.toml` 里的工具版本，项目不自动安装前置工具），见根 `Makefile` 的 `setup` 注释。
 
 Go 工具通过 `go.mod` 的 `tool` 指令按需下载（`go mod download` 已覆盖）；组件声明的 `sqlc`/`goose` 随
 `app component add` 写入项目 `go.mod`，无需手工安装。升级方式见 [`engineering.md`](../agents/rules/engineering.md) §2。
@@ -106,7 +106,8 @@ kratos-kit 的升级由团队按发布版本统一推进，不属于单个项目
 
 CI 与本地使用同一份命令和版本事实源：
 
-- `gates` job 调用 `make ci`：build → vet → lint → shellcheck → test → 生成物漂移 → buf-breaking → compose-config。
+- `gates` job 先调用 `make tools.install` 安装项目依赖，再调用 `make ci`：build → vet → lint → shellcheck →
+  test → 生成物漂移 → buf-breaking → compose-config。
 - 两个 job 均在 `ENV=ci` 下使用入库的 `.env.ci`；`integration` job 复用同一份 compose，调用 `make test-integration`。
 - `buf-breaking` 基线由 workflow 传入：PR 取 base 提交，push 取推送前的提交；本地缺省对比 `main`。
 - workflow YAML 只连 job/step/缓存与 actions，不复制命令或版本号；actions 分别从 `go.mod`、`mise.toml`、
