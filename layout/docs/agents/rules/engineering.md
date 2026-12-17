@@ -44,9 +44,9 @@
 
 - **CI-01**：`.github/workflows/ci.yml` 只调用 Makefile 目标；命令只保留 Makefile 一处事实源，YAML 只连 job/step/缓存。
 - **CI-02**：`gates` job 跑 `make ci`，顺序固定：build → vet → lint → shellcheck → test → 生成物漂移 → buf-breaking → compose-config。
-- **CI-03**：`integration` job 用 `ENV=ci` 与 `.env.ci` 复用同一份 compose，跑 `make test-integration`。
+- **CI-03**：CI 两个 job 均用 `ENV=ci` 与入库的 `.env.ci`；`integration` job 复用同一份 compose 跑 `make test-integration`。
 - **CI-04**：生成物漂移检测通过 `make gen && git diff --exit-code` 实现，任何生成物差异阻断。
-- **CI-05**：`make lint` 包含 golangci-lint、跨服务边界检查与 shellcheck；`make buf-breaking` 对比 main 并排除 imports。
+- **CI-05**：`make lint` 包含 golangci-lint、跨服务边界检查与 shellcheck；`make buf-breaking` 对比基线（PR 为 base 提交、push 为推送前的提交，本地默认 main）并排除 imports。
 
 ## 4 环境文件约束
 
