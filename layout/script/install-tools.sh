@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# 工具链安装的唯一入口（make setup 转发）；版本纪律见 docs/agents/rules/tools.md。
+# 工具链安装的唯一入口（make setup 转发）；版本纪律见 docs/agents/rules/engineering.md §2。
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
