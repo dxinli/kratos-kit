@@ -2,6 +2,10 @@
 
 本项目使用的结构与文档术语。
 
+## 应用层（layer）
+
+Kratos 的应用类型分类：`interface`、`service`、`admin`、`job`、`task`。`app/<layer>/<svc>` 的第一级目录；本项目当前使用 `interface` 与 `service`。
+
 ## 接入层 / BFF
 
 `app/interface/<svc>`：只暴露 HTTP，负责端视图、聚合、鉴权前置与下游协议转换；不直连数据库、不跑迁移。
