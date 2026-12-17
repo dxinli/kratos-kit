@@ -53,10 +53,9 @@
 - **ENV-01**：本地环境变量来自项目根 `.env.<env>`，由 `ENV`（默认 `dev`）选择；每行 `KEY=VALUE`，`#` 开头为注释。
 - **ENV-02**：`make setup` 由 `deploy.env.init` 从 `.env.example` 生成 `.env.dev`，已存在时不覆盖。
 - **ENV-03**：`script/deploy.sh` 在 `run` / `migrate` / `test-integration` 前加载并导出 `.env.<env>` 全部变量；shell/命令行已设置的变量优先。
-- **ENV-04**：`<APP>_DATABASE_DSN` 未显式提供时由 Make 按 app 名派生；组件变量（如 `<APP>_AUTH_SECRET`、`<APP>_DATA_REDIS_ADDR`）在脚本目录下都能读到。
-- **ENV-05**：生产环境不提交 `.env` 文件；真实环境变量由部署环境或密钥管理注入。
-- **ENV-06**：CI 固定使用入库的 `.env.ci`（`ENV=ci`）。
-- **ENV-07**：应用代码不读取 `.env` 文件。
+- **ENV-04**：生产环境不提交 `.env` 文件；真实环境变量由部署平台或密钥管理注入进程环境。
+- **ENV-05**：CI 固定使用入库的 `.env.ci`（`ENV=ci`）。
+- **ENV-06**：应用代码不读取 `.env` 文件。
 
 ## 5 协作与文档约束
 

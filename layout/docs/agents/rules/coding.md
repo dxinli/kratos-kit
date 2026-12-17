@@ -63,6 +63,7 @@
 - **ARCH-layer-23**：接入层中间件处理参数校验、鉴权、scope、限流等横切错误；BFF 对下游错误原样透传（reason/code/message 不改写），只有自产拒绝才用接入层 `ErrorReason`；下游传输失败保持 503/504 + 空 reason。
 - **ARCH-layer-24**：错误守卫放源文件顶部；公开契约用 Kratos `errors.Is/Code/Reason`；已知类型用 `stderrors.AsType[T]`；根因用标准库 `errors.Is/As` 与 `WithCause`/`%w`；同文件标准库别名 `stderrors`。
 - **ARCH-layer-25**：启动配置/装配错误可直接 `fmt.Errorf` 并终止，不参与跨层 `errors.Is`。
+- **ARCH-layer-26**：下游适配器与仓储具体类型不导出，构造器返回 `biz` 接口；不用 `wire.Bind`。
 
 ### 1.4 文件与命名
 

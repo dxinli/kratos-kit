@@ -122,11 +122,13 @@ CI 与本地使用同一份命令和版本事实源：
 | `.env.example` | 本地默认值模板 | 是 | 项目维护 |
 | `.env.dev` | 本地开发环境 | 否 | `make setup` 由 `.env.example` 生成，不覆盖已有文件 |
 | `.env.ci` | CI 固定无机密配置 | 是 | 项目维护，CI 通过 `ENV=ci` 选择 |
-| `.env.prod` 等 | 生产/其他环境 | 否 | 部署环境或密钥管理注入真实环境变量 |
 
-`script/deploy.sh` 在 `run`、`migrate`、`test-integration` 前加载并导出 `.env.<env>` 中的全部变量；
-shell/命令行已设置的变量优先。`<APP>_DATABASE_DSN` 未显式提供时由 Make 按 app 名派生；组件声明的变量
-（如 `<APP>_AUTH_SECRET`、`<APP>_DATA_REDIS_ADDR`）在脚本目录下都能读到。应用代码不读取 `.env` 文件。
+生产不使用 `.env` 文件：真实环境变量由部署平台或密钥管理注入进程环境。
+
+`script/deploy.sh` 在 `run`、`migrate`、`test-integration` 前加载并导出 `.env.<env>` 中的全部变量（不参与生产运行时）；
+shell/命令行已设置的变量优先。`<APP>_DATABASE_DSN` 未显式提供时由 `script/deploy.sh` 的 `app_dsn()` 按 app 名派生；
+组件声明的变量（如 `<APP>_AUTH_SECRET`、`<APP>_DATA_REDIS_ADDR`）在任意工作目录（包括进入应用目录执行单元命令时）都能读到。
+应用代码不读取 `.env` 文件。
 
 运行时配置结构、环境变量占位符与校验规则见 [`architecture.md`](./architecture.md) §6 与
 [`coding.md`](../agents/rules/coding.md) §3；环境文件约束见 [`engineering.md`](../agents/rules/engineering.md) §4。
@@ -192,7 +194,7 @@ shell/命令行已设置的变量优先。`<APP>_DATABASE_DSN` 未显式提供�
 | `docs/spec/` | 系统/流程现在或默认是什么样、如何协作、为什么 | 当前事实与设计基线，陈述句 | 代码、Makefile、buf 配置、proto、`go.mod`、`mise.toml` 等 |
 | `docs/agents/rules/` | 什么必须/禁止、作用范围、如何检查 | 规范/约束，祈使句、可判定 | 规则本身唯一正文 |
 | `docs/adr/` | 当时为什么选这个方案、放弃了什么 | 决策历史 | 决策本身 |
-| `GLOSSARY.md` | 术语与禁用同义名 | 术语唯一口径 | 术语本身 |
+| `GLOSSARY.md` | 术语与禁用同义词 | 术语唯一口径 | 术语本身 |
 
 本文与 [`architecture.md`](./architecture.md) 位于 `docs/spec/`，属于内置通用设计基线；使用方的项目特有设计、
 业务规格追加到 `docs/spec/` 的“项目补充”小节或新增规格文件，不改写基线语义；项目特有约束按同样格式追加到
