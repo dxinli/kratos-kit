@@ -37,6 +37,8 @@ Go + Kratos v3 的 monorepo 工程。
 
 ## 快速开始
 
+前置工具 Go、mise、Node、pnpm 需由用户安装并在 `PATH` 中；`make setup` 按各版本事实源安装 Go modules、mise 工具与 pnpm 依赖。
+
 ```bash
 make setup
 make gen

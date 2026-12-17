@@ -72,7 +72,7 @@ flowchart LR
 | `go.mod` / `go.sum` | 唯一 Go module | 单 module；Go 与 Go 工具版本 |
 | `mise.toml` | 生成器与 linter 版本 | mise 工具配置 |
 | `.golangci.yml` | lint 与 `depguard` 边界规则 | 规则正文见 `coding.md` §1.2 |
-| `script/` | Makefile 规则、检查脚本、部署与环境脚本、工具安装 | 规则正文见 `engineering.md` §1、§2、§4 |
+| `script/` | Makefile 规则、检查脚本、部署与环境脚本 | 规则正文见 `engineering.md` §1、§2、§4 |
 | `.github/workflows/ci.yml` | CI 的 job/step/缓存 | 只调用 `make` 目标 |
 | **契约与生成** | | |
 | `buf.yaml` / `buf.lock` | proto 模块、lint/breaking、依赖锁 | 模块：`api`、`app` |
