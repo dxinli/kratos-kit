@@ -159,7 +159,7 @@
 - **CFG-03**：proto 只描述结构，默认值留在 YAML；密钥、DSN、下游地址走环境变量（前缀为 app 名大写下划线，如 `ORDERS_`），用 `${KEY:default}` 占位符落入嵌套字段。
 - **CFG-04**：启动配置校验只由 `Bootstrap.Validate()` 的 protovalidate 规则完成，在 wire 之前失败；生成代码直接使用校验后的值，不手写 nil / 空值哨兵校验（可选语义用 proto3 `optional`）。
 - **CFG-05**：环境变量键按 app 前缀命名（如 `<APP>_DATABASE_DSN`、`<APP>_AUTH_SECRET`）。
-- **CFG-06**：业务配置不在脚手架范围；使用方自行定义来源、版本、下发与回滚策略，并保持单一事实源。
+- **CFG-06**：业务配置由项目自行定义来源、版本、下发与回滚策略，并保持单一事实源。
 
 ## 4 测试约束
 

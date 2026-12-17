@@ -1,6 +1,6 @@
-# 项目管理基线
+# 项目管理
 
-本文是生成项目的默认研发协作、环境与工具链设计基线：描述工作如何流转、工具如何分工与安装、生成物与元数据
+本文描述本项目的研发协作、环境与工具链设计：工作如何流转、工具如何分工与安装、生成物与元数据
 由谁维护、文档如何分层。规范性“必须/禁止”的唯一正文在
 [`docs/agents/rules/engineering.md`](../agents/rules/engineering.md)（工程与协作）与
 [`docs/agents/rules/coding.md`](../agents/rules/coding.md)（配置、测试等）；架构设计见
@@ -13,7 +13,7 @@
 
 ## 1 研发协作流程
 
-默认基线如下；团队特有的审批层级、发布节奏与分支例外由使用方在项目补充中定义。
+默认流程如下；团队特有的审批层级、发布节奏与分支例外由项目补充定义。
 
 ```mermaid
 flowchart LR
@@ -33,7 +33,7 @@ flowchart LR
 4. **实现**：按 [`coding.md`](../agents/rules/coding.md) 与 [`engineering.md`](../agents/rules/engineering.md)
    实现；生成物通过工具重新生成，不手改；本地运行与 CI 同源的检查（见 §5）。
 5. **PR**：说明改动、原因与文档同步情况；PR 必须通过 `make ci` 与 `make test-integration`。
-6. **评审与合并**：按规则与设计基线评审；合入 `main` 后 CI 的生成物漂移与 `buf breaking` 继续保证一致性与兼容性。
+6. **评审与合并**：按规则与设计文档评审；合入 `main` 后 CI 的生成物漂移与 `buf breaking` 继续保证一致性与兼容性。
 7. **发布 / 回滚**：迁移是独立发布步骤；后端先行、前端滞后，避免同窗口发布破坏性变更；应用按镜像版本发布与回退，
    迁移保持向前兼容（expand / contract），避免依赖不可逆的数据变更。
 
@@ -46,7 +46,7 @@ flowchart LR
 | `kratos-kit` | 项目初始化、新增应用、安装组件、生成 proto/api/data 骨架 | 不在项目版本体系内，由团队按发布版本统一管理 | 开发期外部 CLI；按发布版本安装后调用 `kratos-kit project` / `app` / `gen` 命令 |
 | `make` | 全仓唯一构建入口，编排生成、构建、测试、部署辅助与门禁 | 仓库内 `Makefile`、`Makefile.svc` 与 `script/make-rules/*.mk` | `make <target>`；分类规则见 [`engineering.md`](../agents/rules/engineering.md) §1 |
 | Go 工具链 | 编译、测试、依赖管理 | `go.mod` 的 `toolchain` 行 | Go 自身按 `go.mod` 选择；CI 用 setup-go 读 `go.mod` |
-| Go 工具（`wire`、proto 插件、`sqlc`、`goose`） | 装配生成、proto 生成、数据层与迁移 | `go.mod` 的 `tool` 指令（及其 `require` 版本） | 一律经 `go tool <name>`；`wire`/proto 插件随 layout 基线，`sqlc`/`goose` 由组件安装写入 |
+| Go 工具（`wire`、proto 插件、`sqlc`、`goose`） | 装配生成、proto 生成、数据层与迁移 | `go.mod` 的 `tool` 指令（及其 `require` 版本） | 一律经 `go tool <name>`；`wire`/proto 插件随项目模板提供，`sqlc`/`goose` 由组件安装写入 |
 | `mise` | 生成器与 linter（`buf`、openapi 生成器、`golangci-lint`、`shellcheck` 等） | `mise.toml` | `make setup` 安装；根上下文 Make 把 mise 的 PATH 拼入；详见 [`engineering.md`](../agents/rules/engineering.md) §2 |
 | Node / `pnpm` | `clients/packages/types` 的 TS 依赖与 TS 生成器（`protoc-gen-es`） | `clients/packages/types/package.json` + `pnpm-lock.yaml` | `make setup` 安装依赖；生成时从 `node_modules/.bin` 入 PATH |
 | Docker Compose | 本地 PostgreSQL/Redis 等依赖、集成测试与迁移 | `deploy/compose/docker-compose.dev.yml` | `make up` / `down` / `migrate` / `test-integration`；环境文件由 `.env.<env>` 提供 |
@@ -77,8 +77,8 @@ Go 工具通过 `go.mod` 的 `tool` 指令按需下载（`go mod download` 已�
 
 - `kratos-kit.toml` 是项目元数据，由 kratos-kit 唯一写入，人和 agent 只读，不手工编辑；
   通过 kratos-kit 命令变更项目结构、应用与组件。
-- 应用模板与组件目录内嵌在 kratos-kit；项目不携带、也不覆盖模板。`project new` 只复制 layout 的工程骨架，
-  再写入项目自己的 `kratos-kit.toml`。
+- 应用模板与组件目录内嵌在 kratos-kit；项目不携带、也不覆盖模板。工程骨架随项目模板生成，
+  项目元数据写入项目自己的 `kratos-kit.toml`。
 - kratos-kit 生成的编译产物与代码生成物进入版本库，禁止手改；需要更新时重新运行对应 kratos-kit 命令或
   `make gen`。
 
@@ -162,12 +162,12 @@ shell/命令行已设置的变量优先。`<APP>_DATABASE_DSN` 未显式提供�
   已有项目可用 `project init` 建立元数据，或 `--reconcile` 只补缺失的应用条目。
 - 写命令失败会回滚，不留下半完成的元数据或文件改动。
 
-### 4.3 layout 与 kratos-kit 的分工
+### 4.3 项目模板与 kratos-kit 的分工
 
-- layout（本仓库）只提供工程骨架与工具配置：Makefile、脚本、buf 配置、基础工具版本、CI、文档基线、
+- 项目模板只提供工程骨架与工具配置：Makefile、脚本、buf 配置、基础工具版本、CI、文档、
   `api/` 与 `app/` 目录说明。
 - 应用骨架、占位契约、组件目录（模板、proto message、装配缝片段）内嵌在 kratos-kit；项目不携带也不覆盖模板。
-- `project new` 排除 layout 自带的 `kratos-kit.toml`、应用/契约模板内容与生成物，写出自己的项目结构与元数据；
+- `project new` 初始化时排除模板自带的 `kratos-kit.toml`、应用/契约模板内容与生成物，写出项目结构与元数据；
   `api/`、`app/` 只保留 README 目录说明，应用由 `app new` 生成。
 
 ## 5 质量门禁
@@ -196,8 +196,8 @@ shell/命令行已设置的变量优先。`<APP>_DATABASE_DSN` 未显式提供�
 | `docs/adr/` | 当时为什么选这个方案、放弃了什么 | 决策历史 | 决策本身 |
 | `GLOSSARY.md` | 术语与禁用同义词 | 术语唯一口径 | 术语本身 |
 
-本文与 [`architecture.md`](./architecture.md) 位于 `docs/spec/`，属于内置通用设计基线；使用方的项目特有设计、
-业务规格追加到 `docs/spec/` 的“项目补充”小节或新增规格文件，不改写基线语义；项目特有约束按同样格式追加到
+本文与 [`architecture.md`](./architecture.md) 位于 `docs/spec/`，是项目当前设计文档；项目特有设计、
+业务规格追加到 `docs/spec/` 的“项目补充”小节或新增规格文件，不改写已有设计语义；项目特有约束按同样格式追加到
 `docs/agents/rules/`。分层说明见 [`docs/spec/README.md`](./README.md)。
 
 ### 6.2 agent 阅读与写入顺序
@@ -219,4 +219,4 @@ shell/命令行已设置的变量优先。`<APP>_DATABASE_DSN` 未显式提供�
   [`engineering.md`](../agents/rules/engineering.md) 条目。
 - 新术语或术语含义变化 → 只改 `GLOSSARY.md`。
 - 难以回退的架构/工程决策（技术选型、边界划分、生成机制等）→ 写 `docs/adr/`，并同步设计文档。
-- 需求级变更（如果项目维护独立需求文档）→ 按项目约定记录；脚手架本身的需求变更规则不在本基线范围内。
+- 需求级变更（如果项目维护独立需求文档）→ 按项目约定记录。
