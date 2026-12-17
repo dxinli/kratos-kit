@@ -68,7 +68,7 @@ flowchart LR
 | --- | --- | --- |
 | **入口与术语** | | |
 | `AGENTS.md` / `CLAUDE.md` | agent 唯一入口与路由 | 只放全局规则、协作约定与路由 |
-| `GLOSSARY.md` | 领域术语与禁用同义词 | 术语唯一口径 |
+| `GLOSSARY.md` | 结构/文档术语与禁用同义词 | 术语唯一口径 |
 | **构建与 CI** | | |
 | `Makefile` / `Makefile.svc` | 根构建入口 / 单元共享规则 | 编排全部工具 |
 | `go.mod` / `go.sum` | 唯一 Go module | 单 module；Go 与 Go 工具版本 |
@@ -262,7 +262,7 @@ CI 用生成物漂移检测阻断未同步的改动。校验规则以 `buf.valid
 - schema 唯一源是 `migrations/` 下的 goose 迁移；迁移是独立发布步骤，不随应用进程自动执行。
 - Redis 只作为单层缓存，存可丢数据，不存会造成资损的数据；业务数据不进进程内缓存。
 - 领域事件使用 RocketMQ + PG outbox，至少一次投递；定时任务用 PG 租约在本服务内执行，不引入独立调度服务。
-- 数据访问的选型与禁止项见 [`coding.md`](../agents/rules/coding.md) §1.5；测试分层见 §4。
+- 数据访问的选型与禁止项见 [`coding.md`](../agents/rules/coding.md) §1.5；测试约束见 [`coding.md`](../agents/rules/coding.md) §4。
 
 ## 8 技术栈与不引入
 
