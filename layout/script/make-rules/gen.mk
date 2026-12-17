@@ -5,7 +5,7 @@
 # 客户端产物只覆盖接入层（app/interface/*）的契约。
 CLIENT_APP_DIRS := $(wildcard $(ROOT_DIR)/app/interface/*/)
 
-# wire 无 PATH 二进制（走 go tool），版本钉在 go.mod 的 tool 指令（tools.md §1）。
+# wire 无 PATH 二进制（走 go tool），版本钉在 go.mod 的 tool 指令（docs/agents/rules/engineering.md §2）。
 WIRE ?= $(GO) tool wire
 
 # sqlc 由 sqlc 组件作为 go.mod tool 安装；调用走 go tool，不依赖 PATH 二进制。

@@ -14,8 +14,9 @@ Go + Kratos v3 的 monorepo 工程脚手架。
 ├── app/interface/<svc>/         # 接入层：HTTP-only
 ├── clients/packages/types/      # TS 类型与生成器依赖
 ├── deploy/compose/              # 本地依赖与服务定义
-├── docs/agents/rules/           # 约束正文
-├── docs/spec/                   # 项目级规格（使用方补充）
+├── docs/spec/                   # 设计基线（架构、项目管理）与项目规格
+├── docs/agents/rules/           # 约束正文（coding、engineering）
+├── docs/adr/                    # 决策记录
 ├── pkg/                         # 与业务无关的机制
 └── script/                      # Makefile 规则与检查脚本
 ```
@@ -25,6 +26,14 @@ Go + Kratos v3 的 monorepo 工程脚手架。
 - `kratos-kit app new <name> --service|--interface`：生成应用骨架与占位契约。
 - `kratos-kit app component add`：安装数据、下游与中间件组件。
 - `kratos-kit gen data|proto|api`：生成数据层、契约与 API 链路。
+
+## 文档
+
+- 设计基线（当前事实与实现落点）：[`docs/spec/architecture.md`](docs/spec/architecture.md)、
+  [`docs/spec/project-management.md`](docs/spec/project-management.md)。
+- 可执行约束：[`docs/agents/rules/coding.md`](docs/agents/rules/coding.md)、
+  [`docs/agents/rules/engineering.md`](docs/agents/rules/engineering.md)。
+- 分层说明与项目补充约定：[`docs/spec/README.md`](docs/spec/README.md)；agent 入口与路由：[`AGENTS.md`](AGENTS.md)。
 
 ## 快速开始
 
@@ -42,4 +51,5 @@ make lint
 
 - Makefile 管理、buf 模板、mise 工具链为已定抽象，直接沿用。
 - CI 由 `.github/workflows/ci.yml` 调用 `make ci` 与 `make test-integration`。
-- 业务约束与项目规格由使用方在 `docs/agents/rules/` 与 `docs/spec/` 中补充。
+- 设计基线随脚手架内置在 `docs/spec/`，约束正文在 `docs/agents/rules/`；项目特有设计/业务规格由使用方在
+  `docs/spec/` 补充，项目特有约束追加到 `docs/agents/rules/`。
