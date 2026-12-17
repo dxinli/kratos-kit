@@ -1,6 +1,6 @@
-# 架构设计基线
+# 架构设计
 
-本文是生成项目的默认架构设计基线：描述系统由哪些部分组成、各部分如何协作、当前实现的落点与关键理由。
+本文描述本项目的架构设计：系统由哪些部分组成、各部分如何协作、当前实现的落点与关键理由。
 这里只写“是什么 / 为什么 / 在哪里”；“必须 / 禁止 / 数值策略”的唯一正文在
 [`docs/agents/rules/coding.md`](../agents/rules/coding.md)（编码与契约）与
 [`docs/agents/rules/engineering.md`](../agents/rules/engineering.md)（工程与协作）。
@@ -9,9 +9,8 @@
 **何时读**：规划新增应用/组件、调整模块边界、改 API 契约与生成链路、改配置或数据访问方案、排查跨层依赖与请求链路时。
 **何时改**：应用类型与分层职责、目录结构、契约生成链路、配置结构、数据所有权与一致性策略、运行拓扑或技术选型发生变化时；同步检查受影响的 rules 与 `AGENTS.md` 路由。
 
-> **基线说明**：这是脚手架面向项目的默认架构基线，包含当前已生成骨架与随 kratos-kit 发布的组件，
-> 也包含项目按此基线落地的约定（如事件、开放接口、观测）。当前 `app new` / `app component add`
-> 实际生成的内容以 kratos-kit 发布版本为准；尚未由 kratos-kit 生成的部分由项目按需实现，不应视为脚手架已内置。
+> **说明**：本文记录本项目当前的架构设计与约定（含事件、开放接口、观测等）。应用骨架由 kratos-kit 生成，
+> 当前 `app new` / `app component add` 实际生成的内容以 kratos-kit 发布版本为准；尚未生成的部分按本文设计由项目实现。
 
 ## 1 系统概览
 
@@ -33,9 +32,8 @@ flowchart LR
   bff -.->|共享类型| types[clients/packages/types]
 ```
 
-工程骨架由本 layout 提供；应用骨架、契约占位与组件由 kratos-kit 生成，
-模板与组件目录内嵌在 kratos-kit，`project new` 只复制 layout 的工程骨架。项目结构与应用/组件登记见
-[`project-management.md`](./project-management.md) 的“生成物与元数据”。
+工程骨架由项目模板生成；应用骨架、契约占位与组件由 kratos-kit 生成（模板与组件目录内嵌在 kratos-kit）。
+项目结构与应用/组件登记见 [`project-management.md`](./project-management.md) 的“生成物与元数据”。
 
 ## 2 应用类型与分工
 
@@ -87,7 +85,7 @@ flowchart LR
 | `clients/` | 前端与共享 TS 包 | 端目录与共享包分开放 |
 | `deploy/` | Docker Compose 与单元服务定义 | 本地依赖与服务 |
 | **文档** | | |
-| `docs/` | 设计基线、约束、决策记录、OpenAPI | `docs/spec/` 设计基线，`docs/agents/rules/` 约束正文，`docs/adr/` 决策记录 |
+| `docs/` | 设计文档、约束、决策记录、OpenAPI | `docs/spec/` 设计文档，`docs/agents/rules/` 约束正文，`docs/adr/` 决策记录 |
 | **产物** | | |
 | `_output/` | 构建产物 | 不提交；`make clean` 清理 |
 

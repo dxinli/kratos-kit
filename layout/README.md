@@ -1,6 +1,6 @@
 # layout
 
-Go + Kratos v3 的 monorepo 工程脚手架。
+Go + Kratos v3 的 monorepo 工程。
 
 ## 结构
 
@@ -14,7 +14,7 @@ Go + Kratos v3 的 monorepo 工程脚手架。
 ├── app/interface/<svc>/         # 接入层：HTTP-only
 ├── clients/packages/types/      # TS 类型与生成器依赖
 ├── deploy/compose/              # 本地依赖与服务定义
-├── docs/spec/                   # 设计基线（架构、项目管理）与项目规格
+├── docs/spec/                   # 设计文档（架构、项目管理）与项目规格
 ├── docs/agents/rules/           # 约束正文（coding、engineering）
 ├── docs/adr/                    # 决策记录
 ├── pkg/                         # 与业务无关的机制
@@ -29,7 +29,7 @@ Go + Kratos v3 的 monorepo 工程脚手架。
 
 ## 文档
 
-- 设计基线（当前事实与实现落点）：[`docs/spec/architecture.md`](docs/spec/architecture.md)、
+- 设计文档（当前事实与实现落点）：[`docs/spec/architecture.md`](docs/spec/architecture.md)、
   [`docs/spec/project-management.md`](docs/spec/project-management.md)。
 - 可执行约束：[`docs/agents/rules/coding.md`](docs/agents/rules/coding.md)、
   [`docs/agents/rules/engineering.md`](docs/agents/rules/engineering.md)。
@@ -51,5 +51,5 @@ make lint
 
 - Makefile 管理、buf 模板、mise 工具链为已定抽象，直接沿用。
 - CI 由 `.github/workflows/ci.yml` 调用 `make ci` 与 `make test-integration`。
-- 设计基线随脚手架内置在 `docs/spec/`，约束正文在 `docs/agents/rules/`；项目特有设计/业务规格由使用方在
+- 设计文档在 `docs/spec/`，约束正文在 `docs/agents/rules/`；项目特有设计/业务规格在
   `docs/spec/` 补充，项目特有约束追加到 `docs/agents/rules/`。
