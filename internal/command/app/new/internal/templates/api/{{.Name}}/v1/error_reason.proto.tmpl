@@ -4,7 +4,7 @@ package {{.ProtoPkg}}.v1;
 
 option go_package = "{{.Module}}/api/{{.Name}}/v1;v1";
 
-// ErrorReason 是 {{.Name}} 自己做出的拒绝原因（业务拒绝 + 接入层拒绝）。
+// ErrorReason 是 {{.Name}} 客户端会按 reason 分支的拒绝原因登记表。
 {{- if .IsInterface}}
 //
 // {{.Name}} 是接入层（BFF）：下游服务返回的错误原样透传（reason/code/message
@@ -15,7 +15,9 @@ option go_package = "{{.Module}}/api/{{.Name}}/v1;v1";
 // 跨服务稳定契约，接入层原样透传；参数、鉴权、限流、内部等传输类 reason 用
 // 文件内稳定字面量，不必登记在此。
 {{- end}}
-// 调用点用 v1.ErrorReason_<VALUE>.String() 配合 Kratos errors helper 构造错误。
+// 调用点在源文件顶部用 Kratos errors helper 定义错误守卫（如
+// var ErrX = errors.NotFound(v1.ErrorReason_<VALUE>.String(), "...")），其他
+// 错误用守卫内的稳定字面量；多个守卫用 var ( ... ) 声明。
 // 值只增不改名、编号不复用。
 enum ErrorReason {
   // 未指定，不应出现在响应里。

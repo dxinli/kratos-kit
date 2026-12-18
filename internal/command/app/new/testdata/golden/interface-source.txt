@@ -4,7 +4,7 @@ dir api
 dir api/demo
 dir api/demo/v1
 file 0644 api/demo/v1/demo.proto "syntax = \"proto3\";\n\npackage demo.v1;\n\nimport \"google/api/annotations.proto\";\n\noption go_package = \"github.com/example/demo-project/api/demo/v1;v1\";\n\n// Demo 是 demo 的契约占位：骨架期只提供一条 Ping。\n// 本服务是接入层，HTTP 注解只放在这里。\nservice Demo {\n  // perm: public\n  rpc Ping(PingRequest) returns (PingResponse) {\n    option (google.api.http) = {get: \"/v1/demo/ping\"};\n  }\n}\n\nmessage PingRequest {\n  string msg = 1;\n}\n\nmessage PingResponse {\n  string msg = 1;\n}\n"
-file 0644 api/demo/v1/error_reason.proto "syntax = \"proto3\";\n\npackage demo.v1;\n\noption go_package = \"github.com/example/demo-project/api/demo/v1;v1\";\n\n// ErrorReason 是 demo 自己做出的拒绝原因（业务拒绝 + 接入层拒绝）。\n//\n// demo 是接入层（BFF）：下游服务返回的错误原样透传（reason/code/message\n// 不改写），不要为下游错误另造同义条目；只有调用下游之前就拒绝时才用本枚举。\n// 调用点用 v1.ErrorReason_<VALUE>.String() 配合 Kratos errors helper 构造错误。\n// 值只增不改名、编号不复用。\nenum ErrorReason {\n  // 未指定，不应出现在响应里。\n  DEMO_UNSPECIFIED = 0;\n}"
+file 0644 api/demo/v1/error_reason.proto "syntax = \"proto3\";\n\npackage demo.v1;\n\noption go_package = \"github.com/example/demo-project/api/demo/v1;v1\";\n\n// ErrorReason 是 demo 客户端会按 reason 分支的拒绝原因登记表。\n//\n// demo 是接入层（BFF）：下游服务返回的错误原样透传（reason/code/message\n// 不改写），不要为下游错误另造同义条目；只有调用下游之前就拒绝时才用本枚举。\n// 调用点在源文件顶部用 Kratos errors helper 定义错误守卫（如\n// var ErrX = errors.NotFound(v1.ErrorReason_<VALUE>.String(), \"...\")），其他\n// 错误用守卫内的稳定字面量；多个守卫用 var ( ... ) 声明。\n// 值只增不改名、编号不复用。\nenum ErrorReason {\n  // 未指定，不应出现在响应里。\n  DEMO_UNSPECIFIED = 0;\n}"
 dir app
 dir app/interface
 dir app/interface/demo

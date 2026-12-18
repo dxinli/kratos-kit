@@ -15,7 +15,7 @@
 - **ARCH-dep-01**：`cmd` 只可 import `conf`、各层 `ProviderSet` 与 Kratos；不得承载业务规则或具体查询。
 - **ARCH-dep-02**：`server` 只可 import 本服务 `api` 生成代码、`service`、`conf`、`pkg`；禁止 import `biz`、`data`。
 - **ARCH-dep-03**：`service` 只可 import 本服务 `api` 生成代码、`biz`、`pkg`；禁止 import `data`、`server`。
-- **ARCH-dep-04**：`biz` 只可 import `pkg`、本服务 `api` 的 `ErrorReason` 常量与标准库；禁止 import `server`、`service`、`data`、pgx、`sqlcgen`。
+- **ARCH-dep-04**：`biz` 只可 import `pkg`、本服务 `api` 的 `ErrorReason` 常量、Kratos `errors` 与标准库；禁止 import `server`、`service`、`data`、pgx、`sqlcgen`。
 - **ARCH-dep-05**：`data`（gRPC 领域服务 `service` / `admin`）只可 import `biz`、`sqlcgen`、pgx、`conf`、`pkg`；禁止 import `service`、`server`。
 - **ARCH-dep-06**：`data`（接入层）只可 import `biz`、下游 `api`、`conf`、`pkg`；禁止 import `service`、`server`、`sqlcgen`、pgx。
 - **ARCH-dep-07**：不 import 兄弟单元 `app/*/*/internal/**`；服务边界由 `depguard` 与 `script/boundary-check.sh` 焊死。检查：`make lint`。
@@ -33,10 +33,10 @@
 - **ARCH-layer-07**：接入层可以调多个领域服务（含 `admin`）聚合，但不复制业务规则。
 - **ARCH-layer-08**：三类应用（`service`、`admin`、`interface`）都必须保持 Kratos 的 `cmd` + `configs` + `internal/{conf,server,service,biz,data}` 形态；不允许领域服务（含 `admin`）写 HTTP 或接入层直连 PG 的混合形态。
 - **ARCH-layer-09**：`biz` 定义并返回对外错误；构造与 reason 登记按本文件 §2.2。
-- **ARCH-layer-10**：`data` 只把已知基础设施错误翻译成 `biz` 错误或原样上抛，不造业务 reason。
+- **ARCH-layer-10**：`data` 只把已知基础设施错误翻译成 `biz` 守卫或原样上抛，不造业务 reason，也不重复定义同义守卫。
 - **ARCH-layer-11**：`service` 只做协议转换、原样返回错误；不重新分类、不改写 message。
-- **ARCH-layer-12**：接入层中间件处理参数校验、鉴权、scope、限流等横切错误；BFF 对下游错误原样透传（reason/code/message 不改写），只有自产拒绝才用接入层 `ErrorReason`；下游传输失败保持 503/504 + 空 reason。
-- **ARCH-layer-13**：错误守卫放源文件顶部；公开契约用 Kratos `errors.Is/Code/Reason`；已知类型用 `stderrors.AsType[T]`；根因用标准库 `errors.Is/As` 与 `WithCause`/`%w`；同文件标准库别名 `stderrors`。
+- **ARCH-layer-12**：接入层中间件处理参数校验、鉴权、scope、限流等横切错误；BFF 对下游错误原样透传（reason/code/message 不改写），只有自产拒绝才用接入层错误守卫（reason 按 §2.2 选取）；下游传输失败保持 503/504 + 空 reason。
+- **ARCH-layer-13**：错误守卫按 §2.2 放源文件顶部；公开契约用 Kratos `errors.Is/Code/Reason`；已知类型用 `stderrors.AsType[T]`；根因用 `stderrors.Is/As` 与 `WithCause`/`%w`；同文件 Kratos 保持包名 `errors`，标准库别名 `stderrors`。
 - **ARCH-layer-14**：启动配置/装配错误可直接 `fmt.Errorf` 并终止，不参与跨层 `errors.Is`。
 - **ARCH-layer-15**：下游适配器与仓储具体类型不导出，构造器返回 `biz` 接口；不用 `wire.Bind`。
 
@@ -76,10 +76,10 @@
 
 ### 2.2 错误
 
-- **API-err-01**：对外错误只用 Kratos `errors` helper；客户端会分支的业务 reason 登记 `error_reason.proto` 的 `ErrorReason` enum，调用点用 `.String()`；传输/内部 reason 用文件内稳定字面量；禁止裸 `errors.New` / `fmt.Errorf` 作为对外错误；不用 `protoc-gen-go-errors`。
+- **API-err-01**：对外错误以源文件顶部的错误守卫定义，守卫是明确的错误值：单守卫写 `var ErrX = errors.NotFound(reason, message)`（按语义选 `BadRequest`/`Forbidden`/`InternalServer` 等 Kratos `errors` helper），同文件多个守卫用单个 `var ( ... )` 多变量声明；调用点返回守卫或 `guard.WithCause(err)`，不即席构造。客户端会按 reason 分支的业务 reason 登记 `error_reason.proto` 的 `ErrorReason` enum 并在守卫内用 `.String()`；其他 reason 不进 enum，在守卫内用稳定字面量（如 `"USER_NOT_FOUND"`）；不定义独立 reason 常量。禁止把标准库 `stderrors.New` / `fmt.Errorf` 直接作为对外错误；不用 `protoc-gen-go-errors`。
 - **API-err-02**：`reason` 是客户端分支依据，`code` 是 HTTP 状态，`message` 是随服务发布的中文文案；禁止数字业务码和 `message_key`；客户端按 `reason` 分支、按 `code` 判断可重试性、展示 `message`；文案表只承载非错误文案；传输失败 `reason` 可为空。
-- **API-err-03**：enum 值只增不改名、不复用编号；废弃值保留并标 `deprecated`。
-- **API-err-04**：业务拒绝用 `ErrorReason` + 对应 helper；范围/归属失败用 `*_NOT_FOUND`（404，不泄露存在性）；缺权限 403；未认证 401；参数校验 400 `VALIDATOR`；限流 429；内部/未预期 500；依赖不可用/超时 503/504。
+- **API-err-03**：`ErrorReason` enum 值只增不改名、不复用编号；废弃值保留并标 `deprecated`。
+- **API-err-04**：业务拒绝用带 `ErrorReason` 的守卫；范围/归属失败用 `*_NOT_FOUND`（404，不泄露存在性）；缺权限 403；未认证 401；参数校验 400 `VALIDATOR`；限流 429；内部/未预期 500；依赖不可用/超时 503/504。
 
 ### 2.3 鉴权与请求头
 

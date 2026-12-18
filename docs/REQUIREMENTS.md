@@ -166,7 +166,7 @@ kratos-kit gen api <app> \
   - 不含 pgx、conf.Data、下游连接。
 - `cmd/wire.go`：`wireApp(*conf.Server, *slog.Logger)`，包含 `server.ProviderSet`、`data.ProviderSet`、`biz.ProviderSet`、`service.ProviderSet`；不传 `*conf.Data`。组件安装时通过标记追加参数。
 - 占位契约：`service <PascalName>` + `rpc Ping(PingRequest) returns (PingResponse)`；`PingRequest` / `PingResponse` 各含 `string msg`，service 回显 `msg`；interface 的 RPC 带 `google.api.http GET /v1/<name>/ping`，service 不带；生成 `proto → server → service → biz` 的最小链路；service 命名为应用名，Go 侧为 `<PascalName>Service` / `<PascalName>Usecase`，文件为 `internal/service/<name>.go` / `internal/biz/<name>.go`，两层都嵌入生成的 `Unimplemented<PascalName>Server`。
-- 错误契约：生成纯枚举文件 `api/<name>/v1/error_reason.proto`（`enum ErrorReason`，含 `<ENV_PREFIX>_UNSPECIFIED = 0`），登记应用自己做出的拒绝原因；调用点用 `v1.ErrorReason_<VALUE>.String()` 配合 Kratos `errors` helper，下游错误原样透传；注释按层说明领域服务与接入层（BFF）的错误归属，值只增不改名、编号不复用。
+- 错误契约：生成纯枚举文件 `api/<name>/v1/error_reason.proto`（`enum ErrorReason`，含 `<ENV_PREFIX>_UNSPECIFIED = 0`），登记应用自己做出的、客户端会按 reason 分支的业务拒绝原因，不是所有错误都必须登记；调用点在源文件顶部用 Kratos `errors` helper 定义错误守卫（多个守卫用 `var ( ... )`），业务 reason 用 `v1.ErrorReason_<VALUE>.String()`，其他 reason 可用稳定字面量；下游错误原样透传；注释按层说明领域服务与接入层（BFF）的错误归属，值只增不改名、编号不复用。
 - `Makefile`：`include ../../../Makefile.svc`。
 - Dockerfile 与 Compose：
   - `deploy/docker/<name>.Dockerfile`：多阶段；构建阶段用 `golang:<go.mod 的 go 版本>`，`CGO_ENABLED=0 go build -trimpath -ldflags "-s -w" -o /out/<name> ./app/<layer>/<name>/cmd`；运行阶段 `alpine:3.20` + `ca-certificates`，service 放 `grpc-health-probe`，interface 装 `curl`；非 root；`EXPOSE` 端口。
