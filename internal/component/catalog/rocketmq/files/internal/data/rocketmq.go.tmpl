@@ -1,19 +1,25 @@
 // Package data 的 rocketmq 组件（文件级归属：组件拥有 internal/data/rocketmq.go）：
-// JSON 消息信封编解码助手与惰性 RocketMQ 生产者。生产者构造时只保存配置，
-// 首次 Publish 才按 topic 构造客户端并 Start 连接；失败返回 error 且下次调用
-// 重建客户端重试，Data.Close 只在已启动时优雅停止。
+// JSON 消息信封编解码助手、Kratos transport.Server 消费者与惰性 RocketMQ
+// 生产者。消费者按 Group 聚合 PushConsumer 并在 Start 失败时回收已启动的
+// 消费者；生产者构造时只保存配置，首次 Publish 才按 topic 构造客户端并
+// Start 连接，失败返回 error 且下次调用重建客户端重试。
 package data
 
 import (
 	"context"
 	"crypto/rand"
 	"encoding/json"
+	"errors"
 	"fmt"
+	"log/slog"
+	"sort"
+	"strings"
 	"sync"
 	"time"
 
 	rmq "github.com/apache/rocketmq-clients/golang/v5"
 	"github.com/apache/rocketmq-clients/golang/v5/credentials"
+	"github.com/go-kratos/kratos/v3/transport"
 	"google.golang.org/protobuf/encoding/protojson"
 	"google.golang.org/protobuf/proto"
 
@@ -98,6 +104,247 @@ func newEnvelopeID() (string, error) {
 	b[6] = (b[6] & 0x0f) | 0x40
 	b[8] = (b[8] & 0x3f) | 0x80
 	return fmt.Sprintf("%x-%x-%x-%x-%x", b[0:4], b[4:6], b[6:8], b[8:10], b[10:16]), nil
+}
+
+// RocketMQSubscription 表示一条消费订阅：同一 Group 共用一条 PushConsumer，
+// 按 Topic 路由并应用 Tag 过滤表达式；Handler 返回 nil 表示 ack，返回 error
+// 时记录日志并返回 broker FAILURE 交重投。
+type RocketMQSubscription struct {
+	Group   string
+	Topic   string
+	Tag     string
+	Handler func(context.Context, *Envelope) error
+}
+
+// rocketMQGroup 是一组共用 PushConsumer 的订阅。
+type rocketMQGroup struct {
+	name          string
+	subscriptions []RocketMQSubscription
+	handlers      map[string]func(context.Context, *Envelope) error
+}
+
+// rocketMQPushConsumer 是消费者生命周期需要的最小 PushConsumer 接口；
+// 构造与订阅表达式由 newRocketMQPushConsumer 完成。
+type rocketMQPushConsumer interface {
+	Start() error
+	GracefulStop() error
+}
+
+// newRocketMQPushConsumer 按组构造一条 RocketMQ v5 PushConsumer；测试可替换。
+var newRocketMQPushConsumer = func(
+	cfg *rmq.Config,
+	subscriptions []RocketMQSubscription,
+	consume func(topic string, body []byte) rmq.ConsumerResult,
+) (rocketMQPushConsumer, error) {
+	expressions := make(map[string]*rmq.FilterExpression, len(subscriptions))
+	for _, sub := range subscriptions {
+		expressions[sub.Topic] = rmq.NewFilterExpression(sub.Tag)
+	}
+	listener := &rmq.FuncMessageListener{
+		Consume: func(mv *rmq.MessageView) rmq.ConsumerResult {
+			return consume(mv.GetTopic(), mv.GetBody())
+		},
+	}
+	return rmq.NewPushConsumer(cfg,
+		rmq.WithPushSubscriptionExpressions(expressions),
+		rmq.WithPushMessageListener(listener),
+	)
+}
+
+// RocketMQConsumer 实现 Kratos transport.Server：每个 Group 一条 PushConsumer，
+// 启动失败即启动失败并回收已启动的消费者，Stop 取消 handler ctx 并优雅停止。
+type RocketMQConsumer struct {
+	cfg    *conf.RocketMQ
+	logger *slog.Logger
+	groups []rocketMQGroup
+
+	mu        sync.Mutex
+	ctx       context.Context
+	cancel    context.CancelFunc
+	consumers []rocketMQPushConsumer
+}
+
+var _ transport.Server = (*RocketMQConsumer)(nil)
+
+// NewRocketMQConsumer 校验订阅并按 Group 聚合；配置由 Bootstrap.Validate()
+// 的 protovalidate 规则保证，空订阅时消费者为空操作。
+func NewRocketMQConsumer(dataCfg *conf.Data, logger *slog.Logger, subscriptions []RocketMQSubscription) (*RocketMQConsumer, error) {
+	groups, err := groupRocketMQSubscriptions(subscriptions)
+	if err != nil {
+		return nil, err
+	}
+	if logger == nil {
+		logger = slog.Default()
+	}
+	return &RocketMQConsumer{
+		cfg:    dataCfg.Rocketmq,
+		logger: logger,
+		groups: groups,
+	}, nil
+}
+
+// groupRocketMQSubscriptions 校验 Group/Topic/Tag 非空、Handler 非 nil、同
+// Group 内 Topic 不重复，并按 Group 名称排序返回聚合结果。
+func groupRocketMQSubscriptions(subscriptions []RocketMQSubscription) ([]rocketMQGroup, error) {
+	byName := make(map[string]*rocketMQGroup)
+	var names []string
+	for i, sub := range subscriptions {
+		switch {
+		case strings.TrimSpace(sub.Group) == "":
+			return nil, fmt.Errorf("data: rocketmq subscription %d: group is required", i)
+		case strings.TrimSpace(sub.Topic) == "":
+			return nil, fmt.Errorf("data: rocketmq subscription %d: topic is required", i)
+		case strings.TrimSpace(sub.Tag) == "":
+			return nil, fmt.Errorf("data: rocketmq subscription %d: tag is required", i)
+		case sub.Handler == nil:
+			return nil, fmt.Errorf("data: rocketmq subscription %d: handler is required", i)
+		}
+		group, ok := byName[sub.Group]
+		if !ok {
+			group = &rocketMQGroup{
+				name:     sub.Group,
+				handlers: make(map[string]func(context.Context, *Envelope) error),
+			}
+			byName[sub.Group] = group
+			names = append(names, sub.Group)
+		}
+		if _, duplicate := group.handlers[sub.Topic]; duplicate {
+			return nil, fmt.Errorf("data: rocketmq group %q has duplicate topic %q", sub.Group, sub.Topic)
+		}
+		group.handlers[sub.Topic] = sub.Handler
+		group.subscriptions = append(group.subscriptions, sub)
+	}
+	sort.Strings(names)
+	groups := make([]rocketMQGroup, 0, len(names))
+	for _, name := range names {
+		groups = append(groups, *byName[name])
+	}
+	return groups, nil
+}
+
+// Start 为每个 Group 建立并启动一条 PushConsumer；任一组创建或启动失败即
+// 取消上下文、优雅停止已启动的消费者并返回错误，使应用启动失败。
+func (c *RocketMQConsumer) Start(ctx context.Context) error {
+	if len(c.groups) == 0 {
+		return nil
+	}
+	runCtx, cancel := context.WithCancel(ctx)
+	c.mu.Lock()
+	c.ctx = runCtx
+	c.cancel = cancel
+	c.mu.Unlock()
+
+	started := make([]rocketMQPushConsumer, 0, len(c.groups))
+	for _, group := range c.groups {
+		group := group
+		consumer, err := newRocketMQPushConsumer(
+			&rmq.Config{
+				Endpoint:      c.cfg.Endpoint,
+				NameSpace:     c.cfg.Namespace,
+				ConsumerGroup: group.name,
+				Credentials: &credentials.SessionCredentials{
+					AccessKey:    c.cfg.AccessKey,
+					AccessSecret: c.cfg.AccessSecret,
+				},
+			},
+			group.subscriptions,
+			func(topic string, body []byte) rmq.ConsumerResult {
+				return c.handleMessage(group.name, topic, body)
+			},
+		)
+		if err != nil {
+			c.abortStart(started, cancel)
+			return fmt.Errorf("data: create rocketmq consumer for group %q: %w", group.name, err)
+		}
+		if err := consumer.Start(); err != nil {
+			c.abortStart(started, cancel)
+			return fmt.Errorf("data: start rocketmq consumer for group %q: %w", group.name, err)
+		}
+		started = append(started, consumer)
+	}
+	c.mu.Lock()
+	c.consumers = started
+	c.mu.Unlock()
+	return nil
+}
+
+// abortStart 取消上下文并优雅停止已启动的消费者。
+func (c *RocketMQConsumer) abortStart(started []rocketMQPushConsumer, cancel context.CancelFunc) {
+	cancel()
+	c.mu.Lock()
+	c.cancel = nil
+	c.consumers = nil
+	c.mu.Unlock()
+	c.stopConsumers(started)
+}
+
+// Stop 取消传给 handler 的上下文并优雅停止所有已启动的消费者；空订阅时为空操作。
+func (c *RocketMQConsumer) Stop(_ context.Context) error {
+	c.mu.Lock()
+	cancel := c.cancel
+	consumers := c.consumers
+	c.cancel = nil
+	c.consumers = nil
+	c.mu.Unlock()
+	if cancel != nil {
+		cancel()
+	}
+	var errs []error
+	for _, consumer := range consumers {
+		if err := consumer.GracefulStop(); err != nil {
+			errs = append(errs, fmt.Errorf("data: stop rocketmq consumer: %w", err))
+		}
+	}
+	return errors.Join(errs...)
+}
+
+// stopConsumers 逐个优雅停止消费者，清理阶段的错误只记录日志。
+func (c *RocketMQConsumer) stopConsumers(consumers []rocketMQPushConsumer) {
+	for _, consumer := range consumers {
+		if err := consumer.GracefulStop(); err != nil {
+			c.logger.Error("data: stop rocketmq consumer failed", slog.Any("error", err))
+		}
+	}
+}
+
+// handlerContext 返回 Start 传入并派生的上下文；Stop 后仍为已取消的上下文。
+func (c *RocketMQConsumer) handlerContext() context.Context {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.ctx != nil {
+		return c.ctx
+	}
+	return context.Background()
+}
+
+// handleMessage 按 Topic 路由消息、解码信封并调用 handler；错误记录 slog 并
+// 返回 FAILURE 交 broker 重投，成功返回 SUCCESS 确认 ack。
+func (c *RocketMQConsumer) handleMessage(group, topic string, body []byte) rmq.ConsumerResult {
+	var handler func(context.Context, *Envelope) error
+	for i := range c.groups {
+		if c.groups[i].name == group {
+			handler = c.groups[i].handlers[topic]
+			break
+		}
+	}
+	if handler == nil {
+		c.logger.Error("data: no rocketmq handler for message",
+			slog.String("group", group), slog.String("topic", topic))
+		return rmq.FAILURE
+	}
+	var env Envelope
+	if err := json.Unmarshal(body, &env); err != nil {
+		c.logger.Error("data: decode rocketmq envelope failed",
+			slog.String("group", group), slog.String("topic", topic), slog.Any("error", err))
+		return rmq.FAILURE
+	}
+	if err := handler(c.handlerContext(), &env); err != nil {
+		c.logger.Error("data: handle rocketmq message failed",
+			slog.String("group", group), slog.String("topic", topic),
+			slog.String("message_id", env.ID), slog.String("type", env.Type), slog.Any("error", err))
+		return rmq.FAILURE
+	}
+	return rmq.SUCCESS
 }
 
 // rocketMQProducer 是 Data.rocketmq 的惰性生产者：构造时只保存已校验配置，

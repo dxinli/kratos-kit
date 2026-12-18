@@ -310,7 +310,6 @@ func TestComponentAddRocketMQServiceBuilds(t *testing.T) {
 	root := t.TempDir()
 	t.Chdir(root)
 	writeFixtureFiles(t, root, layerService)
-
 	if _, err := tool.ResolveWire(root); err != nil {
 		t.Skipf("wire is unavailable: %v; run `make setup`", err)
 	}
@@ -342,12 +341,50 @@ func TestComponentAddRocketMQServiceBuilds(t *testing.T) {
 	dir := filepath.Join(root, "app", "service", "demo")
 	for _, rel := range []string{
 		"internal/data/rocketmq.go",
+		"internal/data/rocketmq_handlers.go",
 		"internal/conf/conf_rocketmq.proto",
 		"internal/conf/conf_rocketmq.pb.go",
 		"internal/data/data.go",
 	} {
 		if _, err := os.Stat(filepath.Join(dir, filepath.FromSlash(rel))); err != nil {
 			t.Fatalf("expected %s after install: %v", rel, err)
+		}
+	}
+	handlers, err := os.ReadFile(filepath.Join(dir, "internal", "data", "rocketmq_handlers.go"))
+	if err != nil {
+		t.Fatalf("read rocketmq_handlers.go: %v", err)
+	}
+	for _, want := range []string{
+		"func newRocketMQSubscriptions(",
+		"func NewRocketMQSubscriptions(",
+		") []RocketMQSubscription",
+	} {
+		if !strings.Contains(string(handlers), want) {
+			t.Errorf("rocketmq_handlers.go lacks %q after install:\n%s", want, handlers)
+		}
+	}
+	mainGo, err := os.ReadFile(filepath.Join(dir, "cmd", "main.go"))
+	if err != nil {
+		t.Fatalf("read main.go: %v", err)
+	}
+	for _, want := range []string{
+		"// kratos-kit:app-params\n\trocketmqConsumer *data.RocketMQConsumer,",
+		"// kratos-kit:app-servers\n\t\t\trocketmqConsumer,",
+	} {
+		if !strings.Contains(string(mainGo), want) {
+			t.Errorf("main.go lacks %q after install:\n%s", want, mainGo)
+		}
+	}
+	wireGen, err := os.ReadFile(filepath.Join(dir, "cmd", "wire_gen.go"))
+	if err != nil {
+		t.Fatalf("read wire_gen.go: %v", err)
+	}
+	for _, want := range []string{
+		"data.NewRocketMQConsumer(",
+		"data.NewRocketMQSubscriptions()",
+	} {
+		if !strings.Contains(string(wireGen), want) {
+			t.Errorf("wire_gen.go lacks %q after install:\n%s", want, wireGen)
 		}
 	}
 	shared, err := os.ReadFile(filepath.Join(dir, "internal", "conf", "conf.proto"))
@@ -384,6 +421,65 @@ func TestComponentAddRocketMQServiceBuilds(t *testing.T) {
 			t.Skipf("required module dependencies unavailable: %s", strings.TrimSpace(out))
 		}
 		t.Fatalf("go build ./... failed after install:\n%s", out)
+	}
+
+	// Runtime behavior of the generated consumer against the in-package
+	// push-consumer factory seam: validation, per-group start failure cleanup,
+	// topic routing, ack/failure results, context cancellation and empty
+	// subscriptions.
+	runtimeTest := filepath.Join(dir, "internal", "data", "rocketmq_consumer_runtime_test.go")
+	if err := os.WriteFile(runtimeTest, []byte(rocketMQConsumerRuntimeTest), 0o644); err != nil {
+		t.Fatalf("write runtime test: %v", err)
+	}
+	if out, err := runCommand(t, dir, "go", "test", "./internal/data", "-count=1"); err != nil {
+		if looksLikeMissingDependencies(out) {
+			t.Skipf("required module dependencies unavailable: %s", strings.TrimSpace(out))
+		}
+		t.Fatalf("generated rocketmq consumer runtime tests failed:\n%s", out)
+	}
+
+	// Reinstalling over a hand-edited subscription stub keeps the edit.
+	handEdit := string(handlers) + "\n// hand edit kept on reinstall\n"
+	if err := os.WriteFile(filepath.Join(dir, "internal", "data", "rocketmq_handlers.go"), []byte(handEdit), 0o644); err != nil {
+		t.Fatalf("edit rocketmq_handlers.go: %v", err)
+	}
+	if stdout, stderr, code := apptest.RunWithCatalog(t, tool.NewRunner(), &component.EmbeddedCatalog{}, "component", "add", "demo", "rocketmq"); code != 0 {
+		t.Fatalf("reinstall exit code = %d, want 0; stdout:\n%s\nstderr:\n%s", code, stdout, stderr)
+	}
+	reinstalled, err := os.ReadFile(filepath.Join(dir, "internal", "data", "rocketmq_handlers.go"))
+	if err != nil {
+		t.Fatalf("read rocketmq_handlers.go after reinstall: %v", err)
+	}
+	if string(reinstalled) != handEdit {
+		t.Fatalf("reinstall overwrote the edited subscription stub:\n%s", reinstalled)
+	}
+
+	// A user adding a biz usecase parameter to the stub gets it injected by
+	// wire through data.ProviderSet.
+	withUsecase := strings.Replace(handEdit,
+		"func NewRocketMQSubscriptions() []RocketMQSubscription {",
+		"func NewRocketMQSubscriptions(uc *biz.DemoUsecase) []RocketMQSubscription {\n\t_ = uc", 1)
+	withUsecase = strings.Replace(withUsecase, "package data\n",
+		"package data\n\nimport \"github.com/example/fixture/app/service/demo/internal/biz\"\n", 1)
+	if withUsecase == handEdit {
+		t.Fatalf("stub lacks NewRocketMQSubscriptions:\n%s", handEdit)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "internal", "data", "rocketmq_handlers.go"), []byte(withUsecase), 0o644); err != nil {
+		t.Fatalf("write stub with usecase: %v", err)
+	}
+	if err := tool.NewRunner().GenerateWire(tool.Request{
+		ProjectRoot: root,
+		AppDir:      "app/service/demo",
+		ConfPath:    "app/service/demo/internal/conf",
+	}); err != nil {
+		t.Fatalf("wire after adding biz usecase param: %v", err)
+	}
+	wireGen, err = os.ReadFile(filepath.Join(dir, "cmd", "wire_gen.go"))
+	if err != nil {
+		t.Fatalf("read wire_gen.go after usecase param: %v", err)
+	}
+	if !strings.Contains(string(wireGen), "data.NewRocketMQSubscriptions(demoUsecase)") {
+		t.Fatalf("wire_gen.go does not inject the biz usecase into subscriptions:\n%s", wireGen)
 	}
 
 	// Startup validation: missing or empty rocketmq config fails in
@@ -441,6 +537,59 @@ func TestComponentAddRocketMQServiceBuilds(t *testing.T) {
 	}
 	if out := runApp(t, nil, emptyEndpoint); !strings.Contains(out, "must be at least 1 characters") {
 		t.Fatalf("empty rocketmq endpoint was not rejected:\n%s", out)
+	}
+
+	// Composition with postgres and redis: Data fields 1/2/3, one data config
+	// root and one set of seams still build through wire and go build.
+	if stdout, stderr, code := apptest.RunWithCatalog(t, tool.NewRunner(), &component.EmbeddedCatalog{},
+		"component", "add", "demo", "postgres", "redis"); code != 0 {
+		if looksLikeMissingDependencies(stderr) {
+			t.Skipf("required module dependencies unavailable: %s", strings.TrimSpace(stderr))
+		}
+		t.Fatalf("component add postgres redis exit code = %d, want 0; stdout:\n%s\nstderr:\n%s", code, stdout, stderr)
+	}
+	shared, err = os.ReadFile(filepath.Join(dir, "internal", "conf", "conf.proto"))
+	if err != nil {
+		t.Fatalf("read composed conf.proto: %v", err)
+	}
+	for _, want := range []string{
+		"Database database = 1 [(buf.validate.field).required = true];",
+		"Redis redis = 2 [(buf.validate.field).required = true];",
+		"RocketMQ rocketmq = 3 [(buf.validate.field).required = true];",
+	} {
+		if !strings.Contains(string(shared), want) {
+			t.Errorf("composed conf.proto lacks %q:\n%s", want, shared)
+		}
+	}
+	config, err = os.ReadFile(filepath.Join(dir, "configs", "config.yaml"))
+	if err != nil {
+		t.Fatalf("read composed config.yaml: %v", err)
+	}
+	for _, want := range []string{"database:", "redis:", "rocketmq:"} {
+		if !strings.Contains(string(config), want) {
+			t.Errorf("composed config.yaml lacks %q:\n%s", want, config)
+		}
+	}
+	dataGo, err := os.ReadFile(filepath.Join(dir, "internal", "data", "data.go"))
+	if err != nil {
+		t.Fatalf("read composed data.go: %v", err)
+	}
+	for _, want := range []string{
+		"*pgxpool.Pool",
+		"*redis.Client",
+		"rocketmq *rocketMQProducer",
+		"NewRocketMQConsumer,",
+		"NewRocketMQSubscriptions,",
+	} {
+		if !strings.Contains(string(dataGo), want) {
+			t.Errorf("composed data.go lacks %q:\n%s", want, dataGo)
+		}
+	}
+	if out, err := runCommand(t, root, "go", "build", "./..."); err != nil {
+		if looksLikeMissingDependencies(out) {
+			t.Skipf("required module dependencies unavailable: %s", strings.TrimSpace(out))
+		}
+		t.Fatalf("go build ./... failed after composing postgres redis:\n%s", out)
 	}
 }
 
@@ -526,3 +675,321 @@ func TestComponentAddRedisInterfaceBuilds(t *testing.T) {
 		t.Fatalf("go build ./... failed after install:\n%s", out)
 	}
 }
+
+// rocketMQConsumerRuntimeTest is injected into the installed data package and
+// run with `go test`: it swaps the package push-consumer factory seam so the
+// generated consumer lifecycle and routing run without a broker.
+const rocketMQConsumerRuntimeTest = `package data
+
+import (
+	"context"
+	"errors"
+	"io"
+	"log/slog"
+	"strings"
+	"testing"
+
+	rmq "github.com/apache/rocketmq-clients/golang/v5"
+
+	"github.com/example/fixture/app/service/demo/internal/conf"
+)
+
+func rocketMQTestData() *conf.Data {
+	return &conf.Data{Rocketmq: &conf.RocketMQ{
+		Endpoint:     "127.0.0.1:8081",
+		AccessKey:    "ak",
+		AccessSecret: "sk",
+		Namespace:    "ns",
+	}}
+}
+
+func rocketMQTestLogger() *slog.Logger {
+	return slog.New(slog.NewTextHandler(io.Discard, nil))
+}
+
+type fakeRocketMQPushConsumer struct {
+	startErr error
+	stopErr  error
+	starts   int
+	stops    int
+}
+
+func (f *fakeRocketMQPushConsumer) Start() error {
+	f.starts++
+	return f.startErr
+}
+
+func (f *fakeRocketMQPushConsumer) GracefulStop() error {
+	f.stops++
+	return f.stopErr
+}
+
+type rocketMQFactoryRecorder struct {
+	cfgs        []*rmq.Config
+	subs        [][]RocketMQSubscription
+	consumes    []func(string, []byte) rmq.ConsumerResult
+	consumers   []*fakeRocketMQPushConsumer
+	createErrAt int
+	startErrAt  int
+	stopErrAt   int
+}
+
+func newRocketMQFactoryRecorder() *rocketMQFactoryRecorder {
+	return &rocketMQFactoryRecorder{createErrAt: -1, startErrAt: -1, stopErrAt: -1}
+}
+
+func installRocketMQFactory(t *testing.T, rec *rocketMQFactoryRecorder) {
+	t.Helper()
+	orig := newRocketMQPushConsumer
+	t.Cleanup(func() { newRocketMQPushConsumer = orig })
+	newRocketMQPushConsumer = func(cfg *rmq.Config, subs []RocketMQSubscription, consume func(string, []byte) rmq.ConsumerResult) (rocketMQPushConsumer, error) {
+		idx := len(rec.consumers)
+		rec.cfgs = append(rec.cfgs, cfg)
+		rec.subs = append(rec.subs, subs)
+		rec.consumes = append(rec.consumes, consume)
+		if rec.createErrAt == idx {
+			return nil, errors.New("create boom")
+		}
+		consumer := &fakeRocketMQPushConsumer{}
+		if rec.startErrAt == idx {
+			consumer.startErr = errors.New("start boom")
+		}
+		if rec.stopErrAt == idx {
+			consumer.stopErr = errors.New("stop boom")
+		}
+		rec.consumers = append(rec.consumers, consumer)
+		return consumer, nil
+	}
+}
+
+func TestRocketMQSubscriptionValidation(t *testing.T) {
+	handler := func(context.Context, *Envelope) error { return nil }
+	cases := []struct {
+		name string
+		subs []RocketMQSubscription
+	}{
+		{"empty group", []RocketMQSubscription{{Group: "", Topic: "t", Tag: "*", Handler: handler}}},
+		{"blank topic", []RocketMQSubscription{{Group: "g", Topic: "  ", Tag: "*", Handler: handler}}},
+		{"empty tag", []RocketMQSubscription{{Group: "g", Topic: "t", Tag: "", Handler: handler}}},
+		{"nil handler", []RocketMQSubscription{{Group: "g", Topic: "t", Tag: "*"}}},
+		{"duplicate group topic", []RocketMQSubscription{
+			{Group: "g", Topic: "t", Tag: "a", Handler: handler},
+			{Group: "g", Topic: "t", Tag: "b", Handler: handler},
+		}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			if _, err := NewRocketMQConsumer(rocketMQTestData(), rocketMQTestLogger(), tc.subs); err == nil {
+				t.Fatalf("NewRocketMQConsumer accepted %s", tc.name)
+			}
+		})
+	}
+	// The same topic in another group is allowed.
+	if _, err := NewRocketMQConsumer(rocketMQTestData(), rocketMQTestLogger(), []RocketMQSubscription{
+		{Group: "g1", Topic: "t", Tag: "a", Handler: handler},
+		{Group: "g2", Topic: "t", Tag: "a", Handler: handler},
+	}); err != nil {
+		t.Fatalf("same topic across groups rejected: %v", err)
+	}
+}
+
+func TestRocketMQConsumerStartsGroupsAndRoutes(t *testing.T) {
+	rec := newRocketMQFactoryRecorder()
+	installRocketMQFactory(t, rec)
+	var gotEnv *Envelope
+	var gotCtx context.Context
+	fail := false
+	subs := []RocketMQSubscription{
+		{Group: "g1", Topic: "topic-a", Tag: "tagA", Handler: func(ctx context.Context, env *Envelope) error {
+			gotCtx = ctx
+			gotEnv = env
+			if fail {
+				return errors.New("handler boom")
+			}
+			return nil
+		}},
+		{Group: "g1", Topic: "topic-c", Tag: "*", Handler: func(context.Context, *Envelope) error { return nil }},
+		{Group: "g2", Topic: "topic-b", Tag: "tagB", Handler: func(context.Context, *Envelope) error { return nil }},
+	}
+	consumer, err := NewRocketMQConsumer(rocketMQTestData(), rocketMQTestLogger(), subs)
+	if err != nil {
+		t.Fatalf("NewRocketMQConsumer: %v", err)
+	}
+	if err := consumer.Start(context.Background()); err != nil {
+		t.Fatalf("Start: %v", err)
+	}
+	if len(rec.consumers) != 2 {
+		t.Fatalf("push consumers = %d, want 2 groups", len(rec.consumers))
+	}
+	if rec.cfgs[0].ConsumerGroup != "g1" || rec.cfgs[1].ConsumerGroup != "g2" {
+		t.Fatalf("consumer groups = %q, %q, want sorted g1, g2", rec.cfgs[0].ConsumerGroup, rec.cfgs[1].ConsumerGroup)
+	}
+	for _, cfg := range rec.cfgs {
+		if cfg.Endpoint != "127.0.0.1:8081" || cfg.NameSpace != "ns" {
+			t.Errorf("cfg endpoint/namespace = %q/%q", cfg.Endpoint, cfg.NameSpace)
+		}
+		if cfg.Credentials == nil || cfg.Credentials.AccessKey != "ak" || cfg.Credentials.AccessSecret != "sk" {
+			t.Errorf("cfg credentials = %+v", cfg.Credentials)
+		}
+	}
+	if len(rec.subs[0]) != 2 || len(rec.subs[1]) != 1 {
+		t.Fatalf("subscriptions per group = %d, %d, want 2, 1", len(rec.subs[0]), len(rec.subs[1]))
+	}
+
+	env := &Envelope{ID: "evt-1", Type: "order.created", Version: "v1", ContentType: ContentTypeJSON, Payload: []byte("{}")}
+	body, err := env.Marshal()
+	if err != nil {
+		t.Fatalf("Marshal envelope: %v", err)
+	}
+	if res := rec.consumes[0]("topic-a", body); res.Type != rmq.ConsumerResultTypeSuccess {
+		t.Fatalf("handler nil result = %v, want SUCCESS", res.Type)
+	}
+	if gotEnv == nil || gotEnv.ID != "evt-1" || gotEnv.Type != "order.created" {
+		t.Fatalf("handler envelope = %+v", gotEnv)
+	}
+	if gotCtx == nil || gotCtx.Err() != nil {
+		t.Fatalf("handler context = %v, want active start context", gotCtx)
+	}
+	fail = true
+	if res := rec.consumes[0]("topic-a", body); res.Type != rmq.ConsumerResultTypeFailure {
+		t.Fatalf("handler error result = %v, want FAILURE", res.Type)
+	}
+	fail = false
+	if res := rec.consumes[0]("unknown-topic", body); res.Type != rmq.ConsumerResultTypeFailure {
+		t.Fatalf("unknown topic result = %v, want FAILURE", res.Type)
+	}
+	if res := rec.consumes[0]("topic-a", []byte("not json")); res.Type != rmq.ConsumerResultTypeFailure {
+		t.Fatalf("bad envelope result = %v, want FAILURE", res.Type)
+	}
+	if res := rec.consumes[1]("topic-b", body); res.Type != rmq.ConsumerResultTypeSuccess {
+		t.Fatalf("second group routing result = %v, want SUCCESS", res.Type)
+	}
+
+	if err := consumer.Stop(context.Background()); err != nil {
+		t.Fatalf("Stop: %v", err)
+	}
+	if gotCtx.Err() != context.Canceled {
+		t.Fatalf("handler context error after Stop = %v, want context.Canceled", gotCtx.Err())
+	}
+	for i, consumer := range rec.consumers {
+		if consumer.stops != 1 {
+			t.Errorf("consumer %d stops = %d, want 1", i, consumer.stops)
+		}
+	}
+	// A second Stop is a no-op.
+	if err := consumer.Stop(context.Background()); err != nil {
+		t.Fatalf("second Stop: %v", err)
+	}
+	for i, consumer := range rec.consumers {
+		if consumer.stops != 1 {
+			t.Errorf("consumer %d stops after second Stop = %d, want 1", i, consumer.stops)
+		}
+	}
+}
+
+func TestRocketMQConsumerStartFailureCleansUp(t *testing.T) {
+	t.Run("start error", func(t *testing.T) {
+		rec := newRocketMQFactoryRecorder()
+		rec.startErrAt = 1
+		installRocketMQFactory(t, rec)
+		var gotCtx context.Context
+		subs := []RocketMQSubscription{
+			{Group: "g1", Topic: "topic-a", Tag: "*", Handler: func(ctx context.Context, _ *Envelope) error {
+				gotCtx = ctx
+				return nil
+			}},
+			{Group: "g2", Topic: "topic-b", Tag: "*", Handler: func(context.Context, *Envelope) error { return nil }},
+		}
+		consumer, err := NewRocketMQConsumer(rocketMQTestData(), rocketMQTestLogger(), subs)
+		if err != nil {
+			t.Fatalf("NewRocketMQConsumer: %v", err)
+		}
+		if err := consumer.Start(context.Background()); err == nil || !strings.Contains(err.Error(), "g2") {
+			t.Fatalf("Start error = %v, want failure naming g2", err)
+		}
+		if len(rec.consumers) != 2 {
+			t.Fatalf("push consumers = %d, want 2", len(rec.consumers))
+		}
+		if rec.consumers[0].stops != 1 {
+			t.Errorf("already started consumer stops = %d, want 1", rec.consumers[0].stops)
+		}
+		if rec.consumers[1].stops != 0 {
+			t.Errorf("failed consumer starts=%d stops=%d, want stops 0", rec.consumers[1].starts, rec.consumers[1].stops)
+		}
+		body, _ := (&Envelope{ID: "evt"}).Marshal()
+		rec.consumes[0]("topic-a", body)
+		if gotCtx == nil || gotCtx.Err() != context.Canceled {
+			t.Fatalf("handler context after failed Start = %v, want context.Canceled", gotCtx)
+		}
+	})
+
+	t.Run("factory error", func(t *testing.T) {
+		rec := newRocketMQFactoryRecorder()
+		rec.createErrAt = 1
+		installRocketMQFactory(t, rec)
+		subs := []RocketMQSubscription{
+			{Group: "g1", Topic: "topic-a", Tag: "*", Handler: func(context.Context, *Envelope) error { return nil }},
+			{Group: "g2", Topic: "topic-b", Tag: "*", Handler: func(context.Context, *Envelope) error { return nil }},
+		}
+		consumer, err := NewRocketMQConsumer(rocketMQTestData(), rocketMQTestLogger(), subs)
+		if err != nil {
+			t.Fatalf("NewRocketMQConsumer: %v", err)
+		}
+		if err := consumer.Start(context.Background()); err == nil || !strings.Contains(err.Error(), "g2") {
+			t.Fatalf("Start error = %v, want failure naming g2", err)
+		}
+		if len(rec.consumers) != 1 || rec.consumers[0].stops != 1 {
+			t.Fatalf("started consumer cleanup = %+v", rec.consumers)
+		}
+	})
+}
+
+func TestRocketMQConsumerEmptySubscriptionsNoop(t *testing.T) {
+	rec := newRocketMQFactoryRecorder()
+	installRocketMQFactory(t, rec)
+	consumer, err := NewRocketMQConsumer(rocketMQTestData(), rocketMQTestLogger(), nil)
+	if err != nil {
+		t.Fatalf("NewRocketMQConsumer: %v", err)
+	}
+	if err := consumer.Start(context.Background()); err != nil {
+		t.Fatalf("Start with no subscriptions: %v", err)
+	}
+	if err := consumer.Stop(context.Background()); err != nil {
+		t.Fatalf("Stop with no subscriptions: %v", err)
+	}
+	if len(rec.cfgs) != 0 {
+		t.Fatalf("empty subscriptions created push consumers: %d", len(rec.cfgs))
+	}
+
+	// The producer remains available and lazy when the app consumes nothing.
+	data, cleanup, err := NewData(rocketMQTestData())
+	if err != nil {
+		t.Fatalf("NewData: %v", err)
+	}
+	defer cleanup()
+	if data.rocketmq == nil {
+		t.Fatal("Data.rocketmq is nil")
+	}
+	if err := data.rocketmq.Publish(context.Background(), "topic", "", "", nil); err == nil {
+		t.Fatal("Publish(nil envelope) succeeded, want envelope validation error without connecting")
+	}
+}
+
+func TestRocketMQConsumerStopReturnsStopErrors(t *testing.T) {
+	rec := newRocketMQFactoryRecorder()
+	rec.stopErrAt = 0
+	installRocketMQFactory(t, rec)
+	consumer, err := NewRocketMQConsumer(rocketMQTestData(), rocketMQTestLogger(), []RocketMQSubscription{
+		{Group: "g1", Topic: "topic-a", Tag: "*", Handler: func(context.Context, *Envelope) error { return nil }},
+	})
+	if err != nil {
+		t.Fatalf("NewRocketMQConsumer: %v", err)
+	}
+	if err := consumer.Start(context.Background()); err != nil {
+		t.Fatalf("Start: %v", err)
+	}
+	if err := consumer.Stop(context.Background()); err == nil || !strings.Contains(err.Error(), "stop boom") {
+		t.Fatalf("Stop error = %v, want stop boom", err)
+	}
+}
+`
