@@ -6,9 +6,9 @@
 
 本项目是 Go + Kratos v3 的 monorepo 工程。
 
-1. 前端 
+1. 前端
 
-`clients/<name>`，`package` 是共享库，其他的每个子目录代表一个前端应用
+`clients/<name>`，`package` 是共享库，其他每个子目录代表一个前端应用。
 
 2. 后端
 
@@ -18,55 +18,33 @@ Kratos 把应用分为五种 layer，应用按 `app/<layer>/<name>` 组织；项
 - `admin`：区别于 service，更多是面向运营测的服务，通常数据权限更高，隔离带来更好的代码级别安全。
 - `interface`：接入层 BFF，接受来自用户的请求，只暴露 HTTP，负责端视图、聚合、鉴权前置与下游协议转换；
 
-上述三类应用必须使用工具`kratos-kit`创建，不按个人习惯另造布局，其余 layer 需要时按 Kratos 官方文档调研后带着方案让用户决策，不自行发明。
+上述三类应用必须使用 `kratos-kit` 创建，不按个人习惯另造布局；其余 layer 需要时按 Kratos 官方文档调研后带着方案让用户决策。
 
-- 全仓库共用根目录一个 go.mod；新增服务不建 go.mod，依赖加到根模块。
+- 全仓库共用根目录一个 `go.mod`；新增服务不建 `go.mod`，依赖加到根模块。
 
 ## 文档分层与路由
 
 **约束（按任务读）**
 
 - 架构、目录与代码组织、kratos-kit 应用/组件/生成约束、API 契约、配置、测试约束：@docs/agents/rules/coding.md
-- Makefile、工具链、CI 门禁、环境文件、协作与文档约束：@docs/agents/rules/engineering.md
+- Makefile、工具链、CI 门禁、环境文件与协作约束：@docs/agents/rules/engineering.md
 
 **设计与现状**
 
 - 架构设计基线、目录、请求链路、契约生成、配置、数据、部署：@docs/spec/architecture.md
-- 研发协作、环境与工具链、环境文件、生成物与元数据、文档维护：@docs/spec/project-management.md
+- 研发协作、环境与工具链、环境文件、生成物与元数据、质量门禁、文档维护：@docs/spec/project-management.md
 - 规格分层与项目补充约定：@docs/spec/README.md
 
-**项目元数据**：
-
-[`kratos-kit.toml`](./kratos-kit.toml)（由 `kratos-kit project new` 生成；只读，只能 kratos-kit 工具写入）
+**项目元数据**：[`kratos-kit.toml`](./kratos-kit.toml)（由 `kratos-kit project new` 生成；只读，只能 kratos-kit 工具写入）
 
 **术语与决策**：根目录 `GLOSSARY.md`；决策记录 `docs/adr/`；项目规格在 `docs/spec/` 补充，
 项目特有约束追加到 `docs/agents/rules/`。
 
 ## 常用命令
 
-Makefile（构建、生成与门禁）：
-
-```bash
-make setup                         # 工具链
-make gen && git diff --exit-code   # 生成物 + 漂移检测
-make test                          # 单元测试
-make test-integration              # 真 PG 集成
-make lint                          # lint 套件
-make buf-breaking                  # 契约破坏检测
-make migrate                       # 全部领域服务的迁移
-```
-
-kratos-kit（应用、组件与骨架生成，详情参照 help 子命令）：
-
-```bash
-kratos-kit app list                                  # 已登记应用（--json / --check）
-kratos-kit app new <name> --service                  # 或 --interface；端口 --grpc-port / --http-port，--image-prefix
-kratos-kit app component list [<app>]                # 组件目录 / 已装组件（--json）
-kratos-kit app component add <app> <component>...    # 安装组件（--adopt / --dry-run / --check）
-kratos-kit gen data <app> --all                      # service 表数据层；interface 用 --downstream <app>.<RpcService>
-kratos-kit gen proto <app> --all                     # service 标准 CRUD proto
-kratos-kit gen api <app> --all                       # API 链路（已有 proto）
-```
+- 构建、生成、测试与门禁：`make help`（根 `Makefile`）。
+- 应用、组件与骨架生成：`kratos-kit <command> --help`；典型流程见 `docs/spec/project-management.md` §2.4，
+  使用约束见 `docs/agents/rules/coding.md` §1.6。
 
 ## 全局规则
 

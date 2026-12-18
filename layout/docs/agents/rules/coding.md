@@ -1,27 +1,14 @@
 # 编码与契约约束
 
-本文件是代码组织、API、配置、测试约束的唯一正文。设计背景与实现落点见
-[`docs/spec/architecture.md`](../../spec/architecture.md)。
-
-条目编号稳定，评审与 agent 输出可直接引用；每条约束只表达一个断言。理由与机制说明放在设计文档或 ADR；
-“检查”只列真实存在的门禁。
+本文件是代码组织、API、配置与测试约束的唯一正文。设计背景与实现落点见
+[`docs/spec/architecture.md`](../../spec/architecture.md)。条目编号稳定，供评审与 agent 引用。
 
 ## 1 架构与代码组织
 
 ### 1.1 结构与边界
 
-- **ARCH-struct-01**：全仓只有一个 Go module（根 `go.mod`），不新建第二份 `go.mod` 或 `go.work`。
-- **ARCH-struct-02**：根目录新增、删除或职责变更必须同步更新 [`docs/spec/architecture.md`](../../spec/architecture.md) 与 `AGENTS.md` 路由。
-- **ARCH-struct-03**：不建第二套构建入口、第二套契约根或第二套文档根。
 - **ARCH-struct-04**：`pkg/` 只放与业务无关的机制（如共享客户端包装、验签、重试、熔断），不放业务端口或业务逻辑。
-- **ARCH-struct-05**：`app/` 按应用类型分一层子目录（`app/service/<svc>`、`app/interface/<svc>` 等），不建平铺的 `app/<svc>`。
-- **ARCH-struct-06**：`<svc>` 目录名同时是二进制名、配置包前缀与 Makefile 目标后缀，同一单元四者必须一致。
-- **ARCH-struct-07**：一个单元一个目录，不再嵌套子单元；每个单元目录只有一个一行 `include ../../../Makefile.svc` 的 `Makefile`。
-- **ARCH-struct-08**：应用类型决定入站传输、出站数据形态与错误归属，不靠配置开关在两个形态间切换。
-- **ARCH-struct-09**：`api/` 是唯一对外契约模块，目录只放 `v1` 的 proto 与生成的 Go，不建 `v2`。
-- **ARCH-struct-10**：`app/interface` 不建 `migrations/`、`sqlc.yaml`，不直连数据库或跑迁移。
-- **ARCH-struct-11**：跨服务只经 `api/<svc>/v1` 的 gRPC 契约；不读别的服务的库、不 import 兄弟单元的 `internal`。检查：`script/boundary-check.sh`。
-- **ARCH-struct-12**：运行期不依赖外部调度服务；定时任务用 PG 租约在本服务内执行。
+- **ARCH-struct-11**：跨服务只经 `api/<svc>/v1` 的 gRPC 契约；不读别的服务的库。
 
 ### 1.2 依赖方向
 
@@ -33,23 +20,11 @@
 - **ARCH-dep-06**：`data`（接入层）只可 import `biz`、下游 `api`、`conf`、`pkg`；禁止 import `service`、`server`、`sqlcgen`、pgx。
 - **ARCH-dep-07**：不 import 兄弟单元 `app/*/*/internal/**`；服务边界由 `depguard` 与 `script/boundary-check.sh` 焊死。检查：`make lint`。
 - **ARCH-dep-08**：`pkg/**` 不 import `app/**`。检查：`golangci-lint` depguard。
-- **ARCH-dep-09**：领域服务需要调用其他服务时，下游 client 放本服务 `internal/data`，不新建 `client` 层，不在 `service` 里直连。
 - **ARCH-dep-10**：外部依赖的窄端口与实现放使用它的服务内，不集中到 `pkg/`。
 
 ### 1.3 分层职责
 
-- **ARCH-layer-01**：`cmd/` 是唯一组合根；`main.go` 只做启动装配（配置读取与校验、`wireApp`、`app.Run`），不放业务、查询或路由。
-- **ARCH-layer-02**：`cmd/wire.go` 只做 `wire.Build(server.ProviderSet, data.ProviderSet, biz.ProviderSet, service.ProviderSet, newApp)`；`wire_gen.go` 由 wire 生成，不手改；不建 `internal/wire/` 与 `providers.go`。
-- **ARCH-layer-03**：`configs/config.yaml` 只放启动配置结构与不敏感默认值；DSN、密钥、下游地址走环境变量与 `${KEY:default}` 占位符；业务配置键不得进 yaml。
-- **ARCH-layer-04**：`internal/conf` 只描述启动配置：`conf.proto` 定结构、`conf.pb.go` 是生成物、`validate.go` 调 protovalidate、`helpers.go` 只做时长等字段解析；不写业务规则。
-- **ARCH-layer-05**：`internal/server` 只放入站传输：创建 Kratos `http.Server` 或 `grpc.Server`、挂中间件、注册生成 handler、提供健康检查；出站 client 不放这里。
-- **ARCH-layer-06**：`internal/service` 只实现生成传输接口：协议转换、调用 `biz`、原样返回错误；参数校验由中间件完成；权限判断不在本层。
-- **ARCH-layer-07**：`internal/biz` 只放用例与纯逻辑（业务流程裁决、状态转移、规则判定、端口接口）；不 import `server`、`service`、`data`。
-- **ARCH-layer-08**：`internal/data` 只放数据访问与外部服务出站；具体形态按应用类型见本文件 §1.2 与 [`architecture.md`](../../spec/architecture.md) 的“请求链路与依赖”。
-- **ARCH-layer-09**：`migrations/`、`sqlc.yaml` 只属于领域服务。
 - **ARCH-layer-10**：每层 `ProviderSet` 与构造器同包；新增构造器只改本层 `ProviderSet`，`wire.go` 不动。
-- **ARCH-layer-11**：不建 `internal/model`、`internal/domain`、`internal/repository`、`pkg/bootstrap`、`internal/wire`；领域结构放 `biz`，存储行结构放 `data`，传输结构由 proto 生成。
-- **ARCH-layer-12**：中间件只挂横切关注点（recovery、scope、authz、validation），顺序以 `kratos-kit app new` 生成的骨架为准；权限点按传输 operation 登记在接入层，漏声明默认拒绝。
 - **ARCH-layer-13**：接入层 `internal/data` 每个下游 RPC service 一个适配器文件（如 `orders.v1.StoreService` → `store.go`）；适配器实现与 `toBiz<X>` 转换同文件，不拆开。
 - **ARCH-layer-14**：每个下游适配器独占一条 gRPC 连接（特殊要求的 app 可使用连接池）；连接由适配器持有，`Data` 只按依赖顺序组装并统一关闭；新增下游 = 新文件 + `Data` 加字段 + `Close` 加一行。
 - **ARCH-layer-15**：接入层 `data.go` 只做装配：包注释、`Data`、`NewData`、`Close`、`ProviderSet`；不放具体查询或下游方法。
@@ -67,28 +42,20 @@
 
 ### 1.4 文件与命名
 
-- **ARCH-name-01**：`biz.go`、`service.go`、`server.go` 只放对应层 `ProviderSet`；`data.go` 只做装配；包注释放该包主文件，不放 `ProviderSet` 文件。
+- **ARCH-name-01**：`biz.go`、`service.go`、`server.go` 只放对应层 `ProviderSet`；包注释放该包主文件，不放 `ProviderSet` 文件。
 - **ARCH-name-02**：一个 RPC service 一个文件；一个用例一个文件；一个仓储/适配目标一个文件；不按 `interface.go`、`impl.go`、`types.go` 机械拆分。
 - **ARCH-name-03**：转换函数是包级函数：`data` 侧 `toBiz<X>`（存储行/下游 proto → biz），`service` 侧 `toProto<X>`（biz → proto）；不在 DTO/DO 上挂转换方法。
-- **ARCH-name-04**：I/O 方法第一个参数是 `context.Context`；`context.Context` 不进结构体；不用 `init()` 执行业务，`init()` 只允许登记 flag 等进程级副作用。
 - **ARCH-name-05**：运行期错误一律返回；只有启动期失败（配置读取/校验、wire 装配、`app.Run` 启动）可以 `panic`/终止进程。
 - **ARCH-name-06**：不建 `utils`/`common` 包兜业务；共享机制放 `pkg/`，业务逻辑放 `biz`。
 
 ### 1.5 技术选型边界
 
-- **ARCH-stack-01**：技术权威顺序以 `AGENTS.md` 全局规则 1 为准；应用骨架以 `kratos-kit app new` 生成为准；官方未规定或本仓刻意偏离处以本仓文档为准；冲突时先停下确认并写回文档，不在单个单元私自选择。
-- **ARCH-stack-02**：新单元先判类型：业务规则与数据权威 → `app/service/<svc>`；端视图、聚合、鉴权前置 → `app/interface/<svc>`。
-- **ARCH-stack-03**：非示例应用类型必须查 Kratos 官方文档并做一次最佳实践调研，不自行决定。
 - **ARCH-stack-04**：不引入 API 网关产品、PG 行级安全（RLS）、独立调度服务、casbin 等策略引擎、第三方分析 SDK / Sentry、多级进程内业务缓存；理由见 [`architecture.md`](../../spec/architecture.md) §8。
 - **ARCH-stack-05**：除已选定的 sqlc 生成物外，不引入生成的 DAO / handler / 校验代码；写路径与视图裁剪必须可读可评审，校验规则在 proto 运行时执行。
-- **ARCH-stack-06**：数据访问使用 PostgreSQL + pgx + sqlc 或其他经确认的方式；读/CRUD 生成，写路径手写并检查影响行数。
-- **ARCH-stack-07**：schema 唯一源是 goose 迁移；迁移是独立发布步骤。
-- **ARCH-stack-08**：Redis 单层只放可丢数据，不存会造成资损的数据；业务数据不进进程内缓存。
-- **ARCH-stack-09**：领域事件使用 RocketMQ + PG outbox，至少一次；不引调度服务。
 
 ### 1.6 kratos-kit 使用约束
 
-- **ARCH-kit-01**：新增应用只经 `kratos-kit app new <name> --service|--interface` 生成；层按 ARCH-stack-02 选择；禁止手工新建或复制应用目录。
+- **ARCH-kit-01**：新增应用只经 `kratos-kit app new <name> --service|--interface` 生成；层按 `app/service` / `app/interface` 分工选择；禁止手工新建或复制应用目录。
 - **ARCH-kit-02**：安装组件前必须先用 `kratos-kit app component list` 核对组件名、允许层、requires 与 generator，并用 `kratos-kit app component list <app>` 确认已装状态；组件只经 `kratos-kit app component add <app> <component>...` 安装，不手工修改 conf/config/装配缝或绕过层限制。
 - **ARCH-kit-03**：已有组件文件但未登记时先运行 `kratos-kit app list --check` 确认漂移，再按提示用 `kratos-kit app component add <app> <component> --adopt` 登记并补装配缝；不手工编辑 `kratos-kit.toml`（元数据写入约束见 TOOL-12）。
 - **ARCH-kit-04**：代码骨架生成顺序：表模式先安装 `sqlc`（自动带 `postgres`）再 `kratos-kit gen data <app> --all|--table <t>...`；下游模式先安装 `grpc-client` 再 `gen data <app> --downstream <app>.<RpcService>`；标准 CRUD proto 先用 `kratos-kit gen proto <app>`，再用 `kratos-kit gen api <app>`；`gen proto` 不运行 buf/wire；interface 的 proto 手写，不经 `gen proto`。
@@ -105,8 +72,6 @@
 - **API-def-02**：一个 `.proto` 只声明一个 `service`，全部方法同文件；按资源拆多个 `service`；纯枚举文件（如 `error_reason.proto`）不声明 `service`。
 - **API-def-03**：HTTP 映射显式声明；路径 `/v1/<resource>`；动作型 RPC 用 `:verb` 后缀。
 - **API-def-04**：请求/响应不复用领域内部结构；字段与 `GLOSSARY.md` 对齐，禁止同义异名。
-- **API-gen-01**：生成物入库、禁止手改；CI 跑 `make gen && git diff --exit-code`。
-- **API-gen-02**：`buf.yaml` 负责 lint/breaking；`buf.gen.yaml` 根据 `api` 模块生成 Go/gRPC/HTTP/TS；OpenAPI/TS 只生成接入层 proto，`make gen` 按 `app/interface/*` 生成 `--path`，由 `buf.gen.client.yaml` 限定范围；校验规则写 `buf.validate` CEL，运行时 protovalidate 执行，不生成 `Validate()`。
 - **API-gen-03**：客户端类型只从 `clients/packages/types` 取，禁止各端手抄。
 
 ### 2.2 错误
@@ -167,11 +132,9 @@
 - **CFG-03**：proto 只描述结构，默认值留在 YAML；密钥、DSN、下游地址走环境变量（前缀为 app 名大写下划线，如 `ORDERS_`），用 `${KEY:default}` 占位符落入嵌套字段。
 - **CFG-04**：启动配置校验只由 `Bootstrap.Validate()` 的 protovalidate 规则完成，在 wire 之前失败；生成代码直接使用校验后的值，不手写 nil / 空值哨兵校验（可选语义用 proto3 `optional`）。
 - **CFG-05**：环境变量键按 app 前缀命名（如 `<APP>_DATABASE_DSN`、`<APP>_AUTH_SECRET`）。
-- **CFG-06**：业务配置由项目自行定义来源、版本、下发与回滚策略，并保持单一事实源。
 
 ## 4 测试约束
 
 - **TEST-01**：单元测试面向 `biz` 纯逻辑（状态迁移、规则求值、分配、守卫、权限判定），表驱动；命令 `make test`；进 PR 门禁。
 - **TEST-02**：集成测试覆盖 `data` 与跨服务事务，连真 PG；每包独立测试库，先跑 goose 迁移；命令 `make test-integration`；进 PR 门禁。
 - **TEST-03**：端到端按项目需要补充 staging 冒烟；不进 PR 门禁。
-- **TEST-04**：测试与代码同包，放在被测层目录内。

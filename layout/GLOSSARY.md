@@ -4,7 +4,7 @@
 
 ## 应用层（layer）
 
-Kratos 的应用类型分类：`interface`、`service`、`admin`、`job`、`task`。`app/<layer>/<svc>` 的第一级目录；本项目当前使用 `interface` 与 `service`。
+Kratos 的应用类型分类：`interface`、`service`、`admin`、`job`、`task`。`app/<layer>/<svc>` 的第一级目录；本项目当前使用 `interface` 与 `service` 以及 `admin`。
 
 ## 下游
 
