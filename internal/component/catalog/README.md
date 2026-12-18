@@ -3,8 +3,8 @@
 Each component lives in its own directory, e.g. `postgres/`, holding its
 `component.toml` manifest, templates, the component's `conf_<component>.proto`
 message body and its assembly-seam fragments. `component.Catalog` serves these
-directories; v1 ships with seven: `postgres`, `sqlc`, `redis`, `grpc-client`,
-`logging`, `tracing`, `auth`.
+directories; v1 ships with eight: `postgres`, `sqlc`, `redis`, `rocketmq`,
+`grpc-client`, `logging`, `tracing`, `auth`.
 
 `component.toml` declares (see REQUIREMENTS §4.1):
 

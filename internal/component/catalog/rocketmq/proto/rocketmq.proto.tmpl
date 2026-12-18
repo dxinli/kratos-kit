@@ -1,0 +1,9 @@
+// RocketMQ 是 rocketmq 组件的消息队列配置：连接 RocketMQ 5.x gRPC Proxy 端点；
+// endpoint 与凭据必填，由环境变量覆盖（{{.EnvPrefix}}_DATA_ROCKETMQ_*）。
+message RocketMQ {
+  string endpoint = 1 [(buf.validate.field).string.min_len = 1];
+  string access_key = 2 [(buf.validate.field).string.min_len = 1];
+  string access_secret = 3 [(buf.validate.field).string.min_len = 1];
+  // namespace 可选：空表示默认命名空间。
+  string namespace = 4;
+}

@@ -1,0 +1,199 @@
+// Package data 的 rocketmq 组件（文件级归属：组件拥有 internal/data/rocketmq.go）：
+// JSON 消息信封编解码助手与惰性 RocketMQ 生产者。生产者构造时只保存配置，
+// 首次 Publish 才按 topic 构造客户端并 Start 连接；失败返回 error 且下次调用
+// 重建客户端重试，Data.Close 只在已启动时优雅停止。
+package data
+
+import (
+	"context"
+	"crypto/rand"
+	"encoding/json"
+	"fmt"
+	"sync"
+	"time"
+
+	rmq "github.com/apache/rocketmq-clients/golang/v5"
+	"github.com/apache/rocketmq-clients/golang/v5/credentials"
+	"google.golang.org/protobuf/encoding/protojson"
+	"google.golang.org/protobuf/proto"
+
+	"{{.Module}}/app/{{.Layer}}/{{.Name}}/internal/conf"
+)
+
+const (
+	// ContentTypeProtobuf 是默认信封内容类型：payload 为 protobuf 二进制，JSON 中 base64。
+	ContentTypeProtobuf = "application/protobuf"
+	// ContentTypeJSON 表示 payload 是 protojson 编码的 JSON 字节。
+	ContentTypeJSON = "application/json"
+	// envelopeVersion 是信封结构版本。
+	envelopeVersion = "v1"
+)
+
+// Envelope 是消息体中的 JSON 信封；ID 用于消费端幂等，OccurredAt 为 UTC 时间。
+type Envelope struct {
+	ID          string    `json:"id"`
+	Type        string    `json:"type"`
+	Version     string    `json:"version"`
+	OccurredAt  time.Time `json:"occurred_at"`
+	RequestID   string    `json:"request_id"`
+	TraceID     string    `json:"trace_id"`
+	ContentType string    `json:"content_type"`
+	Payload     []byte    `json:"payload"`
+}
+
+// NewEnvelope 用 protobuf 负载构造默认信封：UUID v4 id、当前 UTC 时间、
+// protobuf 内容类型与二进制负载。
+func NewEnvelope(eventType string, payload proto.Message) (*Envelope, error) {
+	body, err := proto.Marshal(payload)
+	if err != nil {
+		return nil, fmt.Errorf("data: marshal envelope payload: %w", err)
+	}
+	id, err := newEnvelopeID()
+	if err != nil {
+		return nil, fmt.Errorf("data: generate envelope id: %w", err)
+	}
+	return &Envelope{
+		ID:          id,
+		Type:        eventType,
+		Version:     envelopeVersion,
+		OccurredAt:  time.Now().UTC(),
+		ContentType: ContentTypeProtobuf,
+		Payload:     body,
+	}, nil
+}
+
+// Marshal 把信封编码为消息体 JSON；payload 字节数组由 encoding/json 编成 base64。
+func (e *Envelope) Marshal() ([]byte, error) {
+	body, err := json.Marshal(e)
+	if err != nil {
+		return nil, fmt.Errorf("data: marshal envelope: %w", err)
+	}
+	return body, nil
+}
+
+// UnmarshalTo 按 content_type 把 payload 解码到目标 protobuf 消息；未知类型报错。
+func (e *Envelope) UnmarshalTo(payload proto.Message) error {
+	switch e.ContentType {
+	case ContentTypeProtobuf:
+		if err := proto.Unmarshal(e.Payload, payload); err != nil {
+			return fmt.Errorf("data: unmarshal protobuf envelope payload: %w", err)
+		}
+		return nil
+	case ContentTypeJSON:
+		if err := protojson.Unmarshal(e.Payload, payload); err != nil {
+			return fmt.Errorf("data: unmarshal json envelope payload: %w", err)
+		}
+		return nil
+	default:
+		return fmt.Errorf("data: unsupported envelope content_type %q", e.ContentType)
+	}
+}
+
+// newEnvelopeID 用 crypto/rand 生成 UUID v4。
+func newEnvelopeID() (string, error) {
+	var b [16]byte
+	if _, err := rand.Read(b[:]); err != nil {
+		return "", err
+	}
+	b[6] = (b[6] & 0x0f) | 0x40
+	b[8] = (b[8] & 0x3f) | 0x80
+	return fmt.Sprintf("%x-%x-%x-%x-%x", b[0:4], b[4:6], b[6:8], b[8:10], b[10:16]), nil
+}
+
+// rocketMQProducer 是 Data.rocketmq 的惰性生产者：构造时只保存已校验配置，
+// 首次 Publish 才按 topic 构造客户端并 Start 连接；Start 失败不置 started，
+// 下次调用重建客户端重试。
+type rocketMQProducer struct {
+	cfg     *conf.RocketMQ
+	mu      sync.Mutex
+	client  rmq.Producer
+	started bool
+}
+
+// newRocketMQProducer 保存已通过 protovalidate 校验的配置，不连接 broker。
+func newRocketMQProducer(cfg *conf.RocketMQ) (*rocketMQProducer, error) {
+	return &rocketMQProducer{cfg: cfg}, nil
+}
+
+// newRocketMQClient 构造一条携带首个 topic 的 RocketMQ v5 生产者客户端。
+// v5.1.4 的 Start 只有初始化了 topic 才会在代理不可达时返回 error；不带
+// topic 时启动会一直等待 settings，所以客户端在首次 Publish 按 topic 构造。
+func newRocketMQClient(cfg *conf.RocketMQ, topic string) (rmq.Producer, error) {
+	client, err := rmq.NewProducer(&rmq.Config{
+		Endpoint:  cfg.Endpoint,
+		NameSpace: cfg.Namespace,
+		Credentials: &credentials.SessionCredentials{
+			AccessKey:    cfg.AccessKey,
+			AccessSecret: cfg.AccessSecret,
+		},
+	}, rmq.WithTopics(topic))
+	if err != nil {
+		return nil, fmt.Errorf("data: create rocketmq producer: %w", err)
+	}
+	return client, nil
+}
+
+// Publish 同步发送一条 JSON 信封消息；空 tag 或 key 不设置。首次调用才建立连接。
+func (p *rocketMQProducer) Publish(ctx context.Context, topic, tag, key string, env *Envelope) error {
+	if env == nil {
+		return fmt.Errorf("data: envelope is required")
+	}
+	body, err := env.Marshal()
+	if err != nil {
+		return err
+	}
+	client, err := p.ensureStarted(topic)
+	if err != nil {
+		return err
+	}
+	msg := &rmq.Message{Topic: topic, Body: body}
+	if tag != "" {
+		msg.SetTag(tag)
+	}
+	if key != "" {
+		msg.SetKeys(key)
+	}
+	if _, err := client.Send(ctx, msg); err != nil {
+		return fmt.Errorf("data: publish rocketmq message: %w", err)
+	}
+	return nil
+}
+
+// ensureStarted 在锁内完成惰性启动并返回可用客户端；启动失败时丢弃已关闭的
+// 客户端，下次 Publish 重新构造并重试。
+func (p *rocketMQProducer) ensureStarted(topic string) (rmq.Producer, error) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if p.started && p.client != nil {
+		return p.client, nil
+	}
+	if p.client == nil {
+		client, err := newRocketMQClient(p.cfg, topic)
+		if err != nil {
+			return nil, err
+		}
+		p.client = client
+	}
+	if err := p.client.Start(); err != nil {
+		p.client = nil
+		return nil, fmt.Errorf("data: start rocketmq producer: %w", err)
+	}
+	p.started = true
+	return p.client, nil
+}
+
+// Close 只在生产者在首次 Publish 中成功启动后调用 GracefulStop；未使用时为空操作。
+func (p *rocketMQProducer) Close() error {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if !p.started || p.client == nil {
+		return nil
+	}
+	err := p.client.GracefulStop()
+	p.started = false
+	p.client = nil
+	if err != nil {
+		return fmt.Errorf("data: stop rocketmq producer: %w", err)
+	}
+	return nil
+}
