@@ -53,9 +53,11 @@ func newTemplateData(name, module string, l layer, imagePrefix string, grpcPort,
 	}
 }
 
-// IsService and IsInterface expose the layer to templates without storing
-// derived state that could drift from Layer.
-func (d templateData) IsService() bool   { return d.paths.IsService() }
+// IsService, IsAdmin and IsInterface expose the layer to templates without
+// storing derived state that could drift from Layer. Admin renders the
+// service shape, so IsService is true for both domain layers.
+func (d templateData) IsService() bool   { return d.paths.IsDomain() }
+func (d templateData) IsAdmin() bool     { return d.paths.IsAdmin() }
 func (d templateData) IsInterface() bool { return d.paths.IsInterface() }
 
 // port returns the transport port exposed by the layer.
@@ -108,10 +110,11 @@ func buildPlan(fsys fs.FS, data templateData) (*outputPlan, error) {
 }
 
 // renderApp overlays the layer tree on top of the base tree. Both are keyed by
-// their output-relative path, so the layer wins for a shared path.
+// their output-relative path, so the layer wins for a shared path. Admin
+// renders from the service tree; only the output paths carry the admin layer.
 func renderApp(fsys fs.FS, data templateData) ([]outputFile, error) {
 	overlay := make(map[string]outputFile)
-	for _, root := range []string{"app/base", path.Join("app", data.Layer)} {
+	for _, root := range []string{"app/base", path.Join("app", data.paths.TemplateLayer())} {
 		files, err := renderTree(fsys, root, func(rel string) string {
 			return path.Join(data.paths.AppDir(), rel)
 		}, data)

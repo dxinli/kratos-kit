@@ -22,8 +22,8 @@ func TestRedisManifestShape(t *testing.T) {
 	if m.Category != "data" {
 		t.Errorf("category = %q, want data", m.Category)
 	}
-	if len(m.Layers) != 2 || m.Layers[0] != "service" || m.Layers[1] != "interface" {
-		t.Errorf("layers = %v, want [service interface]", m.Layers)
+	if len(m.Layers) != 3 || m.Layers[0] != "service" || m.Layers[1] != "admin" || m.Layers[2] != "interface" {
+		t.Errorf("layers = %v, want [service admin interface]", m.Layers)
 	}
 	if len(m.Requires) != 0 {
 		t.Errorf("requires = %v, want none", m.Requires)

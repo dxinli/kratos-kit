@@ -13,7 +13,7 @@ import (
 // Database message, no data config, no pgx, no migrations, no sqlc, no
 // queries. The data layer stays a minimal marked seam.
 func TestNewGeneratesCoreOnlySkeleton(t *testing.T) {
-	for _, layer := range []string{layerService, layerInterface} {
+	for _, layer := range []string{layerService, layerAdmin, layerInterface} {
 		t.Run(layer, func(t *testing.T) {
 			root := apptest.NewTestProject(t, "github.com/example/demo-project")
 			if _, stderr, code := apptest.Run(t, "new", "demo", "--"+layer); code != 0 {
@@ -96,6 +96,7 @@ func TestNewGeneratesDockerfile(t *testing.T) {
 		probe string
 	}{
 		{layer: layerService, port: "9000", probe: "grpc_health_probe"},
+		{layer: layerAdmin, port: "9000", probe: "grpc_health_probe"},
 		{layer: layerInterface, port: "8080", probe: "curl"},
 	}
 	for _, tc := range cases {
@@ -114,7 +115,7 @@ func TestNewGeneratesDockerfile(t *testing.T) {
 			apptest.AssertContains(t, dockerfile, "ENTRYPOINT")
 			wantBuild := `RUN CGO_ENABLED=0 go build -trimpath -ldflags "-s -w" -o /out/demo ./app/` + tc.layer + `/demo/cmd`
 			apptest.AssertContains(t, dockerfile, wantBuild)
-			if tc.layer == layerService {
+			if tc.layer != layerInterface {
 				apptest.AssertContains(t, dockerfile, "ARG TARGETARCH")
 				apptest.AssertContains(t, dockerfile, "grpc_health_probe-linux-${TARGETARCH}")
 				apptest.AssertNotContains(t, dockerfile, "grpc_health_probe-linux-amd64")
@@ -139,6 +140,7 @@ func TestNewWritesMetadataAppEntry(t *testing.T) {
 		port  int
 	}{
 		{layer: layerService, port: 9000},
+		{layer: layerAdmin, port: 9000},
 		{layer: layerInterface, port: 8080},
 	} {
 		t.Run(tc.layer, func(t *testing.T) {

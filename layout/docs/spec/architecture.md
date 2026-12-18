@@ -10,7 +10,7 @@
 
 ## 1 系统概览
 
-Go + Kratos 的 monorepo，全仓一个 Go module。应用按两种运行形态组织：`app/service/<svc>`（领域服务 `service` / `admin`，只开 gRPC）与 `app/interface/<svc>`（接入层 / BFF，只暴露 HTTP）；分工见 §2。服务间只走 gRPC，对外契约集中在 `api/<svc>/v1/`；数据权威是 PostgreSQL，Redis 只放可丢数据，RocketMQ 承载领域事件。
+Go + Kratos 的 monorepo，全仓一个 Go module。应用按运行形态组织：领域服务分 `app/service/<svc>` 与 `app/admin/<svc>`（只开 gRPC），接入层为 `app/interface/<svc>`（BFF，只暴露 HTTP）；分工见 §2。服务间只走 gRPC，对外契约集中在 `api/<svc>/v1/`；数据权威是 PostgreSQL，Redis 只放可丢数据，RocketMQ 承载领域事件。
 
 ```mermaid
 flowchart LR
@@ -26,7 +26,7 @@ flowchart LR
 
 ## 2 应用类型与分工
 
-| 维度 | `app/service/<svc>`（领域服务） | `app/interface/<svc>`（接入层 / BFF） |
+| 维度 | `app/service/<svc>`、`app/admin/<svc>`（领域服务） | `app/interface/<svc>`（接入层 / BFF） |
 | --- | --- | --- |
 | 角色 | 业务规则与数据权威 | 端视图、聚合、鉴权前置与协议转换 |
 | 入站传输 | 只 gRPC | 只 HTTP/JSON |
@@ -38,7 +38,7 @@ flowchart LR
 | 健康检查 | gRPC health | `/healthz` 只回答进程活着 |
 
 领域服务调用其他服务时，下游 client 放在本服务 `internal/data`，不新建 `client` 层。
-`admin` 与 `service` 同形态：`--service` 生成，目录 `app/service/<svc>`，元数据 `layer = "service"`，仅职责与数据权限不同（见 `GLOSSARY.md`）。
+`admin` 与 `service` 同形态：`--admin` 生成，目录 `app/admin/<svc>`，元数据 `layer = "admin"`；除目录与层名外，模板、端口、组件与生成流程都与 `service` 一致，仅职责与数据权限不同（见 `GLOSSARY.md`）。
 
 ## 3 目录组织
 

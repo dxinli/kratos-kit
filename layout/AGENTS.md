@@ -15,10 +15,10 @@
 Kratos 把应用分为五种 layer，应用按 `app/<layer>/<name>` 组织；项目当前使用其中三种：
 
 - `service`：领域服务，只开 gRPC 对内服务，持有业务规则与数据权威。
-- `admin`：区别于 service，更多是面向运营侧的服务，通常数据权限更高，隔离带来更好的代码级别安全；与 `service` 同样通过 `kratos-kit app new <name> --service` 生成，共用骨架与目录形态。
+- `admin`：区别于 service，更多是面向运营侧的服务，通常数据权限更高，隔离带来更好的代码级别安全；通过 `kratos-kit app new <name> --admin` 生成，目录为 `app/admin/<name>`，除目录与元数据层名外与 `service` 使用同一套骨架、端口、组件与生成流程。
 - `interface`：接入层 BFF，接受来自用户的请求，只暴露 HTTP，负责端视图、聚合、鉴权前置与下游协议转换；
 
-上述三类应用必须使用 `kratos-kit` 创建（`admin` 使用 `--service`，无独立参数），不按个人习惯另造布局；其余 layer 需要时按 Kratos 官方文档调研后带着方案让用户决策。
+上述三类应用必须使用 `kratos-kit` 创建（`service` 用 `--service`，`admin` 用 `--admin`，`interface` 用 `--interface`），不按个人习惯另造布局；其余 layer 需要时按 Kratos 官方文档调研后带着方案让用户决策。
 
 - 全仓库共用根目录一个 `go.mod`；新增服务不建 `go.mod`，依赖加到根模块。
 

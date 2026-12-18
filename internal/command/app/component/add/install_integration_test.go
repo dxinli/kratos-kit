@@ -1193,3 +1193,169 @@ func TestRocketMQProducerUnreachableEndpoint(t *testing.T) {
 	}
 }
 `
+
+// TestComponentAddAdminBuilds installs postgres and logging into a generated
+// admin app with the production runner and proves the admin-relative proto
+// import, gRPC server seams and build all work exactly like service.
+func TestComponentAddAdminBuilds(t *testing.T) {
+	for _, bin := range []string{"buf", "wire", "protoc-gen-go", "protoc-gen-go-grpc"} {
+		if _, err := exec.LookPath(bin); err != nil {
+			t.Skipf("%s is not in PATH; run `make setup` to install the generation tools", bin)
+		}
+	}
+
+	root := t.TempDir()
+	t.Chdir(root)
+	writeFixtureFiles(t, root, "admin")
+
+	if _, err := tool.ResolveWire(root); err != nil {
+		t.Skipf("wire is unavailable: %v; run `make setup`", err)
+	}
+	t.Setenv("GOFLAGS", "-mod=mod")
+	if out, err := runCommand(t, root, "go", "mod", "download", "all"); err != nil {
+		t.Skipf("required module dependencies unavailable (offline module cache?): %v\n%s", err, out)
+	}
+	if out, err := runCommand(t, root, "go", "mod", "tidy"); err != nil {
+		t.Skipf("go mod tidy unavailable (offline module cache?): %v\n%s", err, out)
+	}
+	if out, err := runCommand(t, root, "buf", "dep", "update"); err != nil {
+		t.Skipf("buf dependencies unavailable (offline?): %v\n%s", err, out)
+	}
+
+	if _, stderr, code := apptest.RunWithCatalog(t, tool.NewRunner(), &component.EmbeddedCatalog{},
+		"new", "demo", "--admin"); code != 0 {
+		t.Fatalf("app new exit code = %d, want 0; stderr:\n%s", code, stderr)
+	}
+	stdout, stderr, code := apptest.RunWithCatalog(t, tool.NewRunner(), &component.EmbeddedCatalog{},
+		"component", "add", "demo", "postgres", "logging")
+	if code != 0 {
+		if looksLikeMissingDependencies(stderr) {
+			t.Skipf("required module dependencies unavailable: %s", strings.TrimSpace(stderr))
+		}
+		t.Fatalf("component add exit code = %d, want 0; stdout:\n%s\nstderr:\n%s", code, stdout, stderr)
+	}
+
+	dir := filepath.Join(root, "app", "admin", "demo")
+	shared, err := os.ReadFile(filepath.Join(dir, "internal", "conf", "conf.proto"))
+	if err != nil {
+		t.Fatalf("read conf.proto: %v", err)
+	}
+	for _, want := range []string{
+		"import \"admin/demo/internal/conf/conf_postgres.proto\";",
+		"Database database = 1 [(buf.validate.field).required = true];",
+	} {
+		if !strings.Contains(string(shared), want) {
+			t.Errorf("conf.proto lacks %q after admin install:\n%s", want, shared)
+		}
+	}
+	grpc, err := os.ReadFile(filepath.Join(dir, "internal", "server", "grpc.go"))
+	if err != nil {
+		t.Fatalf("read grpc.go: %v", err)
+	}
+	if !strings.Contains(string(grpc), "loggingMiddleware(logger),") {
+		t.Errorf("grpc.go lacks the logging middleware after admin install:\n%s", grpc)
+	}
+	if out, err := runCommand(t, root, "go", "build", "./..."); err != nil {
+		if looksLikeMissingDependencies(out) {
+			t.Skipf("required module dependencies unavailable: %s", strings.TrimSpace(out))
+		}
+		t.Fatalf("go build ./... failed after admin install:\n%s", out)
+	}
+}
+
+// TestComponentAddRocketMQAdminBuilds installs rocketmq into a generated admin
+// app with the production runner and proves the admin-relative proto import,
+// app lifecycle seams and v5 client module build exactly like service.
+func TestComponentAddRocketMQAdminBuilds(t *testing.T) {
+	for _, bin := range []string{"buf", "wire", "protoc-gen-go", "protoc-gen-go-grpc"} {
+		if _, err := exec.LookPath(bin); err != nil {
+			t.Skipf("%s is not in PATH; run `make setup` to install the generation tools", bin)
+		}
+	}
+
+	root := t.TempDir()
+	t.Chdir(root)
+	writeFixtureFiles(t, root, "admin")
+
+	if _, err := tool.ResolveWire(root); err != nil {
+		t.Skipf("wire is unavailable: %v; run `make setup`", err)
+	}
+	t.Setenv("GOFLAGS", "-mod=mod")
+	if out, err := runCommand(t, root, "go", "mod", "download", "all"); err != nil {
+		t.Skipf("required module dependencies unavailable (offline module cache?): %v\n%s", err, out)
+	}
+	if out, err := runCommand(t, root, "go", "mod", "tidy"); err != nil {
+		t.Skipf("go mod tidy unavailable (offline module cache?): %v\n%s", err, out)
+	}
+	if out, err := runCommand(t, root, "buf", "dep", "update"); err != nil {
+		t.Skipf("buf dependencies unavailable (offline?): %v\n%s", err, out)
+	}
+
+	if _, stderr, code := apptest.RunWithCatalog(t, tool.NewRunner(), &component.EmbeddedCatalog{},
+		"new", "demo", "--admin"); code != 0 {
+		t.Fatalf("app new exit code = %d, want 0; stderr:\n%s", code, stderr)
+	}
+	stdout, stderr, code := apptest.RunWithCatalog(t, tool.NewRunner(), &component.EmbeddedCatalog{},
+		"component", "add", "demo", "rocketmq")
+	if code != 0 {
+		if looksLikeMissingDependencies(stderr) {
+			t.Skipf("required module dependencies unavailable: %s", strings.TrimSpace(stderr))
+		}
+		t.Fatalf("component add exit code = %d, want 0; stdout:\n%s\nstderr:\n%s", code, stdout, stderr)
+	}
+
+	dir := filepath.Join(root, "app", "admin", "demo")
+	for _, rel := range []string{
+		"internal/data/rocketmq.go",
+		"internal/data/rocketmq_handlers.go",
+		"internal/conf/conf_rocketmq.proto",
+		"internal/conf/conf_rocketmq.pb.go",
+	} {
+		if _, err := os.Stat(filepath.Join(dir, filepath.FromSlash(rel))); err != nil {
+			t.Fatalf("expected %s after admin install: %v", rel, err)
+		}
+	}
+	shared, err := os.ReadFile(filepath.Join(dir, "internal", "conf", "conf.proto"))
+	if err != nil {
+		t.Fatalf("read conf.proto: %v", err)
+	}
+	for _, want := range []string{
+		`import "admin/demo/internal/conf/conf_rocketmq.proto";`,
+		"Data data = 2 [(buf.validate.field).required = true];",
+		"RocketMQ rocketmq = 3 [(buf.validate.field).required = true];",
+	} {
+		if !strings.Contains(string(shared), want) {
+			t.Errorf("conf.proto lacks %q after admin install:\n%s", want, shared)
+		}
+	}
+	mainGo, err := os.ReadFile(filepath.Join(dir, "cmd", "main.go"))
+	if err != nil {
+		t.Fatalf("read main.go: %v", err)
+	}
+	for _, want := range []string{
+		"// kratos-kit:app-params\n\trocketmqConsumer *data.RocketMQConsumer,",
+		"// kratos-kit:app-servers\n\t\t\trocketmqConsumer,",
+	} {
+		if !strings.Contains(string(mainGo), want) {
+			t.Errorf("main.go lacks %q after admin install:\n%s", want, mainGo)
+		}
+	}
+	wireGen, err := os.ReadFile(filepath.Join(dir, "cmd", "wire_gen.go"))
+	if err != nil {
+		t.Fatalf("read wire_gen.go: %v", err)
+	}
+	for _, want := range []string{
+		"data.NewRocketMQConsumer(",
+		"data.NewRocketMQSubscriptions()",
+	} {
+		if !strings.Contains(string(wireGen), want) {
+			t.Errorf("wire_gen.go lacks %q after admin install:\n%s", want, wireGen)
+		}
+	}
+	if out, err := runCommand(t, root, "go", "build", "./..."); err != nil {
+		if looksLikeMissingDependencies(out) {
+			t.Skipf("required module dependencies unavailable: %s", strings.TrimSpace(out))
+		}
+		t.Fatalf("go build ./... failed after admin install:\n%s", out)
+	}
+}

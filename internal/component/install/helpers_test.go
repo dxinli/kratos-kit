@@ -79,6 +79,40 @@ func newFixtureApp(t *testing.T, appName string) string {
 	return root
 }
 
+// newFixtureAdminApp writes an admin application skeleton with the service
+// template shape: the same files as newFixtureApp at app/admin/<name> with
+// layer = "admin" metadata.
+func newFixtureAdminApp(t *testing.T, appName string) string {
+	t.Helper()
+	root := t.TempDir()
+	writeFixtureFile(t, root, "go.mod", "module "+fixtureModule+"\n\ngo 1.27.4\n")
+	replace := func(s string) string {
+		return strings.ReplaceAll(s, "app/service/"+appName, "app/admin/"+appName)
+	}
+	write := func(rel, content string) {
+		writeFixtureFile(t, root, replace(rel), replace(content))
+	}
+	write("app/service/"+appName+"/cmd/wire.go", wireGo)
+	write("app/service/"+appName+"/cmd/main.go", mainGo)
+	write("app/service/"+appName+"/internal/data/data.go", dataGo)
+	write("app/service/"+appName+"/internal/conf/conf.proto", confProto)
+	write("app/service/"+appName+"/internal/conf/helpers.go", helpersGo)
+	write("app/service/"+appName+"/internal/server/grpc.go", grpcServer)
+	write("app/service/"+appName+"/configs/config.yaml", configYAML)
+	rec := meta.Record{
+		Schema:  1,
+		Project: meta.Project{Name: "fixture"},
+		Apps: []meta.App{{
+			Name:  appName,
+			Layer: "admin",
+			Port:  9004,
+			Image: "fixture/" + appName,
+		}},
+	}
+	writeFixtureFile(t, root, meta.FileName, mustMarshal(t, rec))
+	return root
+}
+
 // newFixtureInterfaceApp writes an interface application skeleton with the
 // same shape (data.go seam markers included) so the install engine's layer
 // matrix can prove a component installs into both layers.

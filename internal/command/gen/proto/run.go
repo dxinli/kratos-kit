@@ -48,7 +48,7 @@ func Run(opts Options) error {
 			_, _ = fmt.Fprintf(opts.Stdout, "gen proto %s: interface app; protos are hand-written (nothing to check)\n", opts.App.Name)
 			return nil
 		}
-		return fmt.Errorf("gen proto %s: interface apps hand-write their protos; CRUD proto generation applies to service apps", opts.App.Name)
+		return fmt.Errorf("gen proto %s: interface apps hand-write their protos; CRUD proto generation applies to service/admin apps", opts.App.Name)
 	}
 
 	repos, err := loadRepos(opts, paths)

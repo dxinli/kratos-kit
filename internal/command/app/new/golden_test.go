@@ -46,3 +46,21 @@ func TestNewGoldenInterfaceSource(t *testing.T) {
 	got := testtree.Render(t, root, "go test ./internal/command/app/new -run TestNewGoldenInterfaceSource -update")
 	testtree.Compare(t, golden, got)
 }
+
+// TestNewGoldenAdminSource compares the whole generated admin source tree
+// with a checked-in manifest. Admin reuses the service templates, so the tree
+// differs from service only in the app/admin output path and layer metadata.
+func TestNewGoldenAdminSource(t *testing.T) {
+	golden, err := filepath.Abs(filepath.Join("testdata", "golden", "admin-source.txt"))
+	if err != nil {
+		t.Fatalf("resolve golden path: %v", err)
+	}
+	root := apptest.NewTestProject(t, "github.com/example/demo-project")
+
+	if _, stderr, code := apptest.Run(t, "new", "demo", "--admin"); code != 0 {
+		t.Fatalf("app new exit code = %d, want 0; stderr:\n%s", code, stderr)
+	}
+
+	got := testtree.Render(t, root, "go test ./internal/command/app/new -run TestNewGoldenAdminSource -update")
+	testtree.Compare(t, golden, got)
+}

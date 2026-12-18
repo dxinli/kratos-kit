@@ -12,12 +12,12 @@
 
 `gen proto <app>` 的契约：
 
-- 输入 `<app>`，选择参数 `--all` 或 `--repo <RepoName>...`；只适用于 service app。interface app 的 proto 手写：普通执行报错，`--check` 视为通过。
+- 输入 `<app>`，选择参数 `--all` 或 `--repo <RepoName>...`；只适用于 service / admin 应用。interface app 的 proto 手写：普通执行报错，`--check` 视为通过。
 - 存在性按 proto service 判定，不看文件名：扫描 `api/<app>/v1/*.proto`，已有 `StoreService` 就认为 `StoreRepo` 已有契约。
 - create-only：已有 proto 永不覆盖；目标文件已存在但未声明对应 service 时报错，不覆盖。
 - 不跑 buf / wire / build：只写 proto 源码。`*.pb.go` 由随后的 `gen api` 的 buf 步骤生成；`--check` 只验证每个 Repo 都有对应 proto service，不检查 `*.pb.go` 新鲜度。
 
-`gen api <app>` 只处理已有 proto：`--all` = 全部 proto，`--proto` = 指定文件；service app 一个 proto 都没有时报错并提示先跑 `gen proto`。`--all` 不再隐式补 proto。
+`gen api <app>` 只处理已有 proto：`--all` = 全部 proto，`--proto` = 指定文件；service / admin 应用一个 proto 都没有时报错并提示先跑 `gen proto`。`--all` 不再隐式补 proto。
 
 ## 为什么不并入 gen data
 

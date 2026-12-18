@@ -20,8 +20,8 @@ directories; v1 ships with eight: `postgres`, `sqlc`, `redis`, `rocketmq`,
   1 and 2 are reserved, numbers must not collide within one message.
 - `seams`: target file, `kratos-kit` marker name, insert template; optional
   `layers` narrows the seam to some of the component's layers (service /
-  interface server files differ, so a dual-layer middleware component declares
-  one seam per target).
+  admin gRPC and interface HTTP server files differ, so a dual-layer
+  middleware component declares one seam per target).
 
 Manifests are parsed and validated by `component.LoadCatalog`; one invalid
 manifest rejects the whole catalog.

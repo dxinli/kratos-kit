@@ -52,13 +52,13 @@ func (f manifestCatalog) Manifest(name string) (component.Manifest, error) {
 
 func v1Manifests() []component.Manifest {
 	return []component.Manifest{
-		{Name: "postgres", Category: "data", Layers: []string{"service"}, Description: "Postgres integration."},
-		{Name: "sqlc", Category: "codegen", Layers: []string{"service"}, Requires: []string{"postgres"}, Generator: "data", Description: "sqlc data backend."},
-		{Name: "redis", Category: "data", Layers: []string{"service", "interface"}, Description: "Redis integration."},
+		{Name: "postgres", Category: "data", Layers: []string{"service", "admin"}, Description: "Postgres integration."},
+		{Name: "sqlc", Category: "codegen", Layers: []string{"service", "admin"}, Requires: []string{"postgres"}, Generator: "data", Description: "sqlc data backend."},
+		{Name: "redis", Category: "data", Layers: []string{"service", "admin", "interface"}, Description: "Redis integration."},
 		{Name: "grpc-client", Category: "client", Layers: []string{"interface"}, Description: "Downstream gRPC clients."},
-		{Name: "auth", Category: "contrib", Layers: []string{"service", "interface"}, Description: "JWT auth middleware."},
-		{Name: "logging", Category: "contrib", Layers: []string{"service", "interface"}, Description: "Request logging middleware."},
-		{Name: "tracing", Category: "contrib", Layers: []string{"service", "interface"}, Description: "OpenTelemetry tracing."},
+		{Name: "auth", Category: "contrib", Layers: []string{"service", "admin", "interface"}, Description: "JWT auth middleware."},
+		{Name: "logging", Category: "contrib", Layers: []string{"service", "admin", "interface"}, Description: "Request logging middleware."},
+		{Name: "tracing", Category: "contrib", Layers: []string{"service", "admin", "interface"}, Description: "OpenTelemetry tracing."},
 	}
 }
 
@@ -101,7 +101,7 @@ func TestComponentListAvailableTable(t *testing.T) {
 	for _, want := range []string{
 		"NAME", "CATEGORY", "LAYERS", "REQUIRES", "GENERATOR",
 		"postgres", "data", "service",
-		"redis", "service, interface",
+		"redis", "service, admin, interface",
 		"sqlc", "codegen", "postgres",
 		"grpc-client", "client", "interface",
 		"auth", "contrib",
@@ -119,7 +119,7 @@ func TestComponentListAvailableTable(t *testing.T) {
 func TestComponentListAvailableTableOmitsGeneratorColumn(t *testing.T) {
 	registryWithComponents(t)
 	manifests := []component.Manifest{
-		{Name: "postgres", Category: "data", Layers: []string{"service"}, Description: "Postgres integration."},
+		{Name: "postgres", Category: "data", Layers: []string{"service", "admin"}, Description: "Postgres integration."},
 	}
 	stdout, _, code := apptest.RunWithCatalog(t, &apptest.FakeToolRunner{T: t}, manifestCatalog{manifests: manifests}, "component", "list")
 	if code != 0 {
@@ -169,13 +169,13 @@ func TestComponentListAvailableJSON(t *testing.T) {
 			generator string
 		}{c.Category, c.Layers, c.Requires, c.Generator}
 	}
-	if byName["postgres"].category != "data" || !reflect.DeepEqual(byName["postgres"].layers, []string{"service"}) {
+	if byName["postgres"].category != "data" || !reflect.DeepEqual(byName["postgres"].layers, []string{"service", "admin"}) {
 		t.Errorf("postgres = %#v", byName["postgres"])
 	}
 	if byName["sqlc"].generator != "data" || !reflect.DeepEqual(byName["sqlc"].requires, []string{"postgres"}) {
 		t.Errorf("sqlc = %#v", byName["sqlc"])
 	}
-	if byName["redis"].category != "data" || !reflect.DeepEqual(byName["redis"].layers, []string{"service", "interface"}) {
+	if byName["redis"].category != "data" || !reflect.DeepEqual(byName["redis"].layers, []string{"service", "admin", "interface"}) {
 		t.Errorf("redis = %#v", byName["redis"])
 	}
 	if byName["grpc-client"].category != "client" {

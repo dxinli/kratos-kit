@@ -18,6 +18,7 @@ import (
 // newOptions holds the flags of `app new`.
 type newOptions struct {
 	service     bool
+	admin       bool
 	iface       bool
 	grpcPort    int
 	httpPort    int
@@ -40,8 +41,9 @@ func NewCommand(runner tool.ToolRunner) *cobra.Command {
 		},
 	}
 	cmd.Flags().BoolVar(&opts.service, "service", false, "generate a gRPC service application")
+	cmd.Flags().BoolVar(&opts.admin, "admin", false, "generate a gRPC admin application")
 	cmd.Flags().BoolVar(&opts.iface, "interface", false, "generate an HTTP interface application")
-	cmd.Flags().IntVar(&opts.grpcPort, "grpc-port", 9000, "gRPC port for a service application")
+	cmd.Flags().IntVar(&opts.grpcPort, "grpc-port", 9000, "gRPC port for a service or admin application")
 	cmd.Flags().IntVar(&opts.httpPort, "http-port", 8080, "HTTP port for an interface application")
 	cmd.Flags().StringVar(&opts.imagePrefix, "image-prefix", "", "container image prefix (default: last segment of the module path)")
 	return cmd
@@ -170,15 +172,24 @@ func generateArtifacts(runner tool.ToolRunner, req tool.Request) error {
 }
 
 func selectedLayer(opts newOptions) (layer, error) {
+	selected := 0
+	for _, set := range []bool{opts.service, opts.admin, opts.iface} {
+		if set {
+			selected++
+		}
+	}
+	if selected > 1 {
+		return "", fmt.Errorf("--service, --admin, and --interface are mutually exclusive")
+	}
 	switch {
-	case opts.service && opts.iface:
-		return "", fmt.Errorf("--service and --interface are mutually exclusive")
 	case opts.service:
 		return layerService, nil
+	case opts.admin:
+		return layerAdmin, nil
 	case opts.iface:
 		return layerInterface, nil
 	default:
-		return "", fmt.Errorf("one of --service or --interface is required")
+		return "", fmt.Errorf("one of --service, --admin, or --interface is required")
 	}
 }
 
@@ -189,6 +200,7 @@ var portFlagOtherLayer = map[layer]struct {
 	owner layer
 }{
 	layerService:   {flag: "http-port", owner: layerInterface},
+	layerAdmin:     {flag: "http-port", owner: layerInterface},
 	layerInterface: {flag: "grpc-port", owner: layerService},
 }
 

@@ -10,8 +10,8 @@ import (
 )
 
 // TestRocketMQManifestShape proves the rocketmq manifest declares the
-// documented contract: data category, service layer only, no requires, no
-// generator, and the v5 client module with its default and minimum.
+// documented contract: data category, service and admin layers, no requires,
+// no generator, and the v5 client module with its default and minimum.
 func TestRocketMQManifestShape(t *testing.T) {
 	cat := &component.EmbeddedCatalog{}
 	m, err := cat.Manifest("rocketmq")
@@ -21,8 +21,8 @@ func TestRocketMQManifestShape(t *testing.T) {
 	if m.Category != "data" {
 		t.Errorf("category = %q, want data", m.Category)
 	}
-	if len(m.Layers) != 1 || m.Layers[0] != "service" {
-		t.Errorf("layers = %v, want [service]", m.Layers)
+	if len(m.Layers) != 2 || m.Layers[0] != "service" || m.Layers[1] != "admin" {
+		t.Errorf("layers = %v, want [service admin]", m.Layers)
 	}
 	if len(m.Requires) != 0 {
 		t.Errorf("requires = %v, want none", m.Requires)
@@ -263,8 +263,9 @@ func TestInstallRocketMQFresh(t *testing.T) {
 	}
 }
 
-// TestInstallRocketMQIntoInterfaceRefused proves the layer matrix: rocketmq is
-// service-only, so an interface app refuses it without writing anything.
+// TestInstallRocketMQIntoInterfaceRefused proves the layer matrix: rocketmq
+// allows service and admin only, so an interface app refuses it without
+// writing anything.
 func TestInstallRocketMQIntoInterfaceRefused(t *testing.T) {
 	root := newFixtureInterfaceApp(t, "staff")
 	before := treeSnapshot(t, root)
@@ -278,6 +279,68 @@ func TestInstallRocketMQIntoInterfaceRefused(t *testing.T) {
 	}
 	if len(runner.steps) != 0 {
 		t.Errorf("layer-refused install ran tool steps: %v", runner.steps)
+	}
+}
+
+// TestInstallRocketMQAdminApp proves rocketmq installs identically into an
+// admin app: admin-relative paths and conf import, the same data seams, and
+// the app-params / app-servers lifecycle seams.
+func TestInstallRocketMQAdminApp(t *testing.T) {
+	root := newFixtureAdminApp(t, "fulfillment")
+	if err := Run(installOptions(root, "fulfillment", &recordingRunner{t: t}, "rocketmq")); err != nil {
+		t.Fatalf("install rocketmq into admin app: %v", err)
+	}
+
+	for _, rel := range []string{
+		"app/admin/fulfillment/internal/data/rocketmq.go",
+		"app/admin/fulfillment/internal/data/rocketmq_handlers.go",
+		"app/admin/fulfillment/internal/conf/conf_rocketmq.proto",
+	} {
+		assertFileExists(t, root, rel)
+	}
+	shared := mustRead(t, root, "app/admin/fulfillment/internal/conf/conf.proto")
+	for _, want := range []string{
+		`import "app/admin/fulfillment/internal/conf/conf_rocketmq.proto";`,
+		"message Data {",
+		"Data data = 2 [(buf.validate.field).required = true];",
+		"RocketMQ rocketmq = 3 [(buf.validate.field).required = true];",
+	} {
+		if !strings.Contains(shared, want) {
+			t.Errorf("admin conf.proto lacks %q:\n%s", want, shared)
+		}
+	}
+	main := mustRead(t, root, "app/admin/fulfillment/cmd/main.go")
+	for _, want := range []string{
+		"// kratos-kit:app-params\n\trocketmqConsumer *data.RocketMQConsumer,",
+		"// kratos-kit:app-servers\n\t\t\trocketmqConsumer,",
+	} {
+		if !strings.Contains(main, want) {
+			t.Errorf("admin main.go lacks %q:\n%s", want, main)
+		}
+	}
+	data := mustRead(t, root, "app/admin/fulfillment/internal/data/data.go")
+	for _, want := range []string{
+		"rocketmq *rocketMQProducer",
+		"NewRocketMQConsumer,",
+		"NewRocketMQSubscriptions,",
+	} {
+		if !strings.Contains(data, want) {
+			t.Errorf("admin data.go lacks %q:\n%s", want, data)
+		}
+	}
+	config := mustRead(t, root, "app/admin/fulfillment/configs/config.yaml")
+	for _, want := range []string{
+		"rocketmq:",
+		"FULFILLMENT_DATA_ROCKETMQ_*",
+		`"${DATA_ROCKETMQ_ENDPOINT:127.0.0.1:8081}"`,
+	} {
+		if !strings.Contains(config, want) {
+			t.Errorf("admin config.yaml lacks %q:\n%s", want, config)
+		}
+	}
+	recorded := mustRead(t, root, "kratos-kit.toml")
+	if !strings.Contains(recorded, "layer = \"admin\"") || !strings.Contains(recorded, "name = \"rocketmq\"") {
+		t.Errorf("admin metadata lacks layer or rocketmq component:\n%s", recorded)
 	}
 }
 

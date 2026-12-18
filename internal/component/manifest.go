@@ -17,7 +17,7 @@ const Schema = 1
 var ValidCategories = []string{"data", "codegen", "client", "contrib"}
 
 // ValidLayers is the layer vocabulary a manifest may declare.
-var ValidLayers = []string{"service", "interface"}
+var ValidLayers = []string{"service", "admin", "interface"}
 
 // Module is a Go module the component may install, with its default and
 // minimum versions. Tools lists package paths (inside this module) that are
@@ -67,7 +67,7 @@ type ProtoField struct {
 // kratos-kit marker to insert at, and the component-relative template.
 // Layers narrows the seam to some of the component's layers; empty means
 // every layer the component allows. Server files differ by layer, so a
-// service/interface component declares one seam per target with its layer.
+// domain/interface component declares one seam per target with its layer.
 type Seam struct {
 	Target   string
 	Marker   string

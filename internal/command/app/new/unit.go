@@ -10,5 +10,6 @@ type layer = apppath.Layer
 // the canonical values live in internal/apppath.
 const (
 	layerService   = apppath.Service
+	layerAdmin     = apppath.Admin
 	layerInterface = apppath.Interface
 )

@@ -181,13 +181,13 @@ func projectName(module string) string {
 	return module
 }
 
-// scanApps walks app/service/* and app/interface/* and builds one app entry
-// per directory: port from the layer's address in configs/config.yaml
-// (defaults 9000 service, 8080 interface), image from the Compose fragment
-// or the module-last-segment fallback.
+// scanApps walks app/<layer>/* for every supported layer and builds one app
+// entry per directory: port from the layer's address in configs/config.yaml
+// (defaults 9000 service/admin, 8080 interface), image from the Compose
+// fragment or the module-last-segment fallback.
 func scanApps(root, module string) ([]meta.App, error) {
 	var apps []meta.App
-	for _, layer := range []string{apppath.Service, apppath.Interface} {
+	for _, layer := range apppath.Layers() {
 		layerDir := filepath.Join(root, "app", layer)
 		entries, err := os.ReadDir(layerDir)
 		if err != nil {
@@ -225,9 +225,9 @@ func scanApps(root, module string) ([]meta.App, error) {
 }
 
 // defaultPort is the port used when config.yaml does not carry an address
-// for the layer: service listens on gRPC 9000, interface on HTTP 8080.
+// for the layer: service/admin listens on gRPC 9000, interface on HTTP 8080.
 func defaultPort(layer string) int {
-	if layer == "interface" {
+	if layer == apppath.Interface {
 		return 8080
 	}
 	return 9000
@@ -248,7 +248,7 @@ func portFromConfig(path, layer string) (int, bool) {
 		return 0, false
 	}
 	section := "grpc"
-	if layer == "interface" {
+	if layer == apppath.Interface {
 		section = "http"
 	}
 	inServer, inSection := false, false

@@ -5,6 +5,7 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"github.com/dxinli/kratos-kit/internal/apppath"
 	"github.com/dxinli/kratos-kit/internal/component"
 	"github.com/dxinli/kratos-kit/internal/meta"
 	"github.com/dxinli/kratos-kit/internal/tool"
@@ -24,8 +25,8 @@ a wire re-run; for every downstream named with --downstream, the strongly
 typed Clients field, the endpoint config, the data-layer adapter with typed
 client and Repo, and the biz view + downstream Repo interface.
 
-Service applications take table mode from their SQL migrations; interface
-applications take --downstream adapters for their gRPC clients.
+Service and admin applications take table mode from their SQL migrations;
+interface applications take --downstream adapters for their gRPC clients.
 
 Requires the sqlc data backend and its postgres dependency (table mode), or
 the grpc-client component (downstream mode) installed into the application
@@ -68,7 +69,7 @@ type dataOptions struct {
 }
 
 // runGenData locates the application in the registry and dispatches on its
-// layer: table mode for service apps, downstream mode for interface apps.
+// layer: table mode for service/admin apps, downstream mode for interface apps.
 func runGenData(cmd *cobra.Command, appName string, opts dataOptions, runner tool.ToolRunner, catalog component.Catalog) error {
 	if opts.dryRun && opts.check {
 		return fmt.Errorf("--dry-run and --check are mutually exclusive")
@@ -97,8 +98,8 @@ func runGenData(cmd *cobra.Command, appName string, opts dataOptions, runner too
 		}
 		return runGenDataDownstream(cmd, root, *app, opts, runner, catalog)
 	}
-	if app.Layer != "service" {
-		return fmt.Errorf("gen data table mode generates migrations-driven CRUD in service applications; app %q is a %s application", appName, app.Layer)
+	if apppath.Layer(app.Layer) != apppath.Service && apppath.Layer(app.Layer) != apppath.Admin {
+		return fmt.Errorf("gen data table mode generates migrations-driven CRUD in service/admin applications; app %q is a %s application", appName, app.Layer)
 	}
 	return Run(Options{
 		ProjectRoot: root,

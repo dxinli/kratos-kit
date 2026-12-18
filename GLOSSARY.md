@@ -20,7 +20,7 @@ kratos-kit 的代码生成术语。
 
 ## 应用层（layer）
 
-Kratos 的应用类型分类：`interface`、`service`、`admin`、`job`、`task`。决定应用目录 `app/<layer>/<name>`、应用模板叠加与组件 `layers` 限制，也是**元数据**的 `layer` 字段取值；当前 `app new` 提供 `service` 与 `interface` 两种 layer 的模板。**避免**：代码分层。
+Kratos 的应用类型分类：`interface`、`service`、`admin`、`job`、`task`。决定应用目录 `app/<layer>/<name>`、应用模板叠加与组件 `layers` 限制，也是**元数据**的 `layer` 字段取值；当前 `app new` 支持 `service`（`--service`）、`admin`（`--admin`）与 `interface`（`--interface`）。`admin` 复用 `service` 模板，除输出目录 `app/admin/<name>` 与元数据 `layer = "admin"` 外，端口、组件与生成流程与 `service` 完全一致。**避免**：代码分层。
 
 ## 模板契约
 
@@ -52,7 +52,7 @@ kratos-kit 内置的组件定义集合；项目不携带、不覆盖。每个组
 
 ## MQ 组件
 
-按 broker 拆分的数据组件（v1 为 `rocketmq`）：安装生产者/消费者连接、消费者生命周期与订阅注册、**消息信封**编解码；不含 outbox 与事件契约生成。**避免**：消息中间件插件、broker 抽象层。
+按 broker 拆分的数据组件（v1 为 `rocketmq`，允许 `service` / `admin`）：安装生产者/消费者连接、消费者生命周期与订阅注册、**消息信封**编解码；不含 outbox 与事件契约生成。**避免**：消息中间件插件、broker 抽象层。
 
 ## 消息信封
 
@@ -72,7 +72,7 @@ Kratos transport middleware，如 `recovery`、`validation`、tracing、metrics�
 
 ## 装配缝
 
-应用骨架文件中用 `kratos-kit:` 注释标记出的插入点：`providers`、`data-fields`、`data-params`、`data-init`、`data-close`、`wire-params`、`composition-root`、`app-params`、`app-servers`、`conf-imports`、`conf-fields`、`conf-messages`、`conf-helpers`、`bootstrap-data`、`bootstrap-fields`、`clients-fields`、`data-downstreams`、`config-data`、`server-providers`、`server-params`、`middleware-tracing`、`middleware-logging`、`middleware-auth`；**组件**只允许在标记处追加，标记之外不改。`app-params` 位于 service `cmd/main.go` 的 `newApp` 参数列表，`app-servers` 位于其 `kratos.Server(...)` 调用内，用于挂入需要进程生命周期的组件传输（如 MQ 消费者）。seam 可带 `layers` 只安装到指定层（空表示组件允许的所有层）。所有标记都是**插入**语义：标记位于它扩展的构造内部（结构体、参数列表、`wire.NewSet`、`wireApp` 调用、中间件链、YAML 根键），片段行插在标记行之后。`config-data` 在根键不存在时创建根键与根内标记（`data:` 默认；`// kratos-kit:config-data-root <key>` 选择 `clients` 等根）；片段没有字段行时根键写成内联空映射 `clients: {}  # kratos-kit:config-data`，有字段行时写成块并逐行插入；后续片段把内联 `{}` 展开成块。已有根键但无标记视为手改、报错（旧项目豁免）。`bootstrap-data` 把共享的 `Data data = 2 [(buf.validate.field).required = true]` 字段插进 `Bootstrap`（首个数据组件安装时写入，后续数据组件幂等跳过；旧应用里的无校验字段由写入器原地改写成 required，不追加第二个字段），配置缺项由 protovalidate 在启动校验时报错，生成代码不手写 nil 校验，`conf-messages` 是共享消息的插入点（首个数据组件在此创建 `Data` 消息与 `conf-fields` 标记），`bootstrap-fields` 把组件自己的字段插进 `Bootstrap`，`data-downstreams` 标记留在 `Data` 结构体内供 `gen data --downstream` 追加适配器字段，`config-data-root` 是片段指令而非标记。片段可用 `// kratos-kit:import <path>` 行声明 Go 导入，由写入器并入目标导入块。幂等规则：片段的每个非指令、非空行都已出现（空白归一化）即视为已应用，不重复写入；重跑与 `gen data` 之后的状态不漂移，手改文件不被覆盖。**旧项目**（v1，无任何标记）的 `--adopt` 只登记已有安装：无标记的装配缝一律跳过，不补文件、不改 conf/config，`app list --check` 同样豁免其组件文件/装配缝检查。**避免**：扩展点、hook。
+应用骨架文件中用 `kratos-kit:` 注释标记出的插入点：`providers`、`data-fields`、`data-params`、`data-init`、`data-close`、`wire-params`、`composition-root`、`app-params`、`app-servers`、`conf-imports`、`conf-fields`、`conf-messages`、`conf-helpers`、`bootstrap-data`、`bootstrap-fields`、`clients-fields`、`data-downstreams`、`config-data`、`server-providers`、`server-params`、`middleware-tracing`、`middleware-logging`、`middleware-auth`；**组件**只允许在标记处追加，标记之外不改。`app-params` 位于 service / admin `cmd/main.go` 的 `newApp` 参数列表，`app-servers` 位于其 `kratos.Server(...)` 调用内，用于挂入需要进程生命周期的组件传输（如 MQ 消费者）。seam 可带 `layers` 只安装到指定层（空表示组件允许的所有层）。所有标记都是**插入**语义：标记位于它扩展的构造内部（结构体、参数列表、`wire.NewSet`、`wireApp` 调用、中间件链、YAML 根键），片段行插在标记行之后。`config-data` 在根键不存在时创建根键与根内标记（`data:` 默认；`// kratos-kit:config-data-root <key>` 选择 `clients` 等根）；片段没有字段行时根键写成内联空映射 `clients: {}  # kratos-kit:config-data`，有字段行时写成块并逐行插入；后续片段把内联 `{}` 展开成块。已有根键但无标记视为手改、报错（旧项目豁免）。`bootstrap-data` 把共享的 `Data data = 2 [(buf.validate.field).required = true]` 字段插进 `Bootstrap`（首个数据组件安装时写入，后续数据组件幂等跳过；旧应用里的无校验字段由写入器原地改写成 required，不追加第二个字段），配置缺项由 protovalidate 在启动校验时报错，生成代码不手写 nil 校验，`conf-messages` 是共享消息的插入点（首个数据组件在此创建 `Data` 消息与 `conf-fields` 标记），`bootstrap-fields` 把组件自己的字段插进 `Bootstrap`，`data-downstreams` 标记留在 `Data` 结构体内供 `gen data --downstream` 追加适配器字段，`config-data-root` 是片段指令而非标记。片段可用 `// kratos-kit:import <path>` 行声明 Go 导入，由写入器并入目标导入块。幂等规则：片段的每个非指令、非空行都已出现（空白归一化）即视为已应用，不重复写入；重跑与 `gen data` 之后的状态不漂移，手改文件不被覆盖。**旧项目**（v1，无任何标记）的 `--adopt` 只登记已有安装：无标记的装配缝一律跳过，不补文件、不改 conf/config，`app list --check` 同样豁免其组件文件/装配缝检查。**避免**：扩展点、hook。
 
 ## 项目骨架
 
@@ -144,7 +144,7 @@ service 转换 → usecase → Repo 接口调用；止于 Repo 接口，不含 d
 
 ## 标准 CRUD proto
 
-`gen proto <app> --all` 为 service app 中没有对应 proto service 的 Repo 自动生成的契约：端点按 API 规范命名，带 `// repo:` 注解；按 proto service 判定是否已存在，create-only，已有 proto 不改写。**避免**：模板 proto。
+`gen proto <app> --all` 为 service / admin 应用中没有对应 proto service 的 Repo 自动生成的契约：端点按 API 规范命名，带 `// repo:` 注解；按 proto service 判定是否已存在，create-only，已有 proto 不改写。**避免**：模板 proto。
 
 ## 批量
 
