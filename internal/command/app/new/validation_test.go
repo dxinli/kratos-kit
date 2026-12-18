@@ -198,6 +198,37 @@ func TestAppNewServerMatchesReferenceShape(t *testing.T) {
 	}
 }
 
+// TestAppNewLifecycleSeams pins the service main.go seams that let
+// lifecycle-owning components join kratos.App: app-params at the end of
+// newApp's parameter list and app-servers inside kratos.Server(...). Interface
+// apps keep the compact skeleton without those seams.
+func TestAppNewLifecycleSeams(t *testing.T) {
+	t.Run("service", func(t *testing.T) {
+		root := apptest.NewTestProject(t, "github.com/example/demo-project")
+		if _, stderr, code := apptest.Run(t, "new", "demo", "--service"); code != 0 {
+			t.Fatalf("app new exit code = %d, want 0; stderr:\n%s", code, stderr)
+		}
+		main := apptest.MustRead(t, filepath.Join(root, "app", "service", "demo", "cmd", "main.go"))
+		for _, want := range []string{
+			"func newApp(\n\tlogger *slog.Logger,\n\tgs *kgrpc.Server,\n\t_ *data.Data,\n\t// kratos-kit:app-params\n) *kratos.App {",
+			"kratos.Server(\n\t\t\tgs,\n\t\t\t// kratos-kit:app-servers\n\t\t),",
+		} {
+			apptest.AssertContains(t, main, want)
+		}
+	})
+
+	t.Run("interface", func(t *testing.T) {
+		root := apptest.NewTestProject(t, "github.com/example/demo-project")
+		if _, stderr, code := apptest.Run(t, "new", "demo", "--interface"); code != 0 {
+			t.Fatalf("app new exit code = %d, want 0; stderr:\n%s", code, stderr)
+		}
+		main := apptest.MustRead(t, filepath.Join(root, "app", "interface", "demo", "cmd", "main.go"))
+		apptest.AssertNotContains(t, main, "kratos-kit:app-params")
+		apptest.AssertNotContains(t, main, "kratos-kit:app-servers")
+		apptest.AssertContains(t, main, "kratos.Server(hs),")
+	})
+}
+
 // TestAppNewWireComposition pins the composition root shared by both layers:
 // newApp lives in cmd/main.go and consumes *data.Data, so data.ProviderSet stays
 // in the wire graph without a placeholder Repo interface owned by biz.
@@ -208,8 +239,13 @@ func TestAppNewWireComposition(t *testing.T) {
 		serverProvider string
 	}{
 		{
-			layer:          layerService,
-			newApp:         "func newApp(logger *slog.Logger, gs *kgrpc.Server, _ *data.Data) *kratos.App {",
+			layer: layerService,
+			newApp: `func newApp(
+	logger *slog.Logger,
+	gs *kgrpc.Server,
+	_ *data.Data,
+	// kratos-kit:app-params
+) *kratos.App {`,
 			serverProvider: "NewGRPCServer,",
 		},
 		{
