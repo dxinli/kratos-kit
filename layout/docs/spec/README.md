@@ -1,17 +1,12 @@
 # 系统级规格与设计
 
-本目录存放**当前事实与设计**，回答“系统或流程现在/默认是什么样、为什么这样分、实现落点在哪里”。
+本目录存放当前事实与设计：系统或流程现在/默认是什么样、为什么这样分、实现落点在哪里。
 规范性“必须/禁止/数值策略”的唯一正文在 [`docs/agents/rules/`](../agents/rules/)；决策历史在
 [`docs/adr/`](../adr/)；代码、Makefile、buf 配置、proto、`go.mod`、`mise.toml` 等是最终事实源。
 
-## 设计文档
-
-- [`architecture.md`](./architecture.md)：系统概览、应用类型与分工、目录组织、请求链路与依赖、契约与 API
-  生成链路、配置与启动、数据与持久化、技术栈、部署观测与演进约定。
-- [`project-management.md`](./project-management.md)：研发协作流程、环境与工具链（含 kratos-kit / mise / wire /
-  buf / make 等）、配置与环境文件、生成物与元数据、质量门禁、文档维护。
-
-设计文档的写法、阅读顺序与变更顺序见 [`AGENTS.md`](../../AGENTS.md) 的全局规则与“agent 阅读与写入顺序”。
+设计文档：[`architecture.md`](./architecture.md)（架构、目录、请求链路、契约生成、配置、数据、部署）与
+[`project-management.md`](./project-management.md)（协作流程、工具链、环境文件、生成物与元数据、质量门禁、文档维护）。
+写法、阅读顺序与变更顺序见 [`AGENTS.md`](../../AGENTS.md)。
 
 ## 分层
 

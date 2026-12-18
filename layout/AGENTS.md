@@ -43,7 +43,7 @@ Kratos 把应用分为五种 layer，应用按 `app/<layer>/<name>` 组织；项
 ## 常用命令
 
 - 构建、生成、测试与门禁：`make help`（根 `Makefile`）。
-- 应用、组件与骨架生成：`kratos-kit <command> --help`；典型流程见 `docs/spec/project-management.md` §2.4，
+- 应用、组件与骨架生成：`kratos-kit <command> --help`；典型流程见 `docs/spec/project-management.md` §2.3，
   使用约束见 `docs/agents/rules/coding.md` §1.6。
 
 ## 全局规则

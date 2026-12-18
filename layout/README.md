@@ -16,7 +16,7 @@ make lint
 
 `run` / `migrate` / `test-integration` 会加载并导出 `.env.<env>` 的变量（shell/命令行环境变量优先），`<APP>_DATABASE_DSN` 未设置时按 app 名派生，不需要手工 export。
 
-应用与契约由 kratos-kit 生成，使用流程见 [`docs/spec/project-management.md`](docs/spec/project-management.md) §2.3–§2.4。
+应用与契约由 kratos-kit 生成，使用流程见 [`docs/spec/project-management.md`](docs/spec/project-management.md) §2.3。
 
 ## 文档
 
