@@ -12,16 +12,16 @@
 
 ### 1.2 依赖方向
 
-本节白名单只约束项目内包，且均含本层包自身及其子包（如 `data/sqlcgen`）；第三方库不设允许清单，遵守分层职责即可选用：持久化驱动、ORM 与数据库客户端只在领域服务 `data`，下游服务客户端只在 `data`，`biz` 只依赖抽象端口与纯计算库，`service` / `server` 不直连存储与下游。规则约束手写代码；组件装配缝引入的 import 与生成物（`wire_gen.go`、`*.pb.go` 等）不受本节限制。
+本节白名单只约束项目内包，均含本层包及其子包（如 `data/sqlcgen`）；第三方库不设白名单，只按分层职责选用：持久化（驱动/ORM/数据库客户端）只在领域服务 `data`，下游客户端只在 `data`，`biz` 只依赖抽象端口与纯计算库，`service` / `server` 不直连存储与下游。规则只约束手写代码，组件装配缝与生成物（`wire_gen.go`、`*.pb.go`）的 import 不受限；项目内依赖方向由 `make lint` 检查（`script/boundary-check.sh`；`pkg→app` 由 `depguard`）。
 
-- **ARCH-dep-01**：`cmd` 项目内只可 import `conf`、各层 `ProviderSet`、`internal/observability`；不得承载业务规则或具体查询。
-- **ARCH-dep-02**：`server` 项目内只可 import 本服务 `api` 生成代码、`service`、`conf`、`observability`、`pkg`；禁止 import `biz`、`data`。
-- **ARCH-dep-03**：`service` 项目内只可 import 本服务 `api` 生成代码、`biz`、`pkg`；禁止 import `data`、`server`。
-- **ARCH-dep-04**：`biz` 项目内只可 import `pkg`、本服务 `api` 的 `ErrorReason` 常量；禁止 import `server`、`service`、`data`。
-- **ARCH-dep-05**：`data`（gRPC 领域服务 `service` / `admin`）项目内只可 import `biz`、`conf`、`pkg`；禁止 import `service`、`server`。
-- **ARCH-dep-06**：`data`（接入层）项目内只可 import `biz`、下游 `api`、`conf`、`pkg`；禁止 import `service`、`server`。
-- **ARCH-dep-07**：不 import 兄弟单元 `app/*/*/internal/**`；服务边界由 `depguard` 与 `script/boundary-check.sh` 焊死。检查：`make lint`。
-- **ARCH-dep-08**：`pkg/**` 不 import `app/**`。检查：`golangci-lint` depguard。
+- **ARCH-dep-01**：`cmd` 只可 import `conf`、各层 `ProviderSet`、`observability`；不得承载业务规则或具体查询。
+- **ARCH-dep-02**：`server` 只可 import 本服务 `api` 生成代码、`service`、`conf`、`observability`、`pkg`。
+- **ARCH-dep-03**：`service` 只可 import 本服务 `api` 生成代码、`biz`、`pkg`。
+- **ARCH-dep-04**：`biz` 只可 import `pkg`、本服务 `api` 的 `ErrorReason` 常量。
+- **ARCH-dep-05**：`data`（gRPC 领域服务 `service` / `admin`）只可 import `biz`、`conf`、`pkg`。
+- **ARCH-dep-06**：`data`（接入层）只可 import `biz`、下游 `api`、`conf`、`pkg`。
+- **ARCH-dep-07**：不 import 兄弟单元 `app/*/*/internal/**`。
+- **ARCH-dep-08**：`pkg/**` 不 import `app/**`。
 - **ARCH-dep-09**：外部依赖的窄端口与实现放使用它的服务内，不集中到 `pkg/`。
 
 ### 1.3 分层职责

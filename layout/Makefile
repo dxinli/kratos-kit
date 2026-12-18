@@ -77,7 +77,7 @@ lint:
 	@$(MAKE) go.lint
 	@$(MAKE) check.sh
 
-## boundary-check: Reject imports of a sibling app's internal packages.
+## boundary-check: Enforce app layer and cross-service import boundaries.
 .PHONY: boundary-check
 boundary-check:
 	@$(MAKE) check.boundary

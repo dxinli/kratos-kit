@@ -151,9 +151,7 @@ api/
 
 依赖只允许自上而下：`cmd` 只依赖配置与各层 `ProviderSet`；`server` 依赖 `service` 与生成代码；
 `service` 依赖 `biz`；`biz` 不依赖 `server`/`service`/`data`；`data` 依赖 `biz` 与其基础设施适配器。
-这些约束只针对项目内包；第三方库不设白名单，只按分层职责落位（持久化实现与下游客户端在 `data`）。
-项目内允许/禁止清单与 `pkg` 边界见 [`coding.md`](../agents/rules/coding.md) §1.2；服务与 `pkg` 边界由
-`depguard` 与 `script/boundary-check.sh` 保持。
+允许/禁止清单、第三方库的分层职责与检查工具见 [`coding.md`](../agents/rules/coding.md) §1.2。
 
 ### 4.3 接入层 `data` 的形态
 
