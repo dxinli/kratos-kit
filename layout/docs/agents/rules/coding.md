@@ -16,7 +16,7 @@
 - **ARCH-dep-02**：`server` 只可 import 本服务 `api` 生成代码、`service`、`conf`、`pkg`；禁止 import `biz`、`data`。
 - **ARCH-dep-03**：`service` 只可 import 本服务 `api` 生成代码、`biz`、`pkg`；禁止 import `data`、`server`。
 - **ARCH-dep-04**：`biz` 只可 import `pkg`、本服务 `api` 的 `ErrorReason` 常量与标准库；禁止 import `server`、`service`、`data`、pgx、`sqlcgen`。
-- **ARCH-dep-05**：`data`（领域服务）只可 import `biz`、`sqlcgen`、pgx、`conf`、`pkg`；禁止 import `service`、`server`。
+- **ARCH-dep-05**：`data`（gRPC 领域服务 `service` / `admin`）只可 import `biz`、`sqlcgen`、pgx、`conf`、`pkg`；禁止 import `service`、`server`。
 - **ARCH-dep-06**：`data`（接入层）只可 import `biz`、下游 `api`、`conf`、`pkg`；禁止 import `service`、`server`、`sqlcgen`、pgx。
 - **ARCH-dep-07**：不 import 兄弟单元 `app/*/*/internal/**`；服务边界由 `depguard` 与 `script/boundary-check.sh` 焊死。检查：`make lint`。
 - **ARCH-dep-08**：`pkg/**` 不 import `app/**`。检查：`golangci-lint` depguard。
@@ -30,8 +30,8 @@
 - **ARCH-layer-15**：接入层 `data.go` 只做装配：包注释、`Data`、`NewData`、`Close`、`ProviderSet`；不放具体查询或下游方法。
 - **ARCH-layer-16**：两个下游暴露同名 RPC service 时，文件名升级为 `<downstream>_<service>.go`（如 `orders_store.go`），类型加下游前缀；无冲突保持 `<service>.go`。
 - **ARCH-layer-17**：接入层 `data` 不引入数据库驱动或 ORM 框架；下游错误用 `errors.FromError`。
-- **ARCH-layer-18**：接入层可以调多个领域服务聚合，但不复制业务规则。
-- **ARCH-layer-19**：两类单元都必须保持 Kratos 的 `cmd` + `configs` + `internal/{conf,server,service,biz,data}` 形态；不允许领域服务写 HTTP 或接入层直连 PG 的混合形态。
+- **ARCH-layer-18**：接入层可以调多个领域服务（含 `admin`）聚合，但不复制业务规则。
+- **ARCH-layer-19**：三类应用（`service`、`admin`、`interface`）都必须保持 Kratos 的 `cmd` + `configs` + `internal/{conf,server,service,biz,data}` 形态；不允许领域服务（含 `admin`）写 HTTP 或接入层直连 PG 的混合形态。
 - **ARCH-layer-20**：`biz` 定义并返回对外错误；构造与 reason 登记按本文件 §2.2。
 - **ARCH-layer-21**：`data` 只把已知基础设施错误翻译成 `biz` 错误或原样上抛，不造业务 reason。
 - **ARCH-layer-22**：`service` 只做协议转换、原样返回错误；不重新分类、不改写 message。
@@ -55,10 +55,10 @@
 
 ### 1.6 kratos-kit 使用约束
 
-- **ARCH-kit-01**：新增应用只经 `kratos-kit app new <name> --service|--interface` 生成；层按 `app/service` / `app/interface` 分工选择；禁止手工新建或复制应用目录。
+- **ARCH-kit-01**：新增应用只经 `kratos-kit app new <name> --service|--interface` 生成；`service` 与 `admin` 均使用 `--service`（`admin` 无独立参数或目录，按运营职责与 `service` 区分），接入层使用 `--interface`；禁止手工新建或复制应用目录。
 - **ARCH-kit-02**：安装组件前必须先用 `kratos-kit app component list` 核对组件名、允许层、requires 与 generator，并用 `kratos-kit app component list <app>` 确认已装状态；组件只经 `kratos-kit app component add <app> <component>...` 安装，不手工修改 conf/config/装配缝或绕过层限制。
 - **ARCH-kit-03**：已有组件文件但未登记时先运行 `kratos-kit app list --check` 确认漂移，再按提示用 `kratos-kit app component add <app> <component> --adopt` 登记并补装配缝；不手工编辑 `kratos-kit.toml`（元数据写入约束见 TOOL-12）。
-- **ARCH-kit-04**：代码骨架生成顺序：表模式先安装 `sqlc`（自动带 `postgres`）再 `kratos-kit gen data <app> --all|--table <t>...`；下游模式先安装 `grpc-client` 再 `gen data <app> --downstream <app>.<RpcService>`；标准 CRUD proto 先用 `kratos-kit gen proto <app>`，再用 `kratos-kit gen api <app>`；`gen proto` 不运行 buf/wire；interface 的 proto 手写，不经 `gen proto`。
+- **ARCH-kit-04**：代码骨架生成顺序：表模式先安装 `sqlc`（自动带 `postgres`）再 `kratos-kit gen data <app> --all|--table <t>...`；下游模式先安装 `grpc-client` 再 `gen data <app> --downstream <app>.<RpcService>`；标准 CRUD proto 先用 `kratos-kit gen proto <app>`，再用 `kratos-kit gen api <app>`；`gen proto` 不运行 buf/wire；interface 的 proto 手写，不经 `gen proto`；`admin` 走 `service` 的同一条流程。
 - **ARCH-kit-05**：结构性变更完成后用 `kratos-kit app list --check` 校验登记表与文件系统一致；生成/安装命令的 `--dry-run` 与 `--check` 互斥，`--adopt` 只登记已有文件、不重写叶子文件。
 
 ## 2 API 约束
@@ -110,7 +110,7 @@
 
 ### 2.7 服务间与回调
 
-- **API-in-01**：服务间只走 gRPC；服务层禁止暴露 HTTP；`google.api.http` 只在接入层 proto，公开 OpenAPI 只由接入层生成；metadata 带 `caller_service`；无用户上下文调用只能访问内部/聚合接口，禁止直查单据表。
+- **API-in-01**：服务间只走 gRPC；服务层（`service` / `admin`）禁止暴露 HTTP；`google.api.http` 只在接入层 proto，公开 OpenAPI 只由接入层生成；metadata 带 `caller_service`；无用户上下文调用只能访问内部/聚合接口，禁止直查单据表。
 - **API-cb-01**：第三方回调走 `/callback/<channel>` 或接入层专用未鉴权路由；禁止校验用户令牌；验签 + 渠道 `transaction_id` 唯一索引防重；不进 `idempotency_key` 组件；独立限流档。
 
 ### 2.8 版本与兼容

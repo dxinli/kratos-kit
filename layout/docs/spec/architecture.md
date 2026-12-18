@@ -14,9 +14,9 @@
 
 ## 1 系统概览
 
-Go + Kratos 的 monorepo 工程，全仓一个 Go module。系统由两类应用单元组成：
+Go + Kratos 的 monorepo 工程，全仓一个 Go module。系统按两种运行形态组织应用单元：gRPC 领域形态（`service`、`admin`）与 HTTP 接入形态（`interface`）：
 
-- `app/service/<svc>`：领域服务，只开 gRPC，持有业务规则与数据权威。
+- `app/service/<svc>`：`service` 为领域服务，只开 gRPC，持有业务规则与数据权威；`admin` 为面向运营侧的服务，数据权限更高、代码级隔离要求更高，同样经 `kratos-kit app new <name> --service` 生成，沿用 `app/service/<svc>` 骨架与目录形态，仅职责与权限边界不同。
 - `app/interface/<svc>`：接入层 / BFF，只暴露 HTTP，负责端视图、聚合、鉴权前置与下游协议转换，不直连数据库。
 
 服务之间只走 gRPC；对外契约集中在 `api/<svc>/v1/`；后端数据权威是 PostgreSQL，Redis 只放可丢数据，
@@ -25,7 +25,7 @@ RocketMQ 承载领域事件。
 ```mermaid
 flowchart LR
   client[客户端 / 前端] -->|HTTP / OpenAPI| bff[app/interface BFF]
-  bff -->|gRPC| svc[app/service 领域服务]
+  bff -->|gRPC| svc[gRPC 领域服务 service / admin]
   svc -->|pgx / sqlc| pg[(PostgreSQL)]
   svc -->|缓存| redis[(Redis)]
   svc -->|outbox| mq[(RocketMQ)]
@@ -55,6 +55,9 @@ flowchart LR
 | 健康检查 | gRPC health | `/healthz` 只回答进程活着 |
 
 领域服务需要调用其他服务时，下游 client 放在本服务 `internal/data`，与仓储同层，不新建 `client` 层。
+
+`admin` 与 `service` 同属 gRPC 领域形态：由 `kratos-kit app new <name> --service` 生成，目录沿用 `app/service/<svc>`，
+`kratos-kit.toml` 的 `layer` 记为 `service`；上表 `service` 列的形态、依赖与约束对 `admin` 同样适用，区别在职责与数据权限边界。
 
 ## 3 目录组织
 
@@ -97,8 +100,8 @@ app/<layer>/<svc>/
 │   ├── service/                      # service.go + 每个 RPC service 一个文件
 │   ├── biz/                          # biz.go + 每个用例一个文件
 │   └── data/                         # data.go + 每个适配目标一个文件
-├── migrations/                       # 只有领域服务
-└── sqlc.yaml                         # 只有使用 sqlc 的领域服务
+├── migrations/                       # 只有 gRPC 领域服务（service / admin）
+└── sqlc.yaml                         # 只有使用 sqlc 的 gRPC 领域服务（service / admin）
 ```
 
 各层职责、`ProviderSet` 与命名约束见 [`coding.md`](../agents/rules/coding.md) §1.3、§1.4；
@@ -128,7 +131,7 @@ api/
 - **接入层（HTTP）**：请求 → `internal/server` 中间件链（recovery、validation、鉴权/scope 等）→ 生成的 HTTP handler
   → `internal/service` 协议转换 → `internal/biz` 用例 → `internal/data` 的出站适配器 → 下游 gRPC；
   响应按 `service` → 生成 handler 返回。
-- **领域服务（gRPC）**：请求 → 中间件链 → 生成 gRPC handler → `internal/service` → `internal/biz`
+- **领域服务（gRPC，`service` / `admin`）**：请求 → 中间件链 → 生成 gRPC handler → `internal/service` → `internal/biz`
   → `internal/data`（仓储/外部端口）→ PostgreSQL 或外部依赖。
 
 中间件只挂横切关注点；顺序以 `kratos-kit app new` 生成的骨架为准（核心固定 `recovery` → `validation`，
@@ -206,8 +209,8 @@ proto 中，运行时由 protovalidate 执行，不生成 `Validate()`。
 
 ## 7 数据、持久化与迁移
 
-- PostgreSQL 是数据权威；接入层不直连数据库、不跑迁移，领域服务通过 `internal/data` 访问数据。
-- 领域服务使用 pgx + sqlc：读/CRUD 由 sqlc 生成，写路径手写并检查影响行数；事务通过 `Tx` 暴露。
+- PostgreSQL 是数据权威；接入层不直连数据库、不跑迁移，gRPC 领域服务（`service` / `admin`）通过 `internal/data` 访问数据。
+- 领域服务（`service` / `admin`）使用 pgx + sqlc：读/CRUD 由 sqlc 生成，写路径手写并检查影响行数；事务通过 `Tx` 暴露。
 - schema 唯一源是 `migrations/` 下的 goose 迁移；迁移是独立发布步骤，不随应用进程自动执行。
 - Redis 只作为单层缓存，存可丢数据；领域事件使用 RocketMQ + PG outbox，至少一次投递；
   定时任务用 PG 租约在本服务内执行，不引入独立调度服务。
@@ -258,7 +261,7 @@ proto 中，运行时由 protovalidate 执行，不生成 `Validate()`。
 - 本地依赖（PostgreSQL、Redis 等）由 `deploy/compose/docker-compose.dev.yml` 提供；测试与迁移通过
   `script/deploy.sh` 加载 `.env.<env>` 后执行，详见 [`project-management.md`](./project-management.md) §3。
 - 运行形态为 Docker Compose + nginx，生产 PG/Redis/MQ 使用云托管；应用同城 2 AZ 部署、库单主。
-- 领域服务暴露 gRPC health，接入层暴露 `/healthz`；观测自建 Prometheus + Grafana + Loki + Alertmanager，
+- gRPC 领域服务（`service` / `admin`）暴露 gRPC health，接入层暴露 `/healthz`；观测自建 Prometheus + Grafana + Loki + Alertmanager，
   独立 compose project 部署。
 - CI 由 `.github/workflows/ci.yml` 调用 `make ci` 与 `make test-integration`；门禁约束见
   [`engineering.md`](../agents/rules/engineering.md) §3。

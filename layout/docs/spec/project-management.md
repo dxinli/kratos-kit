@@ -35,7 +35,7 @@ flowchart LR
 
 | 工具 / 类别 | 职责 | 版本事实源 | 安装与调用 |
 | --- | --- | --- | --- |
-| `kratos-kit` | 项目初始化、新增应用、安装组件、生成 proto/api/data 骨架 | 不在项目版本体系内，由团队按发布版本统一管理 | 开发期外部 CLI，按发布版本安装后调用 |
+| `kratos-kit` | 项目初始化、新增应用（`--service|--interface`；`admin` 使用 `--service`）、安装组件、生成 proto/api/data 骨架 | 不在项目版本体系内，由团队按发布版本统一管理 | 开发期外部 CLI，按发布版本安装后调用 |
 | `make` | 全仓唯一构建入口，编排生成、构建、测试、部署辅助与门禁 | 仓库内 `Makefile`、`Makefile.svc` 与 `script/make-rules/*.mk` | `make <target>`；分类规则见 [`engineering.md`](../agents/rules/engineering.md) §1 |
 | Go 工具链 | 编译、测试、依赖管理 | `go.mod` 的 `toolchain` 行 | Go 自身按 `go.mod` 选择；CI 用 setup-go 读 `go.mod` |
 | Go 工具（`wire`、proto 插件、`sqlc`、`goose`） | 装配生成、proto 生成、数据层与迁移 | `go.mod` 的 `tool` 指令（及其 `require` 版本） | 一律经 `go tool <name>`；`sqlc`/`goose` 由组件安装写入 |
@@ -61,6 +61,8 @@ TOOL-11）；其升级由团队按发布版本统一推进。它负责初始化�
 是 kratos-kit 唯一维护的结构化登记表（见 `engineering.md` TOOL-12 与 §4.2）。
 
 ### 2.4 典型开发流程
+
+`admin` 应用使用 `kratos-kit app new <name> --service` 生成，与 `service` 共用骨架和 `app/service/<svc>` 目录形态，按职责（面向运营侧、更高数据权限/隔离要求）区分；详见 [`architecture.md`](./architecture.md) §2。
 
 - **初始化项目**：用 `kratos-kit project new` 基于内建或指定 layout 生成工程骨架与元数据；已有项目用
   `kratos-kit project init` 补写元数据与登记应用。
@@ -116,7 +118,7 @@ CI 与本地使用同一份命令和版本事实源（见 `engineering.md` §2�
 ### 4.2 项目元数据
 
 项目根 `kratos-kit.toml` 是 kratos-kit 的结构化登记表，顶层 `schema = 1`，记录项目（名称、layout、ref、commit）、
-应用（名称、层、端口、镜像）与已安装组件（名称、来源）。它只记录结构与来源，不记录依赖版本、环境前缀、
+应用（名称、层、端口、镜像）与已安装组件（名称、来源）；`admin` 应用经 `--service` 生成，目录与元数据 `layer` 均为 `service`。它只记录结构与来源，不记录依赖版本、环境前缀、
 时间戳或工具版本；版本以 `go.mod` / `mise.toml` 为准。写入规则见 `engineering.md` TOOL-12；
 `project init --reconcile` 只补缺失的应用条目，写命令失败回滚，不留下半完成状态。
 
