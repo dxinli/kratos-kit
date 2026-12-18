@@ -56,9 +56,9 @@ Go 工具按需从 `go.mod` 下载，组件声明的 `sqlc`/`goose` 随 `app com
 ### 2.3 kratos-kit 的定位
 
 `kratos-kit` 是开发期外部 CLI，不属于项目运行依赖，也不写入项目 `go.mod` / `mise.toml`（见 `engineering.md`
-TOOL-11）；其升级由团队按发布版本统一推进。它负责初始化项目、管理应用与组件、生成代码骨架（用法约束见
+TOOL-06）；其升级由团队按发布版本统一推进。它负责初始化项目、管理应用与组件、生成代码骨架（用法约束见
 `coding.md` §1.6）。应用模板与组件目录内嵌在 kratos-kit，项目不携带也不覆盖模板；项目根 `kratos-kit.toml`
-是 kratos-kit 唯一维护的结构化登记表（见 `engineering.md` TOOL-12 与 §4.2）。
+是 kratos-kit 唯一维护的结构化登记表（见 `engineering.md` TOOL-07 与 §4.2）。
 
 ### 2.4 典型开发流程
 
@@ -106,7 +106,7 @@ CI 与本地使用同一份命令和版本事实源（见 `engineering.md` §2�
 
 ### 4.1 生成物
 
-生成物进入版本库，由工具重新生成（约束见 `engineering.md` TOOL-13、CI-04）：
+生成物进入版本库，由工具重新生成（约束见 `engineering.md` TOOL-08、CI-02）：
 
 - proto 生成物：`api/**/*.pb.go`、`*_grpc.pb.go`、`*_http.pb.go`。
 - 启动配置生成物：各应用的 `internal/conf/conf.pb.go`；装配生成物：`cmd/wire_gen.go`。
@@ -119,7 +119,7 @@ CI 与本地使用同一份命令和版本事实源（见 `engineering.md` §2�
 
 项目根 `kratos-kit.toml` 是 kratos-kit 的结构化登记表，顶层 `schema = 1`，记录项目（名称、layout、ref、commit）、
 应用（名称、层、端口、镜像）与已安装组件（名称、来源）；`admin` 应用经 `--service` 生成，目录与元数据 `layer` 均为 `service`。它只记录结构与来源，不记录依赖版本、环境前缀、
-时间戳或工具版本；版本以 `go.mod` / `mise.toml` 为准。写入规则见 `engineering.md` TOOL-12；
+时间戳或工具版本；版本以 `go.mod` / `mise.toml` 为准。写入规则见 `engineering.md` TOOL-07；
 `project init --reconcile` 只补缺失的应用条目，写命令失败回滚，不留下半完成状态。
 
 ### 4.3 项目模板与 kratos-kit 的分工

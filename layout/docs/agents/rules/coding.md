@@ -7,8 +7,8 @@
 
 ### 1.1 结构与边界
 
-- **ARCH-struct-04**：`pkg/` 只放与业务无关的机制（如共享客户端包装、验签、重试、熔断），不放业务端口或业务逻辑。
-- **ARCH-struct-11**：跨服务只经 `api/<svc>/v1` 的 gRPC 契约；不读别的服务的库。
+- **ARCH-struct-01**：`pkg/` 只放与业务无关的机制（如共享客户端包装、验签、重试、熔断），不放业务端口或业务逻辑。
+- **ARCH-struct-02**：跨服务只经 `api/<svc>/v1` 的 gRPC 契约；不读别的服务的库。
 
 ### 1.2 依赖方向
 
@@ -20,44 +20,44 @@
 - **ARCH-dep-06**：`data`（接入层）只可 import `biz`、下游 `api`、`conf`、`pkg`；禁止 import `service`、`server`、`sqlcgen`、pgx。
 - **ARCH-dep-07**：不 import 兄弟单元 `app/*/*/internal/**`；服务边界由 `depguard` 与 `script/boundary-check.sh` 焊死。检查：`make lint`。
 - **ARCH-dep-08**：`pkg/**` 不 import `app/**`。检查：`golangci-lint` depguard。
-- **ARCH-dep-10**：外部依赖的窄端口与实现放使用它的服务内，不集中到 `pkg/`。
+- **ARCH-dep-09**：外部依赖的窄端口与实现放使用它的服务内，不集中到 `pkg/`。
 
 ### 1.3 分层职责
 
-- **ARCH-layer-10**：每层 `ProviderSet` 与构造器同包；新增构造器只改本层 `ProviderSet`，`wire.go` 不动。
-- **ARCH-layer-13**：接入层 `internal/data` 每个下游 RPC service 一个适配器文件（如 `orders.v1.StoreService` → `store.go`）；适配器实现与 `toBiz<X>` 转换同文件，不拆开。
-- **ARCH-layer-14**：每个下游适配器独占一条 gRPC 连接（特殊要求的 app 可使用连接池）；连接由适配器持有，`Data` 只按依赖顺序组装并统一关闭；新增下游 = 新文件 + `Data` 加字段 + `Close` 加一行。
-- **ARCH-layer-15**：接入层 `data.go` 只做装配：包注释、`Data`、`NewData`、`Close`、`ProviderSet`；不放具体查询或下游方法。
-- **ARCH-layer-16**：两个下游暴露同名 RPC service 时，文件名升级为 `<downstream>_<service>.go`（如 `orders_store.go`），类型加下游前缀；无冲突保持 `<service>.go`。
-- **ARCH-layer-17**：接入层 `data` 不引入数据库驱动或 ORM 框架；下游错误用 `errors.FromError`。
-- **ARCH-layer-18**：接入层可以调多个领域服务（含 `admin`）聚合，但不复制业务规则。
-- **ARCH-layer-19**：三类应用（`service`、`admin`、`interface`）都必须保持 Kratos 的 `cmd` + `configs` + `internal/{conf,server,service,biz,data}` 形态；不允许领域服务（含 `admin`）写 HTTP 或接入层直连 PG 的混合形态。
-- **ARCH-layer-20**：`biz` 定义并返回对外错误；构造与 reason 登记按本文件 §2.2。
-- **ARCH-layer-21**：`data` 只把已知基础设施错误翻译成 `biz` 错误或原样上抛，不造业务 reason。
-- **ARCH-layer-22**：`service` 只做协议转换、原样返回错误；不重新分类、不改写 message。
-- **ARCH-layer-23**：接入层中间件处理参数校验、鉴权、scope、限流等横切错误；BFF 对下游错误原样透传（reason/code/message 不改写），只有自产拒绝才用接入层 `ErrorReason`；下游传输失败保持 503/504 + 空 reason。
-- **ARCH-layer-24**：错误守卫放源文件顶部；公开契约用 Kratos `errors.Is/Code/Reason`；已知类型用 `stderrors.AsType[T]`；根因用标准库 `errors.Is/As` 与 `WithCause`/`%w`；同文件标准库别名 `stderrors`。
-- **ARCH-layer-25**：启动配置/装配错误可直接 `fmt.Errorf` 并终止，不参与跨层 `errors.Is`。
-- **ARCH-layer-26**：下游适配器与仓储具体类型不导出，构造器返回 `biz` 接口；不用 `wire.Bind`。
+- **ARCH-layer-01**：每层 `ProviderSet` 与构造器同包；新增构造器只改本层 `ProviderSet`，`wire.go` 不动。
+- **ARCH-layer-02**：接入层 `internal/data` 每个下游 RPC service 一个适配器文件（如 `orders.v1.StoreService` → `store.go`）；适配器实现与 `toBiz<X>` 转换同文件，不拆开。
+- **ARCH-layer-03**：每个下游适配器独占一条 gRPC 连接（特殊要求的 app 可使用连接池）；连接由适配器持有，`Data` 只按依赖顺序组装并统一关闭；新增下游 = 新文件 + `Data` 加字段 + `Close` 加一行。
+- **ARCH-layer-04**：接入层 `data.go` 只做装配：包注释、`Data`、`NewData`、`Close`、`ProviderSet`；不放具体查询或下游方法。
+- **ARCH-layer-05**：两个下游暴露同名 RPC service 时，文件名升级为 `<downstream>_<service>.go`（如 `orders_store.go`），类型加下游前缀；无冲突保持 `<service>.go`。
+- **ARCH-layer-06**：接入层 `data` 不引入数据库驱动或 ORM 框架；下游错误用 `errors.FromError`。
+- **ARCH-layer-07**：接入层可以调多个领域服务（含 `admin`）聚合，但不复制业务规则。
+- **ARCH-layer-08**：三类应用（`service`、`admin`、`interface`）都必须保持 Kratos 的 `cmd` + `configs` + `internal/{conf,server,service,biz,data}` 形态；不允许领域服务（含 `admin`）写 HTTP 或接入层直连 PG 的混合形态。
+- **ARCH-layer-09**：`biz` 定义并返回对外错误；构造与 reason 登记按本文件 §2.2。
+- **ARCH-layer-10**：`data` 只把已知基础设施错误翻译成 `biz` 错误或原样上抛，不造业务 reason。
+- **ARCH-layer-11**：`service` 只做协议转换、原样返回错误；不重新分类、不改写 message。
+- **ARCH-layer-12**：接入层中间件处理参数校验、鉴权、scope、限流等横切错误；BFF 对下游错误原样透传（reason/code/message 不改写），只有自产拒绝才用接入层 `ErrorReason`；下游传输失败保持 503/504 + 空 reason。
+- **ARCH-layer-13**：错误守卫放源文件顶部；公开契约用 Kratos `errors.Is/Code/Reason`；已知类型用 `stderrors.AsType[T]`；根因用标准库 `errors.Is/As` 与 `WithCause`/`%w`；同文件标准库别名 `stderrors`。
+- **ARCH-layer-14**：启动配置/装配错误可直接 `fmt.Errorf` 并终止，不参与跨层 `errors.Is`。
+- **ARCH-layer-15**：下游适配器与仓储具体类型不导出，构造器返回 `biz` 接口；不用 `wire.Bind`。
 
 ### 1.4 文件与命名
 
 - **ARCH-name-01**：`biz.go`、`service.go`、`server.go` 只放对应层 `ProviderSet`；包注释放该包主文件，不放 `ProviderSet` 文件。
 - **ARCH-name-02**：一个 RPC service 一个文件；一个用例一个文件；一个仓储/适配目标一个文件；不按 `interface.go`、`impl.go`、`types.go` 机械拆分。
 - **ARCH-name-03**：转换函数是包级函数：`data` 侧 `toBiz<X>`（存储行/下游 proto → biz），`service` 侧 `toProto<X>`（biz → proto）；不在 DTO/DO 上挂转换方法。
-- **ARCH-name-05**：运行期错误一律返回；只有启动期失败（配置读取/校验、wire 装配、`app.Run` 启动）可以 `panic`/终止进程。
-- **ARCH-name-06**：不建 `utils`/`common` 包兜业务；共享机制放 `pkg/`，业务逻辑放 `biz`。
+- **ARCH-name-04**：运行期错误一律返回；只有启动期失败（配置读取/校验、wire 装配、`app.Run` 启动）可以 `panic`/终止进程。
+- **ARCH-name-05**：不建 `utils`/`common` 包兜业务；共享机制放 `pkg/`，业务逻辑放 `biz`。
 
 ### 1.5 技术选型边界
 
-- **ARCH-stack-04**：不引入 API 网关产品、PG 行级安全（RLS）、独立调度服务、casbin 等策略引擎、第三方分析 SDK / Sentry、多级进程内业务缓存；理由见 [`architecture.md`](../../spec/architecture.md) §8。
-- **ARCH-stack-05**：除已选定的 sqlc 生成物外，不引入生成的 DAO / handler / 校验代码；写路径与视图裁剪必须可读可评审，校验规则在 proto 运行时执行。
+- **ARCH-stack-01**：不引入 API 网关产品、PG 行级安全（RLS）、独立调度服务、casbin 等策略引擎、第三方分析 SDK / Sentry、多级进程内业务缓存；理由见 [`architecture.md`](../../spec/architecture.md) §8。
+- **ARCH-stack-02**：除已选定的 sqlc 生成物外，不引入生成的 DAO / handler / 校验代码；写路径与视图裁剪必须可读可评审，校验规则在 proto 运行时执行。
 
 ### 1.6 kratos-kit 使用约束
 
 - **ARCH-kit-01**：新增应用只经 `kratos-kit app new <name> --service|--interface` 生成；`service` 与 `admin` 均使用 `--service`（`admin` 无独立参数或目录，按运营职责与 `service` 区分），接入层使用 `--interface`；禁止手工新建或复制应用目录。
 - **ARCH-kit-02**：安装组件前必须先用 `kratos-kit app component list` 核对组件名、允许层、requires 与 generator，并用 `kratos-kit app component list <app>` 确认已装状态；组件只经 `kratos-kit app component add <app> <component>...` 安装，不手工修改 conf/config/装配缝或绕过层限制。
-- **ARCH-kit-03**：已有组件文件但未登记时先运行 `kratos-kit app list --check` 确认漂移，再按提示用 `kratos-kit app component add <app> <component> --adopt` 登记并补装配缝；不手工编辑 `kratos-kit.toml`（元数据写入约束见 TOOL-12）。
+- **ARCH-kit-03**：已有组件文件但未登记时先运行 `kratos-kit app list --check` 确认漂移，再按提示用 `kratos-kit app component add <app> <component> --adopt` 登记并补装配缝；不手工编辑 `kratos-kit.toml`（元数据写入约束见 TOOL-07）。
 - **ARCH-kit-04**：代码骨架生成顺序：表模式先安装 `sqlc`（自动带 `postgres`）再 `kratos-kit gen data <app> --all|--table <t>...`；下游模式先安装 `grpc-client` 再 `gen data <app> --downstream <app>.<RpcService>`；标准 CRUD proto 先用 `kratos-kit gen proto <app>`，再用 `kratos-kit gen api <app>`；`gen proto` 不运行 buf/wire；interface 的 proto 手写，不经 `gen proto`；`admin` 走 `service` 的同一条流程。
 - **ARCH-kit-05**：结构性变更完成后用 `kratos-kit app list --check` 校验登记表与文件系统一致；生成/安装命令的 `--dry-run` 与 `--check` 互斥，`--adopt` 只登记已有文件、不重写叶子文件。
 
@@ -72,7 +72,7 @@
 - **API-def-02**：一个 `.proto` 只声明一个 `service`，全部方法同文件；按资源拆多个 `service`；纯枚举文件（如 `error_reason.proto`）不声明 `service`。
 - **API-def-03**：HTTP 映射显式声明；路径 `/v1/<resource>`；动作型 RPC 用 `:verb` 后缀。
 - **API-def-04**：请求/响应不复用领域内部结构；字段与 `GLOSSARY.md` 对齐，禁止同义异名。
-- **API-gen-03**：客户端类型只从 `clients/packages/types` 取，禁止各端手抄。
+- **API-gen-01**：客户端类型只从 `clients/packages/types` 取，禁止各端手抄。
 
 ### 2.2 错误
 
