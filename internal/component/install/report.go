@@ -41,6 +41,9 @@ func (r *run) printPlan(changes *changes, manifests []component.Manifest) error 
 				_, _ = fmt.Fprintf(out, "  %s %s\n", status, entry.Target)
 			case changeSeam:
 				_, _ = fmt.Fprintf(out, "  seam %s -> %s\n", entry.SeamMarker, entry.Target)
+				if err := printSeamDetails(out, manifest, entry); err != nil {
+					return err
+				}
 			case changeDep:
 				label := entry.Dep.Kind
 				if entry.Dep.Kind == "go.mod" && entry.Dep.Directive == "tool" {
@@ -120,6 +123,91 @@ func (r *run) check(changes *changes, manifests []component.Manifest) error {
 	}
 	_, _ = fmt.Fprintf(out, "check passed for app %s (%s)\n", r.opts.App.Name, r.opts.App.Layer)
 	return nil
+}
+
+// printSeamDetails expands the structured content of a planned seam below its
+// line: proto fields added to shared config messages and the config keys a
+// config-data fragment would write.
+func printSeamDetails(out io.Writer, manifest component.Manifest, entry change) error {
+	switch entry.SeamMarker {
+	case "conf-fields", "bootstrap-fields":
+		for _, field := range protoFieldsForSeam(manifest, entry.SeamMarker) {
+			_, _ = fmt.Fprintf(out, "  proto field %s.%s = %s (number %d)\n", field.Message, field.Name, field.Type, field.Number)
+		}
+	case "bootstrap-data":
+		_, _ = fmt.Fprintln(out, "  proto field Bootstrap.data = Data (number 2)")
+	case "config-data":
+		keys, err := configKeys(entry.Fragment)
+		if err != nil {
+			return fmt.Errorf("plan config keys of component %s: %w", manifest.Name, err)
+		}
+		for _, key := range keys {
+			_, _ = fmt.Fprintf(out, "  config key %s\n", key)
+		}
+	}
+	return nil
+}
+
+// protoFieldsForSeam selects the manifest proto fields a shared conf seam
+// writes: conf-fields adds fields to Data, bootstrap-fields to Bootstrap.
+func protoFieldsForSeam(manifest component.Manifest, marker string) []component.ProtoField {
+	message := "Data"
+	if marker == "bootstrap-fields" {
+		message = "Bootstrap"
+	}
+	var fields []component.ProtoField
+	for _, field := range manifest.ProtoFields {
+		if field.Message == message {
+			fields = append(fields, field)
+		}
+	}
+	return fields
+}
+
+// configKeys lists the dotted config keys a config-data fragment writes,
+// rooted at the fragment's config root (data by default). It reads the simple
+// YAML key lines of the fragment; the fragment is kit-rendered, not free-form
+// user YAML, so indentation-based key extraction is enough.
+func configKeys(fragment string) ([]string, error) {
+	root, err := configDataRootKey(fragment)
+	if err != nil {
+		return nil, err
+	}
+	type scope struct {
+		indent int
+		key    string
+	}
+	stack := []scope{{indent: -1, key: root}}
+	var keys []string
+	for _, line := range fragmentBodyLines(fragment) {
+		trimmed := strings.TrimSpace(line)
+		if trimmed == "" || strings.HasPrefix(trimmed, "#") {
+			continue
+		}
+		colon := strings.Index(trimmed, ":")
+		if colon <= 0 {
+			continue
+		}
+		key := strings.TrimSpace(trimmed[:colon])
+		if key == "" || strings.ContainsAny(key, " \"'{}[]") {
+			continue
+		}
+		indent := len(line) - len(strings.TrimLeft(line, " \t"))
+		for len(stack) > 1 && stack[len(stack)-1].indent >= indent {
+			stack = stack[:len(stack)-1]
+		}
+		parts := make([]string, 0, len(stack)+1)
+		for _, item := range stack {
+			parts = append(parts, item.key)
+		}
+		parts = append(parts, key)
+		keys = append(keys, strings.Join(parts, "."))
+		stack = append(stack, scope{indent: indent, key: key})
+	}
+	if len(keys) == 0 {
+		keys = append(keys, root)
+	}
+	return keys, nil
 }
 
 // entriesOf returns the plan entries of one component.

@@ -325,6 +325,78 @@ func TestListCheckDerivesFromManifest(t *testing.T) {
 	})
 }
 
+// TestListCheckRocketMQConsumerDrift proves app list --check discovers a
+// missing consumer stub/leaf file and a missing app lifecycle seam fragment
+// for the real rocketmq component catalog entry.
+func TestListCheckRocketMQConsumerDrift(t *testing.T) {
+	installServiceRocketMQ := func(t *testing.T) string {
+		t.Helper()
+		root := apptest.NewTestProject(t, "github.com/example/demo-project")
+		runner := &apptest.FakeToolRunner{T: t, WriteArtifacts: true}
+		if _, stderr, code := apptest.RunWithCatalog(t, runner, &component.EmbeddedCatalog{}, "new", "demo", "--service"); code != 0 {
+			t.Fatalf("app new exit code = %d; stderr:\n%s", code, stderr)
+		}
+		if _, stderr, code := apptest.RunWithCatalog(t, runner, &component.EmbeddedCatalog{}, "component", "add", "demo", "rocketmq"); code != 0 {
+			t.Fatalf("component add exit code = %d; stderr:\n%s", code, stderr)
+		}
+		if _, stderr, code := apptest.RunWithCatalog(t, &apptest.FakeToolRunner{T: t}, &component.EmbeddedCatalog{}, "list", "--check"); code != 0 {
+			t.Fatalf("app list --check after install = %d; stderr:\n%s", code, stderr)
+		}
+		return root
+	}
+
+	t.Run("missing consumer file drifts", func(t *testing.T) {
+		root := installServiceRocketMQ(t)
+		if err := os.Remove(filepath.Join(root, "app", "service", "demo", "internal", "data", "rocketmq.go")); err != nil {
+			t.Fatalf("remove rocketmq.go: %v", err)
+		}
+		_, stderr, code := apptest.RunWithCatalog(t, &apptest.FakeToolRunner{T: t}, &component.EmbeddedCatalog{}, "list", "--check")
+		if code == 0 {
+			t.Fatal("app list --check passed with the missing consumer file")
+		}
+		if !strings.Contains(stderr, "rocketmq.go") {
+			t.Errorf("stderr lacks the missing consumer file:\n%s", stderr)
+		}
+	})
+
+	t.Run("missing consumer stub file drifts", func(t *testing.T) {
+		root := installServiceRocketMQ(t)
+		if err := os.Remove(filepath.Join(root, "app", "service", "demo", "internal", "data", "rocketmq_handlers.go")); err != nil {
+			t.Fatalf("remove rocketmq_handlers.go: %v", err)
+		}
+		_, stderr, code := apptest.RunWithCatalog(t, &apptest.FakeToolRunner{T: t}, &component.EmbeddedCatalog{}, "list", "--check")
+		if code == 0 {
+			t.Fatal("app list --check passed with the missing subscription stub")
+		}
+		if !strings.Contains(stderr, "rocketmq_handlers.go") {
+			t.Errorf("stderr lacks the missing subscription stub:\n%s", stderr)
+		}
+	})
+
+	t.Run("missing consumer lifecycle seam drifts", func(t *testing.T) {
+		root := installServiceRocketMQ(t)
+		mainPath := filepath.Join(root, "app", "service", "demo", "cmd", "main.go")
+		data, err := os.ReadFile(mainPath)
+		if err != nil {
+			t.Fatalf("read main.go: %v", err)
+		}
+		edited := strings.Replace(string(data), "\trocketmqConsumer,\n", "", 1)
+		if edited == string(data) {
+			t.Fatalf("main.go lacks the app-servers consumer line:\n%s", data)
+		}
+		if err := os.WriteFile(mainPath, []byte(edited), 0o644); err != nil {
+			t.Fatalf("write main.go: %v", err)
+		}
+		_, stderr, code := apptest.RunWithCatalog(t, &apptest.FakeToolRunner{T: t}, &component.EmbeddedCatalog{}, "list", "--check")
+		if code == 0 {
+			t.Fatal("app list --check passed with the missing app-servers fragment")
+		}
+		if !strings.Contains(stderr, "kratos-kit:app-servers") {
+			t.Errorf("stderr lacks the missing app-servers seam:\n%s", stderr)
+		}
+	})
+}
+
 func registryFixture2(t *testing.T) string {
 	t.Helper()
 	root := apptest.NewTestProject(t, "example.com/xianke")

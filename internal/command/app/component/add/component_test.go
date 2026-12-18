@@ -157,7 +157,7 @@ func TestComponentAddAdminUsesServiceComponents(t *testing.T) {
 		t.Fatalf("app new exit code = %d; stderr:\n%s", code, stderr)
 	}
 	if _, stderr, code := apptest.RunWithCatalog(t, runner, catalog,
-		"component", "add", "demo", "postgres", "sqlc", "logging"); code != 0 {
+		"component", "add", "demo", "postgres", "sqlc", "rocketmq", "logging"); code != 0 {
 		t.Fatalf("component add exit code = %d; stderr:\n%s", code, stderr)
 	}
 
@@ -166,7 +166,10 @@ func TestComponentAddAdminUsesServiceComponents(t *testing.T) {
 		"sqlc.yaml",
 		"migrations/00001_init.sql",
 		"internal/data/postgres.go",
+		"internal/data/rocketmq.go",
+		"internal/data/rocketmq_handlers.go",
 		"internal/conf/conf_postgres.proto",
+		"internal/conf/conf_rocketmq.proto",
 		"internal/server/logging.go",
 	} {
 		if _, err := os.Stat(filepath.Join(dir, filepath.FromSlash(rel))); err != nil {
@@ -179,8 +182,10 @@ func TestComponentAddAdminUsesServiceComponents(t *testing.T) {
 	}
 	for _, want := range []string{
 		`import "admin/demo/internal/conf/conf_postgres.proto";`,
+		`import "admin/demo/internal/conf/conf_rocketmq.proto";`,
 		"Data data = 2 [(buf.validate.field).required = true];",
 		"Database database = 1 [(buf.validate.field).required = true];",
+		"RocketMQ rocketmq = 3 [(buf.validate.field).required = true];",
 	} {
 		if !strings.Contains(string(shared), want) {
 			t.Errorf("conf.proto lacks %q:\n%s", want, shared)
@@ -193,6 +198,18 @@ func TestComponentAddAdminUsesServiceComponents(t *testing.T) {
 	for _, want := range []string{"loggingMiddleware(logger),", "logger *slog.Logger,"} {
 		if !strings.Contains(string(grpc), want) {
 			t.Errorf("grpc.go lacks %q:\n%s", want, grpc)
+		}
+	}
+	main, err := os.ReadFile(filepath.Join(dir, "cmd", "main.go"))
+	if err != nil {
+		t.Fatalf("read main.go: %v", err)
+	}
+	for _, want := range []string{
+		"// kratos-kit:app-params\n\trocketmqConsumer *data.RocketMQConsumer,",
+		"// kratos-kit:app-servers\n\t\t\trocketmqConsumer,",
+	} {
+		if !strings.Contains(string(main), want) {
+			t.Errorf("main.go lacks %q:\n%s", want, main)
 		}
 	}
 	if _, stderr, code := apptest.RunWithCatalog(t, runner, catalog, "list", "--check"); code != 0 {

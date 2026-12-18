@@ -2,7 +2,7 @@
 
 ## Update 2026-12-18
 
-应用层新增 `admin`：`project init` 同时扫描 `app/admin/*`，元数据 `layer` 允许 `service` / `admin` / `interface`；`app new --admin` 写入 `layer = "admin"`，端口与 `service` 相同（gRPC 默认 9000）。组件清单的 `layers` 词汇增加 `admin`：原仅允许 `service` 的组件（postgres、sqlc）改为允许 `service` 与 `admin`，原 service/interface 两层组件（redis、logging、tracing、auth）增加 `admin`；`grpc-client` 仍只允许 `interface`。下文命令示例中的 `--service|--interface` 与扫描列表、组件表以下述为准。
+应用层新增 `admin`：`project init` 同时扫描 `app/admin/*`，元数据 `layer` 允许 `service` / `admin` / `interface`；`app new --admin` 写入 `layer = "admin"`，端口与 `service` 相同（gRPC 默认 9000）。组件清单的 `layers` 词汇增加 `admin`：原仅允许 `service` 的组件（postgres、sqlc、rocketmq）改为允许 `service` 与 `admin`，原 service/interface 两层组件（redis、logging、tracing、auth）增加 `admin`；`grpc-client` 仍只允许 `interface`。下文命令示例中的 `--service|--interface` 与扫描列表、组件表以下述为准。
 
 ## Update 2026-12-14
 

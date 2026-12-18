@@ -3,8 +3,8 @@
 Each component lives in its own directory, e.g. `postgres/`, holding its
 `component.toml` manifest, templates, the component's `conf_<component>.proto`
 message body and its assembly-seam fragments. `component.Catalog` serves these
-directories; v1 ships with seven: `postgres`, `sqlc`, `redis`, `grpc-client`,
-`logging`, `tracing`, `auth`.
+directories; v1 ships with eight: `postgres`, `sqlc`, `redis`, `rocketmq`,
+`grpc-client`, `logging`, `tracing`, `auth`.
 
 `component.toml` declares (see REQUIREMENTS §4.1):
 
@@ -20,8 +20,8 @@ directories; v1 ships with seven: `postgres`, `sqlc`, `redis`, `grpc-client`,
   1 and 2 are reserved, numbers must not collide within one message.
 - `seams`: target file, `kratos-kit` marker name, insert template; optional
   `layers` narrows the seam to some of the component's layers (service /
-  interface server files differ, so a dual-layer middleware component declares
-  one seam per target).
+  admin gRPC and interface HTTP server files differ, so a dual-layer
+  middleware component declares one seam per target).
 
 Manifests are parsed and validated by `component.LoadCatalog`; one invalid
 manifest rejects the whole catalog.

@@ -60,7 +60,7 @@ func (f *fakeCatalog) Manifest(name string) (Manifest, error) {
 func TestEmbeddedCatalogListsV1Components(t *testing.T) {
 	catalog := EmbeddedCatalog{}
 	got := catalog.Components()
-	want := []string{"auth", "grpc-client", "logging", "postgres", "redis", "sqlc", "tracing"}
+	want := []string{"auth", "grpc-client", "logging", "postgres", "redis", "rocketmq", "sqlc", "tracing"}
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("components = %v, want %v", got, want)
 	}
@@ -93,6 +93,7 @@ func TestEmbeddedCatalogManifestsAreValid(t *testing.T) {
 		"postgres":    {"data", []string{"service", "admin"}, nil, "", 1},
 		"sqlc":        {"codegen", []string{"service", "admin"}, []string{"postgres"}, "data", 0},
 		"redis":       {"data", []string{"service", "admin", "interface"}, nil, "", 1},
+		"rocketmq":    {"data", []string{"service", "admin"}, nil, "", 1},
 		"grpc-client": {"client", []string{"interface"}, nil, "", 1},
 		"auth":        {"contrib", []string{"service", "admin", "interface"}, nil, "", 1},
 		"logging":     {"contrib", []string{"service", "admin", "interface"}, nil, "", 0},
