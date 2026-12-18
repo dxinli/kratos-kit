@@ -89,9 +89,9 @@ func validate(opts Options) error {
 		return fmt.Errorf("app name is required")
 	}
 	switch opts.App.Layer {
-	case "service", "interface":
+	case "service", "admin", "interface":
 	default:
-		return fmt.Errorf("app %q has invalid layer %q, want service or interface", opts.App.Name, opts.App.Layer)
+		return fmt.Errorf("app %q has invalid layer %q, want service, admin, or interface", opts.App.Name, opts.App.Layer)
 	}
 	if opts.App.Port < 0 {
 		return fmt.Errorf("app %q has negative port %d", opts.App.Name, opts.App.Port)

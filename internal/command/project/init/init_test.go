@@ -361,3 +361,31 @@ func TestInitLeavesCodeUntouched(t *testing.T) {
 		t.Errorf("project init modified app code:\n%s", after)
 	}
 }
+
+func TestInitRegistersAdminApp(t *testing.T) {
+	root := newTestProjectRoot(t, "example.com/xianke")
+	writeFile(t, filepath.Join(root, "app", "admin", "ops", "configs", "config.yaml"),
+		"server:\n  grpc:\n    address: \"127.0.0.1:9006\"\n")
+	writeFile(t, filepath.Join(root, "deploy", "compose", "services", "ops.yml"),
+		"image: layout/ops\n")
+
+	if _, stderr, code := runInit(t, "init"); code != 0 {
+		t.Fatalf("project init exit code = %d, want 0; stderr:\n%s", code, stderr)
+	}
+	got := mustRead(t, filepath.Join(root, "kratos-kit.toml"))
+	want := `schema = 1
+
+[project]
+name = "xianke"
+layout = "builtin"
+
+[[app]]
+name = "ops"
+layer = "admin"
+port = 9006
+image = "layout/ops"
+`
+	if got != want {
+		t.Errorf("kratos-kit.toml =\n%s\nwant\n%s", got, want)
+	}
+}

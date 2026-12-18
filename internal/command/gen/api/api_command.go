@@ -11,6 +11,7 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"github.com/dxinli/kratos-kit/internal/apppath"
 	"github.com/dxinli/kratos-kit/internal/gomod"
 	"github.com/dxinli/kratos-kit/internal/meta"
 	"github.com/dxinli/kratos-kit/internal/naming"
@@ -49,9 +50,9 @@ With --all, every proto service is processed. Annotated RPCs generate the
 service → usecase → Repo call chain; unannotated RPCs generate a compilable
 TODO skeleton. Interface applications process their hand-written protos.
 
-The proto contract itself is an input. Service applications create the
-standard CRUD protos with "gen proto <app> --all" first; an app with no proto
-file errors with that hint.
+The proto contract itself is an input. Service and admin applications create
+the standard CRUD protos with "gen proto <app> --all" first; an app with no
+proto file errors with that hint.
 
 Use --proto <path>... to process specific proto files, --check to verify the
 installed API layer without writing (stale compile artifacts fail), --dry-run
@@ -273,15 +274,15 @@ func (r *apiRun) plan() error {
 }
 
 // scanRepos parses biz/repo.go for the Repo interfaces and their entity
-// structs: the file-level ownership of gen data, read-only here. A service app
-// needs it to resolve // repo: annotations; an interface app may not have one,
+// structs: the file-level ownership of gen data, read-only here. A service or
+// admin app needs it to resolve // repo: annotations; an interface app may not have one,
 // because its protos are hand-written and it has no table Repos.
 func (r *apiRun) scanRepos() ([]bizrepo.Interface, error) {
 	repoPath := filepath.ToSlash(filepath.Join(r.appDir, "internal", "biz", "repo.go"))
 	data, err := os.ReadFile(filepath.Join(r.root, filepath.FromSlash(repoPath)))
 	if err != nil {
 		if os.IsNotExist(err) {
-			if r.opts.App.Layer == "interface" {
+			if r.opts.App.Layer == apppath.Interface {
 				return nil, nil
 			}
 			return nil, fmt.Errorf("%s is missing; gen data populates biz/repo.go first", repoPath)
@@ -292,7 +293,7 @@ func (r *apiRun) scanRepos() ([]bizrepo.Interface, error) {
 	if err != nil {
 		return nil, err
 	}
-	if len(repos) == 0 && r.opts.App.Layer != "interface" {
+	if len(repos) == 0 && r.opts.App.Layer != apppath.Interface {
 		return nil, fmt.Errorf("%s declares no Repo interface; gen data populates biz/repo.go first", repoPath)
 	}
 	return repos, nil
@@ -472,9 +473,9 @@ func (r *apiRun) planRegistrations(s apiServicePlan) error {
 	// server/<layer>.go: the registration line and the constructor parameter.
 	var serverFile string
 	switch r.opts.App.Layer {
-	case "service":
+	case apppath.Service, apppath.Admin:
 		serverFile = filepath.ToSlash(filepath.Join(r.appDir, "internal", "server", "grpc.go"))
-	case "interface":
+	case apppath.Interface:
 		serverFile = filepath.ToSlash(filepath.Join(r.appDir, "internal", "server", "http.go"))
 	}
 	data, err := os.ReadFile(filepath.Join(r.root, filepath.FromSlash(serverFile)))

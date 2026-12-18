@@ -39,7 +39,7 @@ func main() {
 
 type source struct {
 	rel   string
-	kind  string // service / interface
+	kind  string // service / admin / interface
 	svc   string
 	layer string // cmd / server / service / biz / data; empty when only the service boundary applies
 }

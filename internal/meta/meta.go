@@ -55,7 +55,7 @@ type Component struct {
 // grow as components are installed.
 type App struct {
 	Name       string
-	Layer      string // "service" or "interface"
+	Layer      string // "service", "admin" or "interface"
 	Port       int
 	Image      string
 	Components []Component `toml:"component"`
@@ -149,8 +149,8 @@ func (r Record) validate() error {
 		if app.Name == "" {
 			return fmt.Errorf("metadata app %d has no name", i+1)
 		}
-		if app.Layer != "service" && app.Layer != "interface" {
-			return fmt.Errorf("app %q has invalid layer %q, want service or interface", app.Name, app.Layer)
+		if app.Layer != "service" && app.Layer != "admin" && app.Layer != "interface" {
+			return fmt.Errorf("app %q has invalid layer %q, want service, admin, or interface", app.Name, app.Layer)
 		}
 		if app.Port < 0 {
 			return fmt.Errorf("app %q has negative port %d", app.Name, app.Port)

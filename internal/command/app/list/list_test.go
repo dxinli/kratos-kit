@@ -391,3 +391,40 @@ message Database {
 		t.Errorf("app list --check success message missing:\nstdout:\n%s\nstderr:\n%s", stdout, stderr)
 	}
 }
+
+func TestListAdminAppPath(t *testing.T) {
+	root := apptest.NewTestProject(t, "example.com/xianke")
+	apptest.WriteFile(t, root, "app/admin/ops/main.go", "package main\n")
+	apptest.WriteFile(t, root, "kratos-kit.toml", `schema = 1
+
+[project]
+name = "xianke"
+
+[[app]]
+name = "ops"
+layer = "admin"
+port = 9000
+image = "xianke/ops"
+`)
+	stdout, _, code := apptest.RunWith(t, &apptest.FakeToolRunner{T: t}, "list")
+	if code != 0 {
+		t.Fatalf("app list exit code = %d, want 0", code)
+	}
+	for _, want := range []string{"ops", "admin", "app/admin/ops"} {
+		if !strings.Contains(stdout, want) {
+			t.Errorf("app list table missing %q:\n%s", want, stdout)
+		}
+	}
+	if _, stderr, code := apptest.RunWith(t, &apptest.FakeToolRunner{T: t}, "list", "--check"); code != 0 {
+		t.Fatalf("app list --check exit code = %d, want 0; stderr:\n%s", code, stderr)
+	}
+
+	apptest.WriteFile(t, root, "app/admin/guest/main.go", "package main\n")
+	_, stderr, code := apptest.RunWith(t, &apptest.FakeToolRunner{T: t}, "list", "--check")
+	if code == 0 {
+		t.Fatal("app list --check passed with an unregistered admin directory")
+	}
+	if !strings.Contains(stderr, "app/admin/guest") {
+		t.Errorf("stderr = %q, want the unregistered admin directory named", stderr)
+	}
+}

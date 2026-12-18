@@ -2,7 +2,7 @@
 schema = 1
 name = "tracing"
 category = "contrib"
-layers = ["service", "interface"]
+layers = ["service", "admin", "interface"]
 requires = []
 description = "OpenTelemetry server tracing with an OTLP exporter, tracer provider and middleware."
 generator = ""
@@ -31,8 +31,8 @@ seams = [
   { target = "cmd/wire.go", marker = "wire-params", template = "seams/wire-params.txt.tmpl" },
   { target = "cmd/main.go", marker = "composition-root", template = "seams/main.txt.tmpl" },
   { target = "internal/server/server.go", marker = "server-providers", template = "seams/server-providers.txt.tmpl" },
-  { target = "internal/server/grpc.go", marker = "server-params", template = "seams/server-params.txt.tmpl", layers = ["service"] },
+  { target = "internal/server/grpc.go", marker = "server-params", template = "seams/server-params.txt.tmpl", layers = ["service", "admin"] },
   { target = "internal/server/http.go", marker = "server-params", template = "seams/server-params.txt.tmpl", layers = ["interface"] },
-  { target = "internal/server/grpc.go", marker = "middleware-tracing", template = "seams/middleware.txt.tmpl", layers = ["service"] },
+  { target = "internal/server/grpc.go", marker = "middleware-tracing", template = "seams/middleware.txt.tmpl", layers = ["service", "admin"] },
   { target = "internal/server/http.go", marker = "middleware-tracing", template = "seams/middleware.txt.tmpl", layers = ["interface"] },
 ]

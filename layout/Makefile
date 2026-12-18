@@ -14,7 +14,7 @@ define USAGE_OPTIONS
 
 Options:
   V                Set to 1 to keep `make -C` directory chatter. Default is 0.
-  APPS             Apps to build. Default is all discovered under app/{service,interface}.
+  APPS             Apps to build. Default is all discovered under app/{service,admin,interface}.
                    Example: make build APPS="orders users"
   COMPOSE_FILE     Compose file used by up/down/test-integration.
                    Default is deploy/compose/docker-compose.dev.yml.

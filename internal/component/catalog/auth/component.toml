@@ -2,7 +2,7 @@
 schema = 1
 name = "auth"
 category = "contrib"
-layers = ["service", "interface"]
+layers = ["service", "admin", "interface"]
 requires = []
 description = "JWT bearer authentication middleware (HS256) with health and reflection bypass."
 generator = ""
@@ -26,8 +26,8 @@ seams = [
   { target = "configs/config.yaml", marker = "config-data", template = "seams/config-data.yaml.tmpl" },
   { target = "cmd/wire.go", marker = "wire-params", template = "seams/wire-params.txt.tmpl" },
   { target = "cmd/main.go", marker = "composition-root", template = "seams/main.txt.tmpl" },
-  { target = "internal/server/grpc.go", marker = "server-params", template = "seams/server-params.txt.tmpl", layers = ["service"] },
+  { target = "internal/server/grpc.go", marker = "server-params", template = "seams/server-params.txt.tmpl", layers = ["service", "admin"] },
   { target = "internal/server/http.go", marker = "server-params", template = "seams/server-params.txt.tmpl", layers = ["interface"] },
-  { target = "internal/server/grpc.go", marker = "middleware-auth", template = "seams/middleware.txt.tmpl", layers = ["service"] },
+  { target = "internal/server/grpc.go", marker = "middleware-auth", template = "seams/middleware.txt.tmpl", layers = ["service", "admin"] },
   { target = "internal/server/http.go", marker = "middleware-auth", template = "seams/middleware.txt.tmpl", layers = ["interface"] },
 ]

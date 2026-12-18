@@ -35,7 +35,7 @@ biz/repo.go that has no corresponding proto service.
 gen proto writes source protos only; it runs no tools. Run
 "kratos-kit gen api <app> --all" afterwards to compile the protos through buf
 and generate the service → usecase → Repo chain. Interface applications
-hand-write their protos; CRUD proto generation applies to service
+hand-write their protos; CRUD proto generation applies to service and admin
 applications.
 
 Use --repo <Name>... to target specific Repo interfaces (for example

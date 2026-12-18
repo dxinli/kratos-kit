@@ -9,8 +9,8 @@ ROOT_DIR ?= $(abspath $(COMMON_SELF_DIR)/../..)
 OUTPUT_DIR ?= $(ROOT_DIR)/_output
 $(shell mkdir -p $(OUTPUT_DIR))
 
-# 应用单元：app/service（领域服务，含 admin）与 app/interface（接入层），通配自动发现。
-APP_DIRS := $(wildcard $(ROOT_DIR)/app/service/*/) $(wildcard $(ROOT_DIR)/app/interface/*/)
+# 应用单元：app/service 与 app/admin（gRPC 领域服务）以及 app/interface（接入层），通配自动发现。
+APP_DIRS := $(wildcard $(ROOT_DIR)/app/service/*/) $(wildcard $(ROOT_DIR)/app/admin/*/) $(wildcard $(ROOT_DIR)/app/interface/*/)
 UNITS := $(notdir $(patsubst %/,%,$(APP_DIRS)))
 
 # 按单元名查找所在目录：$ d=$(call APP_DIR_FOR,orders)

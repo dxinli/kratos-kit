@@ -162,6 +162,7 @@ func TestNewRejectsExistingOutputRoots(t *testing.T) {
 		isDir bool
 	}{
 		{"service app dir", "app/service/demo", true},
+		{"admin app dir", "app/admin/demo", true},
 		{"interface app dir", "app/interface/demo", true},
 		{"api dir", "api/demo", true},
 		{"compose fragment", "deploy/compose/services/demo.yml", false},
@@ -214,7 +215,7 @@ func TestNewFailsOnSecondRun(t *testing.T) {
 // outputs itself, and app new never runs sqlc or rewrites the project's buf
 // configuration.
 func TestNewSourceWriterDoesNotGenerateCompileArtifactsOrSQLC(t *testing.T) {
-	for _, layer := range []string{layerService, layerInterface} {
+	for _, layer := range []string{layerService, layerAdmin, layerInterface} {
 		t.Run(layer, func(t *testing.T) {
 			root := apptest.NewTestProject(t, "github.com/example/demo-project")
 			const bufgen = "version: v2\nplugins: []\n"
@@ -259,5 +260,6 @@ func TestNewSourceWriterDoesNotGenerateCompileArtifactsOrSQLC(t *testing.T) {
 
 const (
 	layerService   = "service"
+	layerAdmin     = "admin"
 	layerInterface = "interface"
 )

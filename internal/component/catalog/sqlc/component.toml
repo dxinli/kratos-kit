@@ -6,7 +6,7 @@
 schema = 1
 name = "sqlc"
 category = "codegen"
-layers = ["service"]
+layers = ["service", "admin"]
 requires = ["postgres"]
 description = "sqlc data backend: migrations, queries and generated models for gen data."
 generator = "data"
