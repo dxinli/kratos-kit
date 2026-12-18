@@ -2,9 +2,10 @@
 // --adopt 都不会覆盖本文件）。
 package data
 
-// NewRocketMQSubscriptions 声明本服务消费的 RocketMQ 订阅；这是只写一次
-// 的用户桩，wire 通过 data.ProviderSet 注入它的参数。
+// NewRocketMQSubscriptions 声明本服务消费的 RocketMQ 订阅；这是只写一次的
+// 用户桩，经 data.ProviderSet 注册，wire 会把它的参数当作依赖注入。
 //
+// wire 生成在 cmd 包，跨包只能引用导出标识符，因此桩函数必须保持导出名。
 // 需要 biz usecase 时直接把参数加进函数签名，wire 会从 ProviderSet 自动注入；
 // 每个订阅声明 Group / Topic / Tag 与 Handler（签名
 // func(context.Context, *Envelope) error），同一 Group 共用一条 PushConsumer
@@ -21,15 +22,6 @@ package data
 //
 // Group、Topic、Tag 必须非空，Handler 不能为 nil，同 Group 内 Topic 不能重复；
 // handler 返回 nil 表示 ack，返回 error 会记录日志并交 broker 重投。
-//
-// wire 生成在 cmd 包，跨包只能引用导出标识符，因此 ProviderSet 登记的是
-// NewRocketMQSubscriptions；同包调用可使用 newRocketMQSubscriptions。
 func NewRocketMQSubscriptions() []RocketMQSubscription {
-	return nil
-}
-
-// newRocketMQSubscriptions 是同包可用的订阅桩入口；wire 跨包注入使用
-// NewRocketMQSubscriptions，用户添加 usecase 参数时编辑导出函数。
-func newRocketMQSubscriptions() []RocketMQSubscription {
 	return nil
 }

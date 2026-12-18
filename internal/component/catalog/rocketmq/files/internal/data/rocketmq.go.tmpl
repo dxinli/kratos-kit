@@ -1,8 +1,9 @@
 // Package data 的 rocketmq 组件（文件级归属：组件拥有 internal/data/rocketmq.go）：
 // JSON 消息信封编解码助手、Kratos transport.Server 消费者与惰性 RocketMQ
 // 生产者。消费者按 Group 聚合 PushConsumer 并在 Start 失败时回收已启动的
-// 消费者；生产者构造时只保存配置，首次 Publish 才按 topic 构造客户端并
-// Start 连接，失败返回 error 且下次调用重建客户端重试。
+// 消费者；生产者配置只在启动校验中验证，首次 Publish 才按首个 topic 构造
+// 客户端并 Start 连接，解析或启动失败在 Publish 返回 error 且下次调用重建
+// 客户端重试。
 package data
 
 import (
@@ -27,15 +28,18 @@ import (
 )
 
 const (
-	// ContentTypeProtobuf 是默认信封内容类型：payload 为 protobuf 二进制，JSON 中 base64。
-	ContentTypeProtobuf = "application/protobuf"
-	// ContentTypeJSON 表示 payload 是 protojson 编码的 JSON 字节。
-	ContentTypeJSON = "application/json"
+	// contentTypeProtobuf 是默认信封内容类型：payload 为 protobuf 二进制。
+	contentTypeProtobuf = "application/protobuf"
+	// contentTypeJSON 表示 payload 是 protojson 编码的 JSON 字节。
+	contentTypeJSON = "application/json"
 	// envelopeVersion 是信封结构版本。
 	envelopeVersion = "v1"
 )
 
 // Envelope 是消息体中的 JSON 信封；ID 用于消费端幂等，OccurredAt 为 UTC 时间。
+// Payload 是原始负载字节；Marshal 后无论 content_type 是 protobuf 还是
+// application/json，JSON 中的 payload 都是这些字节的 base64 字符串，
+// content_type 说明 base64 解码后的字节如何解释。
 type Envelope struct {
 	ID          string    `json:"id"`
 	Type        string    `json:"type"`
@@ -63,12 +67,14 @@ func NewEnvelope(eventType string, payload proto.Message) (*Envelope, error) {
 		Type:        eventType,
 		Version:     envelopeVersion,
 		OccurredAt:  time.Now().UTC(),
-		ContentType: ContentTypeProtobuf,
+		ContentType: contentTypeProtobuf,
 		Payload:     body,
 	}, nil
 }
 
-// Marshal 把信封编码为消息体 JSON；payload 字节数组由 encoding/json 编成 base64。
+// Marshal 把信封编码为消息体 JSON；payload 字节数组由 encoding/json 一律编成
+// base64 字符串（application/protobuf 与 application/json 相同），消费端先
+// base64 解码再按 content_type 解释字节。
 func (e *Envelope) Marshal() ([]byte, error) {
 	body, err := json.Marshal(e)
 	if err != nil {
@@ -77,15 +83,16 @@ func (e *Envelope) Marshal() ([]byte, error) {
 	return body, nil
 }
 
-// UnmarshalTo 按 content_type 把 payload 解码到目标 protobuf 消息；未知类型报错。
+// UnmarshalTo 把已从 JSON 信封 base64 解码的 payload 字节按 content_type 解码
+// 到目标 protobuf 消息；未知类型报错。
 func (e *Envelope) UnmarshalTo(payload proto.Message) error {
 	switch e.ContentType {
-	case ContentTypeProtobuf:
+	case contentTypeProtobuf:
 		if err := proto.Unmarshal(e.Payload, payload); err != nil {
 			return fmt.Errorf("data: unmarshal protobuf envelope payload: %w", err)
 		}
 		return nil
-	case ContentTypeJSON:
+	case contentTypeJSON:
 		if err := protojson.Unmarshal(e.Payload, payload); err != nil {
 			return fmt.Errorf("data: unmarshal json envelope payload: %w", err)
 		}
@@ -154,9 +161,10 @@ var newRocketMQPushConsumer = func(
 // RocketMQConsumer 实现 Kratos transport.Server：每个 Group 一条 PushConsumer，
 // 启动失败即启动失败并回收已启动的消费者，Stop 取消 handler ctx 并优雅停止。
 type RocketMQConsumer struct {
-	cfg    *conf.RocketMQ
-	logger *slog.Logger
-	groups []rocketMQGroup
+	cfg      *conf.RocketMQ
+	logger   *slog.Logger
+	groups   []rocketMQGroup
+	handlers map[string]map[string]func(context.Context, *Envelope) error
 
 	mu        sync.Mutex
 	ctx       context.Context
@@ -166,20 +174,23 @@ type RocketMQConsumer struct {
 
 var _ transport.Server = (*RocketMQConsumer)(nil)
 
-// NewRocketMQConsumer 校验订阅并按 Group 聚合；配置由 Bootstrap.Validate()
-// 的 protovalidate 规则保证，空订阅时消费者为空操作。
+// NewRocketMQConsumer 校验订阅并按 Group 聚合，同时建立 group → topic → handler
+// 路由表；配置由 Bootstrap.Validate() 的 protovalidate 规则保证，logger 由
+// wire 注入，空订阅时消费者为空操作。
 func NewRocketMQConsumer(dataCfg *conf.Data, logger *slog.Logger, subscriptions []RocketMQSubscription) (*RocketMQConsumer, error) {
 	groups, err := groupRocketMQSubscriptions(subscriptions)
 	if err != nil {
 		return nil, err
 	}
-	if logger == nil {
-		logger = slog.Default()
+	handlers := make(map[string]map[string]func(context.Context, *Envelope) error, len(groups))
+	for _, group := range groups {
+		handlers[group.name] = group.handlers
 	}
 	return &RocketMQConsumer{
-		cfg:    dataCfg.Rocketmq,
-		logger: logger,
-		groups: groups,
+		cfg:      dataCfg.Rocketmq,
+		logger:   logger,
+		groups:   groups,
+		handlers: handlers,
 	}, nil
 }
 
@@ -236,17 +247,10 @@ func (c *RocketMQConsumer) Start(ctx context.Context) error {
 
 	started := make([]rocketMQPushConsumer, 0, len(c.groups))
 	for _, group := range c.groups {
-		group := group
+		clientCfg := newRocketMQConfig(c.cfg)
+		clientCfg.ConsumerGroup = group.name
 		consumer, err := newRocketMQPushConsumer(
-			&rmq.Config{
-				Endpoint:      c.cfg.Endpoint,
-				NameSpace:     c.cfg.Namespace,
-				ConsumerGroup: group.name,
-				Credentials: &credentials.SessionCredentials{
-					AccessKey:    c.cfg.AccessKey,
-					AccessSecret: c.cfg.AccessSecret,
-				},
-			},
+			clientCfg,
 			group.subscriptions,
 			func(topic string, body []byte) rmq.ConsumerResult {
 				return c.handleMessage(group.name, topic, body)
@@ -320,13 +324,7 @@ func (c *RocketMQConsumer) handlerContext() context.Context {
 // handleMessage 按 Topic 路由消息、解码信封并调用 handler；错误记录 slog 并
 // 返回 FAILURE 交 broker 重投，成功返回 SUCCESS 确认 ack。
 func (c *RocketMQConsumer) handleMessage(group, topic string, body []byte) rmq.ConsumerResult {
-	var handler func(context.Context, *Envelope) error
-	for i := range c.groups {
-		if c.groups[i].name == group {
-			handler = c.groups[i].handlers[topic]
-			break
-		}
-	}
+	handler := c.handlers[group][topic]
 	if handler == nil {
 		c.logger.Error("data: no rocketmq handler for message",
 			slog.String("group", group), slog.String("topic", topic))
@@ -357,30 +355,38 @@ type rocketMQProducer struct {
 	started bool
 }
 
-// newRocketMQProducer 保存已通过 protovalidate 校验的配置，不连接 broker。
-func newRocketMQProducer(cfg *conf.RocketMQ) (*rocketMQProducer, error) {
-	return &rocketMQProducer{cfg: cfg}, nil
-}
-
-// newRocketMQClient 构造一条携带首个 topic 的 RocketMQ v5 生产者客户端。
-// v5.1.4 的 Start 只有初始化了 topic 才会在代理不可达时返回 error；不带
-// topic 时启动会一直等待 settings，所以客户端在首次 Publish 按 topic 构造。
-func newRocketMQClient(cfg *conf.RocketMQ, topic string) (rmq.Producer, error) {
-	client, err := rmq.NewProducer(&rmq.Config{
+// newRocketMQConfig 从已通过 protovalidate 校验的配置构造 v5 客户端配置与
+// 凭据；消费者在调用处补 ConsumerGroup，生产者按首个 topic 构造客户端。
+func newRocketMQConfig(cfg *conf.RocketMQ) *rmq.Config {
+	return &rmq.Config{
 		Endpoint:  cfg.Endpoint,
 		NameSpace: cfg.Namespace,
 		Credentials: &credentials.SessionCredentials{
 			AccessKey:    cfg.AccessKey,
 			AccessSecret: cfg.AccessSecret,
 		},
-	}, rmq.WithTopics(topic))
+	}
+}
+
+// newRocketMQProducer 保存已通过 protovalidate 校验的配置，不连接 broker。
+func newRocketMQProducer(cfg *conf.RocketMQ) *rocketMQProducer {
+	return &rocketMQProducer{cfg: cfg}
+}
+
+// newRocketMQClient 构造一条携带首个 topic 的 RocketMQ v5 生产者客户端。
+// v5.1.4 的 Start 只有初始化了 topic 才会在代理不可达时返回 error；不带
+// topic 时启动会一直等待 settings，所以客户端在首次 Publish 按 topic 构造。
+func newRocketMQClient(cfg *conf.RocketMQ, topic string) (rmq.Producer, error) {
+	client, err := rmq.NewProducer(newRocketMQConfig(cfg), rmq.WithTopics(topic))
 	if err != nil {
 		return nil, fmt.Errorf("data: create rocketmq producer: %w", err)
 	}
 	return client, nil
 }
 
-// Publish 同步发送一条 JSON 信封消息；空 tag 或 key 不设置。首次调用才建立连接。
+// Publish 同步发送一条 JSON 信封消息；空 tag 或 key 不设置。首次调用才按
+// topic 构造并启动客户端，endpoint 解析或 Start 连接失败在这里返回 error，
+// 下次调用重建客户端重试。
 func (p *rocketMQProducer) Publish(ctx context.Context, topic, tag, key string, env *Envelope) error {
 	if env == nil {
 		return fmt.Errorf("data: envelope is required")

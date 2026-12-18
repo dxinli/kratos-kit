@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/dxinli/kratos-kit/internal/component"
+	"github.com/dxinli/kratos-kit/internal/component/componenttest"
 	"github.com/dxinli/kratos-kit/internal/meta"
 )
 
@@ -132,19 +133,22 @@ func TestInstallRocketMQFresh(t *testing.T) {
 		}
 	}
 
-	// One-time user subscription stub: newRocketMQSubscriptions registered via
+	// One-time user subscription stub: NewRocketMQSubscriptions registered via
 	// the providers seam; wire injects any biz usecase params the user adds.
 	assertFileExists(t, root, "app/service/fulfillment/internal/data/rocketmq_handlers.go")
 	stub := mustRead(t, root, "app/service/fulfillment/internal/data/rocketmq_handlers.go")
 	for _, want := range []string{
 		"package data",
-		"func newRocketMQSubscriptions(",
+		"func NewRocketMQSubscriptions(",
 		") []RocketMQSubscription",
 		"return nil",
 	} {
 		if !strings.Contains(stub, want) {
 			t.Errorf("rocketmq_handlers.go lacks %q:\n%s", want, stub)
 		}
+	}
+	if strings.Contains(stub, "newRocketMQSubscriptions") {
+		t.Errorf("rocketmq_handlers.go keeps the dead unexported stub:\n%s", stub)
 	}
 
 	// Component conf proto carries only the message body over the kit header.
@@ -184,8 +188,7 @@ func TestInstallRocketMQFresh(t *testing.T) {
 	for _, want := range []string{
 		"rocketmq *rocketMQProducer",
 		"dataCfg *conf.Data,",
-		"producer, err := newRocketMQProducer(dataCfg.Rocketmq)",
-		"d.rocketmq = producer",
+		"d.rocketmq = newRocketMQProducer(dataCfg.Rocketmq)",
 		"if d.rocketmq != nil {",
 		"_ = d.rocketmq.Close()",
 		"NewRocketMQConsumer,",
@@ -419,7 +422,7 @@ func TestInstallRocketMQPartialFillsMissing(t *testing.T) {
 	edited := mustRead(t, root, "app/service/fulfillment/internal/data/data.go")
 	edited = strings.Replace(edited, "d.rocketmq.Close()", "d.rocketmq.Close() // hand edit", 1)
 	writeFixtureFile(t, root, "app/service/fulfillment/internal/data/data.go", edited)
-	userStub := "// user-edited subscription stub\npackage data\n\nfunc newRocketMQSubscriptions() []RocketMQSubscription { return nil }\n"
+	userStub := "// user-edited subscription stub\npackage data\n\nfunc NewRocketMQSubscriptions() []RocketMQSubscription { return nil }\n"
 	writeFixtureFile(t, root, "app/service/fulfillment/internal/data/rocketmq_handlers.go", userStub)
 	removeFixtureFile(t, root, "app/service/fulfillment/internal/data/rocketmq.go")
 	if err := Run(installOptions(root, "fulfillment", &recordingRunner{t: t}, "rocketmq")); err != nil {
@@ -441,7 +444,7 @@ func TestInstallRocketMQPartialFillsMissing(t *testing.T) {
 func TestInstallRocketMQAdoptsExistingFiles(t *testing.T) {
 	root := newFixtureApp(t, "fulfillment")
 	userGo := "// user-written rocketmq producer\npackage data\n"
-	userStub := "// user-edited subscription stub\npackage data\n\nfunc newRocketMQSubscriptions() []RocketMQSubscription { return nil }\n"
+	userStub := "// user-edited subscription stub\npackage data\n\nfunc NewRocketMQSubscriptions() []RocketMQSubscription { return nil }\n"
 	writeFixtureFile(t, root, "app/service/fulfillment/internal/data/rocketmq.go", userGo)
 	writeFixtureFile(t, root, "app/service/fulfillment/internal/data/rocketmq_handlers.go", userStub)
 	opts := installOptions(root, "fulfillment", &recordingRunner{t: t}, "rocketmq")
@@ -507,6 +510,12 @@ func TestInstallRocketMQDryRun(t *testing.T) {
 		"seam providers -> internal/data/data.go",
 		"seam app-params -> cmd/main.go",
 		"seam app-servers -> cmd/main.go",
+		"proto field Data.rocketmq = RocketMQ (number 3)",
+		"proto field Bootstrap.data = Data (number 2)",
+		"config key data.rocketmq.endpoint",
+		"config key data.rocketmq.access_key",
+		"config key data.rocketmq.access_secret",
+		"config key data.rocketmq.namespace",
 		"add go.mod github.com/apache/rocketmq-clients/golang/v5",
 	} {
 		if !strings.Contains(out.String(), want) {
@@ -556,7 +565,7 @@ func TestInstallRocketMQChecksDrift(t *testing.T) {
 	}
 	mainPath := "app/service/fulfillment/cmd/main.go"
 	main := mustRead(t, root2, mainPath)
-	main = removeLine(t, main, "rocketmqConsumer *data.RocketMQConsumer,")
+	main = componenttest.RemoveLine(t, main, "rocketmqConsumer *data.RocketMQConsumer,")
 	writeFixtureFile(t, root2, mainPath, main)
 	out.Reset()
 	opts2 := installOptions(root2, "fulfillment", &recordingRunner{t: t}, "rocketmq")
@@ -574,7 +583,7 @@ func TestInstallRocketMQChecksDrift(t *testing.T) {
 // existing go.mod entry verbatim and writes nothing when it satisfies min.
 func TestInstallRocketMQKeepsHigherVersion(t *testing.T) {
 	root := newFixtureApp(t, "fulfillment")
-	writeFixtureFile(t, root, "go.mod", "module "+fixtureModule+"\n\ngo 1.27.4\n\nrequire github.com/apache/rocketmq-clients/golang/v5 v5.1.4\n")
+	writeFixtureFile(t, root, "go.mod", "module "+fixtureModule+"\n\ngo 1.27.4\n\nrequire github.com/apache/rocketmq-clients/golang/v5 v5.2.0\n")
 	before := mustRead(t, root, "go.mod")
 	if err := Run(installOptions(root, "fulfillment", &recordingRunner{t: t}, "rocketmq")); err != nil {
 		t.Fatalf("install: %v", err)

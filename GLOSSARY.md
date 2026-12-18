@@ -56,7 +56,7 @@ kratos-kit 内置的组件定义集合；项目不携带、不覆盖。每个组
 
 ## 消息信封
 
-MQ 组件放在消息体中的 JSON 结构：`id`、`type`、`version`、`occurred_at`、`request_id`、`trace_id`、`content_type`、`payload`；负载默认是 protobuf 二进制（JSON 中 base64），`content_type` 也可为 `application/json`。**避免**：消息头、包装器。
+MQ 组件放在消息体中的 JSON 结构：`id`、`type`、`version`、`occurred_at`、`request_id`、`trace_id`、`content_type`、`payload`；`payload` 在 JSON 中始终是负载字节的 base64 字符串，`content_type` 说明 base64 解码后的字节如何解释：默认 `application/protobuf` 为 protobuf 二进制，也支持 `application/json` 的 protojson 字节。**避免**：消息头、包装器。
 
 ## 外部组件
 

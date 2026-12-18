@@ -3,38 +3,10 @@ package install
 import (
 	"strings"
 	"testing"
-	"testing/fstest"
 
-	"github.com/dxinli/kratos-kit/internal/component"
+	"github.com/dxinli/kratos-kit/internal/component/componenttest"
 	"github.com/dxinli/kratos-kit/internal/meta"
 )
-
-// appLifecycleCatalog builds a fixture catalog component whose seams target the
-// service skeleton's app-params and app-servers markers, so install and drift
-// checks are exercised without a special branch for any component.
-func appLifecycleCatalog(t *testing.T) *component.Service {
-	t.Helper()
-	catalog, err := component.LoadCatalog(fstest.MapFS{
-		"mqtest/component.toml": {
-			Data: []byte(`schema = 1
-name = "mqtest"
-category = "data"
-layers = ["service"]
-description = "fixture component for service app lifecycle seams"
-seams = [
-  { target = "cmd/main.go", marker = "app-params", template = "seams/app-params.txt.tmpl" },
-  { target = "cmd/main.go", marker = "app-servers", template = "seams/app-servers.txt.tmpl" },
-]
-`),
-		},
-		"mqtest/seams/app-params.txt.tmpl":  {Data: []byte("mqConsumer *data.MQConsumer,")},
-		"mqtest/seams/app-servers.txt.tmpl": {Data: []byte("mqConsumer,")},
-	})
-	if err != nil {
-		t.Fatalf("load fixture catalog: %v", err)
-	}
-	return catalog
-}
 
 // TestInstallAppLifecycleSeams installs a component whose seams target
 // app-params and app-servers, proving the generic seam renderer inserts into
@@ -42,7 +14,7 @@ seams = [
 // that MissingSeams follows the rendered fragments.
 func TestInstallAppLifecycleSeams(t *testing.T) {
 	root := newFixtureApp(t, "fulfillment")
-	catalog := appLifecycleCatalog(t)
+	catalog := componenttest.AppLifecycleCatalog(t)
 	opts := installOptions(root, "fulfillment", &recordingRunner{t: t}, "mqtest")
 	opts.Catalog = catalog
 	if err := Run(opts); err != nil {
@@ -105,7 +77,7 @@ func TestInstallAppLifecycleSeams(t *testing.T) {
 		{name: "app-servers", needle: "\tmqConsumer,", marker: "kratos-kit:app-servers"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			edited := removeLine(t, main, tc.needle)
+			edited := componenttest.RemoveLine(t, main, tc.needle)
 			writeFixtureFile(t, root, mainPath, edited)
 			missing, err := MissingSeams(root, *app, manifest, catalog)
 			if err != nil {
@@ -116,23 +88,4 @@ func TestInstallAppLifecycleSeams(t *testing.T) {
 			}
 		})
 	}
-}
-
-// removeLine drops the first line containing needle, failing when none match.
-func removeLine(t *testing.T, content, needle string) string {
-	t.Helper()
-	lines := strings.Split(content, "\n")
-	out := make([]string, 0, len(lines))
-	removed := false
-	for _, line := range lines {
-		if !removed && strings.Contains(line, needle) {
-			removed = true
-			continue
-		}
-		out = append(out, line)
-	}
-	if !removed {
-		t.Fatalf("no line contains %q:\n%s", needle, content)
-	}
-	return strings.Join(out, "\n")
 }

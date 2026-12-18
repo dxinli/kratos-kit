@@ -242,7 +242,7 @@ Kratos contrib 继续按同一机制加入（registry、metrics、auth 的更多
 
 - 配置：必填字符串用 `string.min_len = 1`，必填 message 段用 `required = true`，数值用 `gte` / `lte`，跨字段用 message CEL。`Bootstrap.Validate()` 在 `wireApp` 之前执行；生成代码不写 nil / 空值检查，也不用 `> 0` / `!= ""` 作“未设置”哨兵——可选语义用 proto3 `optional` 的 presence。
 - 构造：组件构造函数返回可用句柄或 error；禁止 `(nil, nil)`、nil 句柄与 typed-nil 进接口。构造成功的句柄必须可直接使用。
-- 连通性：同步存储（postgres、redis）启动探测，失败即退出；MQ 消费者启动即连/订阅，失败即启动失败，MQ 生产者惰性连接（首次使用暴露错误）；客户端（grpc-client 的下游适配器）可惰性连接。模式写进组件文档。
+- 连通性：同步存储（postgres、redis）启动探测，失败即退出；MQ 消费者启动即连/订阅，失败即启动失败，MQ 生产者配置启动校验、首次 `Publish` 才按首个 topic 构造并启动 v5 客户端（连接或端点解析错误在 `Publish` 暴露并下次重试）；客户端（grpc-client 的下游适配器）可惰性连接。模式写进组件文档。
 - 禁用态：v1 不支持“装了但禁用”；需要就安装，不需要就不安装。某个依赖允许运行期不可用，用惰性客户端，不用空配置。
 - 默认值：非敏感地址可有本地默认；DSN、凭据、密钥由环境变量提供，YAML 留空默认，显式空值也失败，不做静默回落。
 
@@ -260,10 +260,10 @@ Kratos contrib 继续按同一机制加入（registry、metrics、auth 的更多
 
 - 一 broker 一组件：`rocketmq` 为 category `data`、只允许 service、无 requires、无 generator；模块 `github.com/apache/rocketmq-clients/golang/v5`（default `v5.1.4`，min `v5.1.2`），连 RocketMQ 5.x gRPC Proxy 端点；不引入 v2 客户端与多 broker 抽象层。v1 只做 RocketMQ，其他 broker 以后各自成组件。
 - 配置：`conf_rocketmq.proto` 提供 `message RocketMQ { endpoint / access_key / access_secret 必填 min_len = 1；namespace 可选 }`；`Data` 字段 `RocketMQ rocketmq = 3`，`config.yaml` 为 `data.rocketmq`，用 `${DATA_ROCKETMQ_*:}` 从 `<EnvPrefix>_DATA_ROCKETMQ_*` 注入；不暴露客户端调优项；不支持“装了但禁用”。
-- 消息信封：消息体为 JSON 信封（`id`、`type`、`version`、`occurred_at`、`request_id`、`trace_id`、`content_type`、`payload`）；负载默认 protobuf 二进制（base64），支持 `application/json`；组件提供 `NewEnvelope` / `Marshal` / `UnmarshalTo` 助手；`Envelope.ID` 用于消费端幂等。
-- 生产者：`Data` 的同包字段 `d.rocketmq` 暴露 `Publish(ctx, topic, tag, key, env)`；首次 `Publish` 才 `Start()` 连接（惰性），失败返回 error 且下次重试；`Close` 时 `GracefulStop`。业务在 `biz` 定义端口，在 `internal/data` 写薄适配器调用它。
+- 消息信封：消息体为 JSON 信封（`id`、`type`、`version`、`occurred_at`、`request_id`、`trace_id`、`content_type`、`payload`）；`payload` 在 JSON 中始终是负载字节的 base64 字符串（protobuf 与 JSON 两种 `content_type` 相同），`content_type` 说明 base64 解码后的字节如何解释：默认 `application/protobuf` 为 protobuf 二进制，也支持 `application/json` 的 protojson 字节；组件提供 `NewEnvelope` / `Marshal` / `UnmarshalTo` 助手；`Envelope.ID` 用于消费端幂等。
+- 生产者：`Data` 的同包字段 `d.rocketmq` 暴露 `Publish(ctx, topic, tag, key, env)`；配置在启动校验中验证，v5 客户端在首次 `Publish` 才按首个 topic 构造并 `Start()`（v5 无 topic 的 `Start()` 在代理不可达时会一直等待 settings），endpoint 解析或连接失败在 `Publish` 返回 error 且下次调用重建客户端重试；`Close` 只在已启动时 `GracefulStop`。业务在 `biz` 定义端口，在 `internal/data` 写薄适配器调用它。
 - 消费者：组件安装 `internal/data/rocketmq.go`，提供实现 Kratos `transport.Server` 的 `*data.RocketMQConsumer`；通过 service `cmd/main.go` 的 `app-params` / `app-servers` 装配缝注册进 `newApp` 的 `kratos.Server(...)`；每个订阅 `RocketMQSubscription{Group, Topic, Tag, Handler func(ctx, *Envelope) error}`，同 group 共用一条 PushConsumer 按 topic 路由；构造期校验 Group/Topic/Tag 非空、Handler 非 nil、同 group 内 topic 不重复；handler error 记 slog 并返回 `FAILURE` 交 broker 重投，nil ack；`Start(ctx)` 连接/订阅失败即启动失败；`Stop(ctx)` 取消 ctx 并 `GracefulStop`。
-- 订阅桩：组件只写一次 `internal/data/rocketmq_handlers.go`，内含用户桩 `newRocketMQSubscriptions(...) []RocketMQSubscription` 与供 wire 跨包引用的导出入口 `NewRocketMQSubscriptions(...) []RocketMQSubscription`（wire 生成在 `cmd` 包，只能调用导出标识符）；经 `providers` 缝把 `NewRocketMQSubscriptions` 登记进 `data.ProviderSet`；用户为导出入口加 biz usecase 参数由 wire 自动注入，已存在的桩文件不被覆盖。
+- 订阅桩：组件只写一次 `internal/data/rocketmq_handlers.go`，内含导出用户桩 `NewRocketMQSubscriptions(...) []RocketMQSubscription`（wire 生成在 `cmd` 包，跨包只能引用导出标识符）；经 `providers` 缝把它登记进 `data.ProviderSet`；用户直接给该函数加 biz usecase 参数由 wire 自动注入，已存在的桩文件不被覆盖。
 - 能力边界：只提供标准同步发送与 push 消费；不提供异步发送、延迟消息、FIFO、事务消息、SimpleConsumer；不做 outbox、事件契约生成或 `gen` 命令；不修改 layout 的 dev compose。
 
 ### 3.7 `gen data`
@@ -450,7 +450,7 @@ v1 不启用外部组件安装：不暴露 `--from`，只读内置组件目录�
 
 ## 8. 测试
 
-- 单元：名称校验、注解解析、文件归属、追加式 AST、主键/类型映射、Compose 片段、命令解析；元数据读写与规范化、组件清单校验、工具声明与多组件合并、装配缝插入、proto 文件头/import/字段号合并、安装状态、版本策略、路径逃逸、`app list --check` 漂移、Dockerfile 渲染；`Data` 消息按需创建（骨架无 Data，首个数据组件创建，后续组件幂等）；下游适配器按 RPC service 命名、同名升级、`Data` 无连接 map；MQ 组件：`Envelope` 编解码（protobuf 与 JSON）、订阅校验与按 group 聚合、消费者 `Start` 失败传播、生产者惰性重试、`app-params` / `app-servers` 装配缝插入与订阅桩不覆盖。
+- 单元：名称校验、注解解析、文件归属、追加式 AST、主键/类型映射、Compose 片段、命令解析；元数据读写与规范化、组件清单校验、工具声明与多组件合并、装配缝插入、proto 文件头/import/字段号合并、安装状态、版本策略、路径逃逸、`app list --check` 漂移、Dockerfile 渲染；`Data` 消息按需创建（骨架无 Data，首个数据组件创建，后续组件幂等）；下游适配器按 RPC service 命名、同名升级、`Data` 无连接 map；MQ 组件：`Envelope` 编解码（protobuf 与 JSON，payload 在 JSON 中均为 base64）、订阅校验与按 group 聚合、消费者 `Start` 失败传播、生产者惰性构造/启动与失败重试、`app-params` / `app-servers` 装配缝插入与订阅桩不覆盖。
 - golden：`project new` 项目骨架（内建 layout 默认、外部 layout 覆盖、排除、改写、`tools/kratos-kit/templates/**` 不复制、layout 元数据不复制、`kratos-kit.toml`）；`app new` service/interface 核心树（含 Dockerfile、Compose、最小 `data.go`、conf 标记）；`project init`；`app component add` v1 组件（含 logging / tracing / auth 的层过滤与中间件顺序）；`app list` 表格与 JSON；`gen data`（fixture `models.go` + 约定）；`gen proto`（标准 CRUD proto、按 service 判定存在性、create-only）；`gen api`（有/无注解、keyset、update_mask）。
 - 内建 layout 快照与 `layout/` 一致性测试：快照过期时提示运行 `go generate ./internal/layout`。
 - 集成：生成到临时目录，`go build ./...`（或 `go vet`），二次执行幂等，`--check` 通过/漂移失败，`--dry-run` 不写；模拟 buf/wire 失败验证回滚；验证 stale `conf.pb.go` 能被 `--check` 发现。

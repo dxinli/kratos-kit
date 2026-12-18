@@ -355,13 +355,15 @@ func TestComponentAddRocketMQServiceBuilds(t *testing.T) {
 		t.Fatalf("read rocketmq_handlers.go: %v", err)
 	}
 	for _, want := range []string{
-		"func newRocketMQSubscriptions(",
 		"func NewRocketMQSubscriptions(",
 		") []RocketMQSubscription",
 	} {
 		if !strings.Contains(string(handlers), want) {
 			t.Errorf("rocketmq_handlers.go lacks %q after install:\n%s", want, handlers)
 		}
+	}
+	if strings.Contains(string(handlers), "newRocketMQSubscriptions") {
+		t.Errorf("rocketmq_handlers.go keeps the dead unexported stub after install:\n%s", handlers)
 	}
 	mainGo, err := os.ReadFile(filepath.Join(dir, "cmd", "main.go"))
 	if err != nil {
@@ -682,14 +684,20 @@ func TestComponentAddRedisInterfaceBuilds(t *testing.T) {
 const rocketMQConsumerRuntimeTest = `package data
 
 import (
+	"bytes"
 	"context"
+	"encoding/base64"
+	"encoding/json"
 	"errors"
 	"io"
 	"log/slog"
+	"net"
 	"strings"
 	"testing"
+	"time"
 
 	rmq "github.com/apache/rocketmq-clients/golang/v5"
+	"google.golang.org/protobuf/encoding/protojson"
 
 	"github.com/example/fixture/app/service/demo/internal/conf"
 )
@@ -836,7 +844,7 @@ func TestRocketMQConsumerStartsGroupsAndRoutes(t *testing.T) {
 		t.Fatalf("subscriptions per group = %d, %d, want 2, 1", len(rec.subs[0]), len(rec.subs[1]))
 	}
 
-	env := &Envelope{ID: "evt-1", Type: "order.created", Version: "v1", ContentType: ContentTypeJSON, Payload: []byte("{}")}
+	env := &Envelope{ID: "evt-1", Type: "order.created", Version: "v1", ContentType: "application/json", Payload: []byte("{}")}
 	body, err := env.Marshal()
 	if err != nil {
 		t.Fatalf("Marshal envelope: %v", err)
@@ -990,6 +998,198 @@ func TestRocketMQConsumerStopReturnsStopErrors(t *testing.T) {
 	}
 	if err := consumer.Stop(context.Background()); err == nil || !strings.Contains(err.Error(), "stop boom") {
 		t.Fatalf("Stop error = %v, want stop boom", err)
+	}
+}
+
+func isUUIDv4(id string) bool {
+	if len(id) != 36 {
+		return false
+	}
+	for i, r := range id {
+		switch i {
+		case 8, 13, 18, 23:
+			if r != '-' {
+				return false
+			}
+		case 14:
+			if r != '4' {
+				return false
+			}
+		case 19:
+			if r != '8' && r != '9' && r != 'a' && r != 'b' {
+				return false
+			}
+		default:
+			if !strings.ContainsRune("0123456789abcdef", r) {
+				return false
+			}
+		}
+	}
+	return true
+}
+
+func TestRocketMQEnvelope(t *testing.T) {
+	payload := &conf.ServerGRPC{Network: "tcp", Address: "0.0.0.0:9000", Timeout: "1s"}
+	before := time.Now().UTC()
+	env, err := NewEnvelope("order.created", payload)
+	if err != nil {
+		t.Fatalf("NewEnvelope: %v", err)
+	}
+	after := time.Now().UTC()
+	if env.Type != "order.created" || env.Version != "v1" || env.ContentType != "application/protobuf" {
+		t.Fatalf("envelope metadata = type %q version %q content_type %q", env.Type, env.Version, env.ContentType)
+	}
+	if !isUUIDv4(env.ID) {
+		t.Fatalf("envelope id = %q, want UUID v4", env.ID)
+	}
+	if env.OccurredAt.Location() != time.UTC || env.OccurredAt.Before(before) || env.OccurredAt.After(after) {
+		t.Fatalf("occurred_at = %v, want current UTC between %v and %v", env.OccurredAt, before, after)
+	}
+	if len(env.Payload) == 0 {
+		t.Fatal("envelope payload is empty")
+	}
+
+	body, err := env.Marshal()
+	if err != nil {
+		t.Fatalf("Marshal: %v", err)
+	}
+	var raw map[string]any
+	if err := json.Unmarshal(body, &raw); err != nil {
+		t.Fatalf("unmarshal envelope JSON: %v", err)
+	}
+	encoded, ok := raw["payload"].(string)
+	if !ok {
+		t.Fatalf("JSON payload type = %T, want base64 string", raw["payload"])
+	}
+	decoded, err := base64.StdEncoding.DecodeString(encoded)
+	if err != nil || !bytes.Equal(decoded, env.Payload) {
+		t.Fatalf("JSON payload base64 mismatch: decoded %v err %v want %v", decoded, err, env.Payload)
+	}
+	var protobufRoundTrip Envelope
+	if err := json.Unmarshal(body, &protobufRoundTrip); err != nil {
+		t.Fatalf("unmarshal envelope: %v", err)
+	}
+	var got conf.ServerGRPC
+	if err := protobufRoundTrip.UnmarshalTo(&got); err != nil {
+		t.Fatalf("UnmarshalTo protobuf: %v", err)
+	}
+	if got.Network != payload.Network || got.Address != payload.Address || got.Timeout != payload.Timeout {
+		t.Fatalf("protobuf payload round trip = %+v, want %+v", got, payload)
+	}
+
+	jsonBody, err := protojson.Marshal(payload)
+	if err != nil {
+		t.Fatalf("protojson.Marshal: %v", err)
+	}
+	jsonEnv := &Envelope{
+		ID:          "evt-json",
+		Type:        "order.created",
+		Version:     "v1",
+		OccurredAt:  time.Now().UTC(),
+		ContentType: "application/json",
+		Payload:     jsonBody,
+	}
+	jsonMessage, err := jsonEnv.Marshal()
+	if err != nil {
+		t.Fatalf("Marshal json envelope: %v", err)
+	}
+	raw = nil
+	if err := json.Unmarshal(jsonMessage, &raw); err != nil {
+		t.Fatalf("unmarshal json envelope JSON: %v", err)
+	}
+	encodedJSON, ok := raw["payload"].(string)
+	if !ok {
+		t.Fatalf("application/json payload in JSON envelope has type %T, want base64 string", raw["payload"])
+	}
+	decodedJSON, err := base64.StdEncoding.DecodeString(encodedJSON)
+	if err != nil || !bytes.Equal(decodedJSON, jsonBody) {
+		t.Fatalf("application/json payload base64 mismatch: decoded %v err %v want %v", decodedJSON, err, jsonBody)
+	}
+	var jsonRoundTrip Envelope
+	if err := json.Unmarshal(jsonMessage, &jsonRoundTrip); err != nil {
+		t.Fatalf("unmarshal json envelope: %v", err)
+	}
+	var gotJSON conf.ServerGRPC
+	if err := jsonRoundTrip.UnmarshalTo(&gotJSON); err != nil {
+		t.Fatalf("UnmarshalTo application/json: %v", err)
+	}
+	if gotJSON.Network != payload.Network || gotJSON.Address != payload.Address || gotJSON.Timeout != payload.Timeout {
+		t.Fatalf("application/json payload round trip = %+v, want %+v", gotJSON, payload)
+	}
+
+	unknown := &Envelope{ContentType: "text/plain", Payload: jsonBody}
+	if err := unknown.UnmarshalTo(&gotJSON); err == nil || !strings.Contains(err.Error(), "unsupported") {
+		t.Fatalf("unknown content type error = %v, want unsupported error", err)
+	}
+}
+
+func TestRocketMQProducerUnreachableEndpoint(t *testing.T) {
+	listener, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatalf("reserve unreachable endpoint: %v", err)
+	}
+	endpoint := listener.Addr().String()
+	if err := listener.Close(); err != nil {
+		t.Fatalf("close reserved listener: %v", err)
+	}
+
+	origNewProducer := rmq.NewProducer
+	t.Cleanup(func() { rmq.NewProducer = origNewProducer })
+	constructs := 0
+	rmq.NewProducer = func(cfg *rmq.Config, opts ...rmq.ProducerOption) (rmq.Producer, error) {
+		constructs++
+		return origNewProducer(cfg, opts...)
+	}
+
+	producer := newRocketMQProducer(&conf.RocketMQ{
+		Endpoint:     endpoint,
+		AccessKey:    "ak",
+		AccessSecret: "sk",
+	})
+	if producer.started || producer.client != nil {
+		t.Fatalf("new producer eagerly initialized a client: started=%v client=%v", producer.started, producer.client)
+	}
+	if err := producer.Close(); err != nil {
+		t.Fatalf("Close before start: %v", err)
+	}
+	if producer.started || producer.client != nil {
+		t.Fatal("Close before start mutated the producer")
+	}
+
+	env, err := NewEnvelope("order.created", &conf.ServerGRPC{Address: "0.0.0.0:9000"})
+	if err != nil {
+		t.Fatalf("NewEnvelope: %v", err)
+	}
+	publish := func(t *testing.T) {
+		t.Helper()
+		start := time.Now()
+		done := make(chan error, 1)
+		go func() {
+			done <- producer.Publish(context.Background(), "orders", "created", "key-1", env)
+		}()
+		select {
+		case err := <-done:
+			if err == nil {
+				t.Fatal("Publish against an unreachable endpoint succeeded")
+			}
+			if elapsed := time.Since(start); elapsed > 10*time.Second {
+				t.Fatalf("Publish took %s against an unreachable endpoint, want a prompt failure", elapsed)
+			}
+		case <-time.After(15 * time.Second):
+			t.Fatal("Publish hung against an unreachable endpoint")
+		}
+	}
+
+	publish(t)
+	publish(t)
+	if constructs != 2 {
+		t.Fatalf("producer client constructions = %d, want 2 (first Publish and retry)", constructs)
+	}
+	if producer.started || producer.client != nil {
+		t.Fatalf("failed Publish left the producer started: started=%v client=%v", producer.started, producer.client)
+	}
+	if err := producer.Close(); err != nil {
+		t.Fatalf("Close after failed Publish: %v", err)
 	}
 }
 `

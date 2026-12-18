@@ -1,5 +1,1 @@
-	producer, err := newRocketMQProducer(dataCfg.Rocketmq)
-	if err != nil {
-		return nil, nil, err
-	}
-	d.rocketmq = producer
+d.rocketmq = newRocketMQProducer(dataCfg.Rocketmq)
