@@ -4,7 +4,7 @@ dir api
 dir api/demo
 dir api/demo/v1
 file 0644 api/demo/v1/demo.proto "syntax = \"proto3\";\n\npackage demo.v1;\n\noption go_package = \"github.com/example/demo-project/api/demo/v1;v1\";\n\n// Demo 是 demo 的契约占位：骨架期只提供一条 Ping。\n// 本服务只开 gRPC，不写 google.api.http：对外 HTTP 注解只放在接入层。\nservice Demo {\n  // perm: public\n  rpc Ping(PingRequest) returns (PingResponse);\n}\n\nmessage PingRequest {\n  string msg = 1;\n}\n\nmessage PingResponse {\n  string msg = 1;\n}\n"
-file 0644 api/demo/v1/error_reason.proto "syntax = \"proto3\";\n\npackage demo.v1;\n\noption go_package = \"github.com/example/demo-project/api/demo/v1;v1\";\n\n// ErrorReason 是 demo 客户端会按 reason 分支的拒绝原因登记表。\n//\n// 本服务是领域服务：客户端会按 reason 分支的拒绝原因登记在本枚举，reason 是\n// 跨服务稳定契约，接入层原样透传；参数、鉴权、限流、内部等传输类 reason 用\n// 文件内稳定字面量，不必登记在此。\n// 调用点在源文件顶部用 Kratos errors helper 定义错误守卫（如\n// var ErrX = errors.NotFound(v1.ErrorReason_<VALUE>.String(), \"...\")），其他\n// 错误用守卫内的稳定字面量；多个守卫用 var ( ... ) 声明。\n// 值只增不改名、编号不复用。\nenum ErrorReason {\n  // 未指定，不应出现在响应里。\n  DEMO_UNSPECIFIED = 0;\n}"
+file 0644 api/demo/v1/error_reason.proto "syntax = \"proto3\";\n\npackage demo.v1;\n\noption go_package = \"github.com/example/demo-project/api/demo/v1;v1\";\n\n// ErrorReason 登记 demo 客户端会按 reason 分支的业务拒绝原因，不是所有错误都必须登记。\n// 领域服务：reason 是跨服务稳定契约，接入层原样透传；传输/内部等 reason 用守卫内稳定字面量，不登记在此。\n// 调用点在源文件顶部用 Kratos errors helper 定义错误守卫，如\n// var ErrX = errors.NotFound(v1.ErrorReason_<VALUE>.String(), \"...\")\n// 多个守卫用 var ( ... ) 多变量声明；值只增不改名、编号不复用。\nenum ErrorReason {\n  // 未指定，不应出现在响应里。\n  DEMO_UNSPECIFIED = 0;\n}"
 dir app
 dir app/service
 dir app/service/demo

@@ -117,7 +117,7 @@ api/
         ├── <resource>.pb.go
         ├── <resource>_grpc.pb.go
         ├── <resource>_http.pb.go        # 只有接入层
-        └── error_reason.proto / .pb.go  # 客户端分支业务 reason（按需登记）
+        └── error_reason.proto / .pb.go  # 业务 reason enum（按需）
 ```
 
 `api` 是唯一对外契约模块，目录只放 `v1` 的 proto 与生成的 Go；生成的 TS 落
@@ -161,11 +161,8 @@ api/
 
 ### 4.4 错误归属
 
-`biz` 定义并返回对外错误；错误守卫随源文件定义在文件顶部，跨层共享的业务守卫由 `biz` 定义、其他层复用；`data`
-翻译已知基础设施错误或原样上抛，不造业务 reason；`service` 只做协议转换并原样返回；接入层中间件处理参数校验、
-鉴权、scope、限流等横切错误，BFF 对下游错误原样透传。只有客户端会按 reason 分支的业务拒绝登记
-`error_reason.proto`，其余错误使用守卫内的稳定字面量。错误守卫、reason 登记与状态码规则见
-[`coding.md`](../agents/rules/coding.md) §2.2。
+`biz` 定义业务拒绝与对外错误；`data` 只翻译基础设施错误，`service` 原样透传，接入层只处理横切拒绝并透传下游错误。
+规则见 [`coding.md`](../agents/rules/coding.md) §1.3、§2.2。
 
 ## 5 契约与 API
 
@@ -187,12 +184,9 @@ proto 中，运行时由 protovalidate 执行，不生成 `Validate()`。
 
 ### 5.2 错误模型
 
-对外错误使用 Kratos `errors` 模型（`*errors.Error`）：`reason` 是客户端分支依据，`code` 对应 HTTP 状态，`message`
-是随服务发布的中文文案。每层源文件在文件顶部用错误守卫定义对外错误（如
-`var ErrStoreNotFound = errors.NotFound(...)`），调用点返回守卫或用 `WithCause` 保留根因；客户端会按 reason
-分支的业务拒绝登记在应用自己的 `error_reason.proto`，其余传输/内部 reason 使用守卫内的稳定字面量，不要求全部进
-enum——前者是跨服务稳定契约，后者是服务实现细节。详细规则见
-[`coding.md`](../agents/rules/coding.md) §2.2。
+对外错误是 Kratos `*errors.Error`（`reason` / `code` / `message`），根因保留在 Go 错误链。各层用源文件顶部的错误
+守卫收拢对外错误；`error_reason.proto` 是客户端分支业务 reason 的跨服务稳定契约，其余 reason 留在守卫字面量中，
+属于服务实现细节。规则见 [`coding.md`](../agents/rules/coding.md) §2.2。
 
 ### 5.3 鉴权、幂等与开放接口
 
