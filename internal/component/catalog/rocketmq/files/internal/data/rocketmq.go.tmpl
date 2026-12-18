@@ -1,7 +1,7 @@
 // Package data 的 rocketmq 组件（文件级归属：组件拥有 internal/data/rocketmq.go）：
-// JSON 消息信封编解码助手与惰性 RocketMQ 生产者。生产者启动时只构造客户端，
-// 首次 Publish 才 Start 连接；失败返回 error 且下次调用重建客户端重试，
-// Data.Close 只在已启动时优雅停止。
+// JSON 消息信封编解码助手与惰性 RocketMQ 生产者。生产者构造时只保存配置，
+// 首次 Publish 才按 topic 构造客户端并 Start 连接；失败返回 error 且下次调用
+// 重建客户端重试，Data.Close 只在已启动时优雅停止。
 package data
 
 import (
