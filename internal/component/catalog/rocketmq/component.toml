@@ -4,7 +4,7 @@ name = "rocketmq"
 category = "data"
 layers = ["service"]
 requires = []
-description = "RocketMQ integration: JSON message envelope helpers, lazy producer and Data/RocketMQ config."
+description = "RocketMQ integration: JSON message envelope helpers, lazy producer, Kratos transport.Server consumer and Data/RocketMQ config."
 generator = ""
 modules = [
   { path = "github.com/apache/rocketmq-clients/golang/v5", default = "v5.1.4", min = "v5.1.2" },
@@ -12,6 +12,7 @@ modules = [
 tools = []
 files = [
   { src = "files/internal/data/rocketmq.go.tmpl", dst = "internal/data/rocketmq.go" },
+  { src = "files/internal/data/rocketmq_handlers.go.tmpl", dst = "internal/data/rocketmq_handlers.go" },
 ]
 proto_files = [
   { src = "proto/rocketmq.proto.tmpl", dst = "internal/conf/conf_rocketmq.proto" },
@@ -31,4 +32,6 @@ seams = [
   { target = "configs/config.yaml", marker = "config-data", template = "seams/config-data.yaml.tmpl" },
   { target = "cmd/wire.go", marker = "wire-params", template = "seams/wire-params.txt.tmpl" },
   { target = "cmd/main.go", marker = "composition-root", template = "seams/main.txt.tmpl" },
+  { target = "cmd/main.go", marker = "app-params", template = "seams/app-params.txt.tmpl" },
+  { target = "cmd/main.go", marker = "app-servers", template = "seams/app-servers.txt.tmpl" },
 ]

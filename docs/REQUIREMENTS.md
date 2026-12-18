@@ -263,7 +263,7 @@ Kratos contrib 继续按同一机制加入（registry、metrics、auth 的更多
 - 消息信封：消息体为 JSON 信封（`id`、`type`、`version`、`occurred_at`、`request_id`、`trace_id`、`content_type`、`payload`）；负载默认 protobuf 二进制（base64），支持 `application/json`；组件提供 `NewEnvelope` / `Marshal` / `UnmarshalTo` 助手；`Envelope.ID` 用于消费端幂等。
 - 生产者：`Data` 的同包字段 `d.rocketmq` 暴露 `Publish(ctx, topic, tag, key, env)`；首次 `Publish` 才 `Start()` 连接（惰性），失败返回 error 且下次重试；`Close` 时 `GracefulStop`。业务在 `biz` 定义端口，在 `internal/data` 写薄适配器调用它。
 - 消费者：组件安装 `internal/data/rocketmq.go`，提供实现 Kratos `transport.Server` 的 `*data.RocketMQConsumer`；通过 service `cmd/main.go` 的 `app-params` / `app-servers` 装配缝注册进 `newApp` 的 `kratos.Server(...)`；每个订阅 `RocketMQSubscription{Group, Topic, Tag, Handler func(ctx, *Envelope) error}`，同 group 共用一条 PushConsumer 按 topic 路由；构造期校验 Group/Topic/Tag 非空、Handler 非 nil、同 group 内 topic 不重复；handler error 记 slog 并返回 `FAILURE` 交 broker 重投，nil ack；`Start(ctx)` 连接/订阅失败即启动失败；`Stop(ctx)` 取消 ctx 并 `GracefulStop`。
-- 订阅桩：组件只写一次 `internal/data/rocketmq_handlers.go`，内含 `newRocketMQSubscriptions(...) []RocketMQSubscription`，经 `providers` 缝登记进 `data.ProviderSet`；用户加 biz usecase 参数由 wire 自动注入，已存在的桩文件不被覆盖。
+- 订阅桩：组件只写一次 `internal/data/rocketmq_handlers.go`，内含用户桩 `newRocketMQSubscriptions(...) []RocketMQSubscription` 与供 wire 跨包引用的导出入口 `NewRocketMQSubscriptions(...) []RocketMQSubscription`（wire 生成在 `cmd` 包，只能调用导出标识符）；经 `providers` 缝把 `NewRocketMQSubscriptions` 登记进 `data.ProviderSet`；用户为导出入口加 biz usecase 参数由 wire 自动注入，已存在的桩文件不被覆盖。
 - 能力边界：只提供标准同步发送与 push 消费；不提供异步发送、延迟消息、FIFO、事务消息、SimpleConsumer；不做 outbox、事件契约生成或 `gen` 命令；不修改 layout 的 dev compose。
 
 ### 3.7 `gen data`
