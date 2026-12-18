@@ -1032,3 +1032,50 @@ message PingResponse {
 		t.Errorf("gen api generated a CRUD proto for an interface app")
 	}
 }
+
+// TestGenApiAdminAllGeneratesChain proves admin apps use the same chain
+// generation and gRPC server registration as service apps under app/admin.
+func TestGenApiAdminAllGeneratesChain(t *testing.T) {
+	root := newAPIServiceProject(t)
+	metaPath := filepath.Join(root, "kratos-kit.toml")
+	data, err := os.ReadFile(metaPath)
+	if err != nil {
+		t.Fatalf("read metadata: %v", err)
+	}
+	writeGenTestFile(t, root, "kratos-kit.toml", strings.Replace(string(data), `layer = "service"`, `layer = "admin"`, 1))
+
+	newDir := filepath.Join(root, "app", "admin", "fulfillment")
+	if err := os.MkdirAll(filepath.Dir(newDir), 0o755); err != nil {
+		t.Fatalf("mkdir app/admin: %v", err)
+	}
+	if err := os.Rename(filepath.Join(root, "app", "service", "fulfillment"), newDir); err != nil {
+		t.Fatalf("move app to app/admin: %v", err)
+	}
+	err = filepath.WalkDir(newDir, func(path string, d os.DirEntry, err error) error {
+		if err != nil || d.IsDir() {
+			return err
+		}
+		raw, err := os.ReadFile(path)
+		if err != nil {
+			return err
+		}
+		updated := strings.ReplaceAll(string(raw), "app/service/fulfillment", "app/admin/fulfillment")
+		if updated == string(raw) {
+			return nil
+		}
+		return os.WriteFile(path, []byte(updated), 0o644)
+	})
+	if err != nil {
+		t.Fatalf("rewrite admin fixture: %v", err)
+	}
+	writeStoreProto(t, root)
+
+	stdout, stderr, code := runAPI(t, "api", apiApp, "--all")
+	if code != 0 {
+		t.Fatalf("gen api admin exit code = %d; stdout:\n%s\nstderr:\n%s", code, stdout, stderr)
+	}
+	serviceFile := mustRead2(t, filepath.Join(newDir, "internal", "service", "store.go"))
+	assertContains2(t, serviceFile, `"`+genModule+`/app/admin/fulfillment/internal/biz"`)
+	grpc := mustRead2(t, filepath.Join(newDir, "internal", "server", "grpc.go"))
+	assertContains2(t, grpc, "v1.RegisterStoreServiceServer(srv, storeSvc)")
+}

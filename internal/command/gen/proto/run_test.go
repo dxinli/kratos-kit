@@ -371,3 +371,26 @@ func TestGenProtoNeedsProjectInit(t *testing.T) {
 	}
 	assertContains(t, stderr, "project init")
 }
+
+// TestGenProtoAdminApp proves admin apps use the same CRUD contract
+// generation as service apps, located under app/admin/<name>.
+func TestGenProtoAdminApp(t *testing.T) {
+	root := newServiceProject(t)
+	writeFile(t, root, "kratos-kit.toml", strings.Replace(
+		readFile2(t, root, "kratos-kit.toml"), `layer = "service"`, `layer = "admin"`, 1))
+	if err := os.MkdirAll(filepath.Join(root, "app", "admin"), 0o755); err != nil {
+		t.Fatalf("mkdir app/admin: %v", err)
+	}
+	if err := os.Rename(filepath.Join(root, "app", "service", "fulfillment"),
+		filepath.Join(root, "app", "admin", "fulfillment")); err != nil {
+		t.Fatalf("move app to app/admin: %v", err)
+	}
+
+	stdout, stderr, code := runProto(t, "proto", "fulfillment", "--all")
+	if code != 0 {
+		t.Fatalf("gen proto admin exit code = %d; stdout:\n%s\nstderr:\n%s", code, stdout, stderr)
+	}
+	assertContains(t, stdout, "crud proto: api/fulfillment/v1/store.proto")
+	content := readFile2(t, root, "api/fulfillment/v1/store.proto")
+	assertContains(t, content, "service StoreService {")
+}

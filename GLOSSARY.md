@@ -20,7 +20,7 @@ kratos-kit 的代码生成术语。
 
 ## 应用层（layer）
 
-Kratos 的应用类型分类：`interface`、`service`、`admin`、`job`、`task`。决定应用目录 `app/<layer>/<name>`、应用模板叠加与组件 `layers` 限制，也是**元数据**的 `layer` 字段取值；当前 `app new` 提供 `service` 与 `interface` 两种 layer 的模板。**避免**：代码分层。
+Kratos 的应用类型分类：`interface`、`service`、`admin`、`job`、`task`。决定应用目录 `app/<layer>/<name>`、应用模板叠加与组件 `layers` 限制，也是**元数据**的 `layer` 字段取值；当前 `app new` 支持 `service`（`--service`）、`admin`（`--admin`）与 `interface`（`--interface`）。`admin` 复用 `service` 模板，除输出目录 `app/admin/<name>` 与元数据 `layer = "admin"` 外，端口、组件与生成流程与 `service` 完全一致。**避免**：代码分层。
 
 ## 模板契约
 
@@ -136,7 +136,7 @@ service 转换 → usecase → Repo 接口调用；止于 Repo 接口，不含 d
 
 ## 标准 CRUD proto
 
-`gen proto <app> --all` 为 service app 中没有对应 proto service 的 Repo 自动生成的契约：端点按 API 规范命名，带 `// repo:` 注解；按 proto service 判定是否已存在，create-only，已有 proto 不改写。**避免**：模板 proto。
+`gen proto <app> --all` 为 service / admin 应用中没有对应 proto service 的 Repo 自动生成的契约：端点按 API 规范命名，带 `// repo:` 注解；按 proto service 判定是否已存在，create-only，已有 proto 不改写。**避免**：模板 proto。
 
 ## 批量
 

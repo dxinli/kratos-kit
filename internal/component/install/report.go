@@ -78,6 +78,9 @@ func (r *run) check(changes *changes, manifests []component.Manifest) error {
 			drifts = append(drifts, fmt.Sprintf("component %q misses files: %s", manifest.Name, strings.Join(missing, ", ")))
 		}
 		for _, seam := range manifest.Seams {
+			if !seam.AppliesTo(r.opts.App.Layer) {
+				continue
+			}
 			fragment, err := r.seamFragment(manifest, seam)
 			if err != nil || fragment == "" {
 				continue

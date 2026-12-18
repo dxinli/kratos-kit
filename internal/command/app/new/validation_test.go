@@ -2,6 +2,7 @@ package new_test
 
 import (
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/dxinli/kratos-kit/internal/command/app/internal/apptest"
@@ -16,16 +17,23 @@ func TestNewRequiresExactlyOneLayer(t *testing.T) {
 			t.Fatal("exit code = 0, want failure")
 		}
 		apptest.AssertContains(t, stderr, "--service")
+		apptest.AssertContains(t, stderr, "--admin")
 		apptest.AssertContains(t, stderr, "--interface")
 	})
 
-	t.Run("both layers", func(t *testing.T) {
-		_, stderr, code := apptest.Run(t, "new", "demo", "--service", "--interface")
-		if code == 0 {
-			t.Fatal("exit code = 0, want failure")
-		}
-		apptest.AssertContains(t, stderr, "mutually exclusive")
-	})
+	for _, args := range [][]string{
+		{"new", "demo", "--service", "--interface"},
+		{"new", "demo", "--service", "--admin"},
+		{"new", "demo", "--admin", "--interface"},
+	} {
+		t.Run("multiple layers "+strings.Join(args[2:], " "), func(t *testing.T) {
+			_, stderr, code := apptest.Run(t, args...)
+			if code == 0 {
+				t.Fatal("exit code = 0, want failure")
+			}
+			apptest.AssertContains(t, stderr, "mutually exclusive")
+		})
+	}
 }
 
 func TestNewRejectsIrrelevantPortFlags(t *testing.T) {
@@ -35,6 +43,7 @@ func TestNewRejectsIrrelevantPortFlags(t *testing.T) {
 		want string
 	}{
 		{"service with http port", []string{"new", "demo", "--service", "--http-port", "8081"}, "--http-port"},
+		{"admin with http port", []string{"new", "demo", "--admin", "--http-port", "8081"}, "--http-port"},
 		{"interface with grpc port", []string{"new", "demo", "--interface", "--grpc-port", "9001"}, "--grpc-port"},
 	}
 	for _, tc := range cases {
@@ -72,6 +81,19 @@ func TestAppNewConfValidationRules(t *testing.T) {
 	}{
 		{
 			layer: layerService,
+			fields: []string{
+				"package demo.conf.v1;",
+				"Server server = 1 [(buf.validate.field).required = true];",
+				"// kratos-kit:bootstrap-data",
+				"ServerGRPC grpc = 1 [(buf.validate.field).required = true];",
+				"string address = 2 [(buf.validate.field).string.min_len = 1];",
+				"// kratos-kit:conf-messages",
+				"// kratos-kit:conf-imports",
+			},
+			absent: []string{"Database", "max_open_conns", "driver", "Data data = 2", "message Data"},
+		},
+		{
+			layer: layerAdmin,
 			fields: []string{
 				"package demo.conf.v1;",
 				"Server server = 1 [(buf.validate.field).required = true];",
@@ -147,6 +169,25 @@ func TestAppNewServerMatchesReferenceShape(t *testing.T) {
 			notWanted: []string{"bootstrap != nil", "conf.Duration"},
 		},
 		{
+			layer: layerAdmin,
+			file:  "internal/server/grpc.go",
+			want: []string{
+				"func NewGRPCServer(",
+				"c *conf.Server,",
+				"svc *service.DemoService,",
+				"// kratos-kit:server-params",
+				"gc := c.GetGrpc()",
+				"gc.GRPCTimeout()",
+				"grpc.Address(gc.Address)",
+				"grpc.Network(gc.Network)",
+				"grpc.Timeout(timeout)",
+				"recovery.Recovery()",
+				"validationMiddleware()",
+				"v1.RegisterDemoServer(srv, svc)",
+			},
+			notWanted: []string{"bootstrap != nil", "conf.Duration"},
+		},
+		{
 			layer: layerInterface,
 			file:  "internal/server/http.go",
 			want: []string{
@@ -185,7 +226,7 @@ func TestAppNewServerMatchesReferenceShape(t *testing.T) {
 			apptest.AssertContains(t, validation, "protovalidate.Validate(msg)")
 
 			helpers := apptest.MustRead(t, filepath.Join(root, "app", tc.layer, "demo", "internal", "conf", "helpers.go"))
-			if tc.layer == layerService {
+			if tc.layer != layerInterface {
 				apptest.AssertContains(t, helpers, "func (s *ServerGRPC) GRPCTimeout() (time.Duration, error) {")
 				apptest.AssertNotContains(t, helpers, "ConnLifetime")
 				apptest.AssertNotContains(t, helpers, "Database")
@@ -209,6 +250,11 @@ func TestAppNewWireComposition(t *testing.T) {
 	}{
 		{
 			layer:          layerService,
+			newApp:         "func newApp(logger *slog.Logger, gs *kgrpc.Server, _ *data.Data) *kratos.App {",
+			serverProvider: "NewGRPCServer,",
+		},
+		{
+			layer:          layerAdmin,
 			newApp:         "func newApp(logger *slog.Logger, gs *kgrpc.Server, _ *data.Data) *kratos.App {",
 			serverProvider: "NewGRPCServer,",
 		},

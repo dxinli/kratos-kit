@@ -546,3 +546,38 @@ func TestGenDataRejectsFlagCombination(t *testing.T) {
 		}
 	}
 }
+
+// TestGenDataAdminAppRunsTableMode proves admin apps run the same
+// migrations-driven table generation as service apps under app/admin/<name>.
+func TestGenDataAdminAppRunsTableMode(t *testing.T) {
+	root := genFixtureApp(t)
+	metaPath := filepath.Join(root, "kratos-kit.toml")
+	genWriteFile(t, root, "kratos-kit.toml", strings.Replace(
+		genReadFile(t, metaPath), `layer = "service"`, `layer = "admin"`, 1))
+	if err := os.MkdirAll(filepath.Join(root, "app", "admin"), 0o755); err != nil {
+		t.Fatalf("mkdir app/admin: %v", err)
+	}
+	if err := os.Rename(filepath.Join(root, "app", "service", "fulfillment"),
+		filepath.Join(root, "app", "admin", "fulfillment")); err != nil {
+		t.Fatalf("move app to app/admin: %v", err)
+	}
+
+	fake := &genFakeRunner{t: t}
+	stdout, stderr, code := runGenWith(t, fake, root, "data", "fulfillment", "--all")
+	if code != 0 {
+		t.Fatalf("gen data admin exit code = %d; stdout:\n%s\nstderr:\n%s", code, stdout, stderr)
+	}
+	if want := (tool.Request{ProjectRoot: root, AppDir: "app/admin/fulfillment"}); !reflect.DeepEqual(fake.requests[0], want) {
+		t.Errorf("request = %#v, want %#v", fake.requests[0], want)
+	}
+	appDir := filepath.Join(root, "app", "admin", "fulfillment")
+	for _, rel := range []string{
+		"internal/data/queries/stores.sql",
+		"internal/data/stores.go",
+		"internal/biz/repo.go",
+	} {
+		if _, err := os.Stat(filepath.Join(appDir, filepath.FromSlash(rel))); err != nil {
+			t.Errorf("expected %s after admin gen data: %v", rel, err)
+		}
+	}
+}

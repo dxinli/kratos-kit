@@ -229,7 +229,7 @@ func checkRegistry(rec meta.Record, root string, catalog component.Catalog, stde
 	// A directory under a layer that the registry does not describe is
 	// drift even when its name is registered under the other layer: the
 	// path must agree, not just the name.
-	for _, layer := range []string{apppath.Service, apppath.Interface} {
+	for _, layer := range apppath.Layers() {
 		dir := filepath.Join(root, "app", layer)
 		entries, err := os.ReadDir(dir)
 		if err != nil {

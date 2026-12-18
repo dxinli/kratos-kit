@@ -90,13 +90,13 @@ func TestEmbeddedCatalogManifestsAreValid(t *testing.T) {
 		generator  string
 		fieldCount int
 	}{
-		"postgres":    {"data", []string{"service"}, nil, "", 1},
-		"sqlc":        {"codegen", []string{"service"}, []string{"postgres"}, "data", 0},
-		"redis":       {"data", []string{"service", "interface"}, nil, "", 1},
+		"postgres":    {"data", []string{"service", "admin"}, nil, "", 1},
+		"sqlc":        {"codegen", []string{"service", "admin"}, []string{"postgres"}, "data", 0},
+		"redis":       {"data", []string{"service", "admin", "interface"}, nil, "", 1},
 		"grpc-client": {"client", []string{"interface"}, nil, "", 1},
-		"auth":        {"contrib", []string{"service", "interface"}, nil, "", 1},
-		"logging":     {"contrib", []string{"service", "interface"}, nil, "", 0},
-		"tracing":     {"contrib", []string{"service", "interface"}, nil, "", 1},
+		"auth":        {"contrib", []string{"service", "admin", "interface"}, nil, "", 1},
+		"logging":     {"contrib", []string{"service", "admin", "interface"}, nil, "", 0},
+		"tracing":     {"contrib", []string{"service", "admin", "interface"}, nil, "", 1},
 	}
 	for name, expect := range want {
 		m, err := catalog.Manifest(name)

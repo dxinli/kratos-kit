@@ -2,7 +2,7 @@
 schema = 1
 name = "logging"
 category = "contrib"
-layers = ["service", "interface"]
+layers = ["service", "admin", "interface"]
 requires = []
 description = "Kratos server logging middleware using the application slog logger."
 generator = ""
@@ -10,8 +10,8 @@ files = [
   { src = "files/internal/server/logging.go.tmpl", dst = "internal/server/logging.go" },
 ]
 seams = [
-  { target = "internal/server/grpc.go", marker = "server-params", template = "seams/server-params.txt.tmpl", layers = ["service"] },
+  { target = "internal/server/grpc.go", marker = "server-params", template = "seams/server-params.txt.tmpl", layers = ["service", "admin"] },
   { target = "internal/server/http.go", marker = "server-params", template = "seams/server-params.txt.tmpl", layers = ["interface"] },
-  { target = "internal/server/grpc.go", marker = "middleware-logging", template = "seams/middleware.txt.tmpl", layers = ["service"] },
+  { target = "internal/server/grpc.go", marker = "middleware-logging", template = "seams/middleware.txt.tmpl", layers = ["service", "admin"] },
   { target = "internal/server/http.go", marker = "middleware-logging", template = "seams/middleware.txt.tmpl", layers = ["interface"] },
 ]

@@ -7,7 +7,7 @@ file 0644 README.md "# golden-project\n\nThis project is a Kratos layout.\n"
 dir api
 file 0644 api/README.md "# api\n\n对外契约按服务分布在 `api/<svc>/v1/`，只放 `.proto` 与生成的 Go；由 `kratos-kit app new` / `gen proto` / `gen api` 生成。\n"
 dir app
-file 0644 app/README.md "# app\n\n应用按类型分布在 `app/<layer>/<svc>/`：`service` 是只开 gRPC 的领域服务，`interface` 是只暴露 HTTP 的接入层。\n用 `kratos-kit app new <name> --service|--interface` 生成骨架。\n"
+file 0644 app/README.md "# app\n\n应用按类型分布在 `app/<layer>/<svc>/`：`service` 与 `admin` 是只开 gRPC 的领域服务，`interface` 是只暴露 HTTP 的接入层。\n用 `kratos-kit app new <name> --service|--admin|--interface` 生成骨架；`admin` 的骨架、端口与组件能力与 `service` 一致，仅输出到 `app/admin/<svc>`。\n"
 dir assets
 file 0644 assets/logo.bin "\x89PNG\x00\x01\x02"
 file 0644 buf.gen.yaml "version: v2\nplugins:\n  - local: protoc-gen-openapiv2\n    out: docs/openapi\n    opt:\n      - title=golden-project-api\n"

@@ -173,7 +173,7 @@ func TestValidateRejectsBadCategory(t *testing.T) {
 }
 
 // TestValidateRejectsBadLayers pins the layer vocabulary: layers must be a
-// non-empty subset of service/interface.
+// non-empty subset of service/admin/interface.
 func TestValidateRejectsBadLayers(t *testing.T) {
 	cases := []struct {
 		name   string

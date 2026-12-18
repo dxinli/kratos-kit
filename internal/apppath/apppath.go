@@ -19,9 +19,16 @@ type Layer string
 const (
 	// Service is the gRPC service application layer.
 	Service = "service"
+	// Admin is the gRPC admin application layer. It shares the service
+	// template and behaviour, differing only in its output directory and
+	// metadata layer.
+	Admin = "admin"
 	// Interface is the HTTP interface application layer.
 	Interface = "interface"
 )
+
+// Layers lists the application layers kit manages in display order.
+func Layers() []string { return []string{Service, Admin, Interface} }
 
 // AppPaths derives an application's output paths and transport facts from its
 // layer and name.
@@ -52,9 +59,18 @@ func (p AppPaths) ComposeFile() string {
 	return path.Join("deploy", "compose", "services", p.Name+".yml")
 }
 
+// TemplateLayer is the template tree a layer renders from. Admin reuses the
+// service tree; only the output directory and rendered Layer value differ.
+func (p AppPaths) TemplateLayer() string {
+	if p.Layer == Admin {
+		return Service
+	}
+	return string(p.Layer)
+}
+
 // ComposeTemplate is the embedded app template path for the layer's Compose fragment.
 func (p AppPaths) ComposeTemplate() string {
-	return path.Join("compose", string(p.Layer)+".yml.tmpl")
+	return path.Join("compose", p.TemplateLayer()+".yml.tmpl")
 }
 
 // DockerFile is the application's Dockerfile.
@@ -62,19 +78,26 @@ func (p AppPaths) DockerFile() string { return path.Join("deploy", "docker", p.N
 
 // DockerTemplate is the embedded app template path for the layer's Dockerfile.
 func (p AppPaths) DockerTemplate() string {
-	return path.Join("docker", string(p.Layer)+".Dockerfile.tmpl")
+	return path.Join("docker", p.TemplateLayer()+".Dockerfile.tmpl")
 }
 
 // IsService reports whether the application is a service layer app.
 func (p AppPaths) IsService() bool { return p.Layer == Service }
 
+// IsAdmin reports whether the application is an admin layer app.
+func (p AppPaths) IsAdmin() bool { return p.Layer == Admin }
+
 // IsInterface reports whether the application is an interface layer app.
 func (p AppPaths) IsInterface() bool { return p.Layer == Interface }
 
-// Port returns the layer's listening port: gRPC for services, HTTP for
-// interface applications.
+// IsDomain reports whether the application is a gRPC domain service layer
+// (service or admin).
+func (p AppPaths) IsDomain() bool { return p.IsService() || p.IsAdmin() }
+
+// Port returns the layer's listening port: gRPC for service and admin apps,
+// HTTP for interface applications.
 func (p AppPaths) Port(grpcPort, httpPort int) int {
-	if p.IsService() {
+	if p.IsDomain() {
 		return grpcPort
 	}
 	return httpPort
@@ -100,13 +123,10 @@ func CheckAvailable(root, name string) error {
 
 // OutputRoots lists every path that must be absent before generating name.
 func OutputRoots(name string) []string {
-	service := NewAppPaths(Service, name)
-	interfaceApp := NewAppPaths(Interface, name)
-	return []string{
-		service.AppDir(),
-		interfaceApp.AppDir(),
-		service.APIDir(),
-		service.ComposeFile(),
-		service.DockerFile(),
+	roots := make([]string, 0, len(Layers())+3)
+	for _, layer := range Layers() {
+		roots = append(roots, NewAppPaths(Layer(layer), name).AppDir())
 	}
+	base := NewAppPaths(Service, name)
+	return append(roots, base.APIDir(), base.ComposeFile(), base.DockerFile())
 }

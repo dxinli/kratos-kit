@@ -143,3 +143,59 @@ func TestComponentAddIdempotent(t *testing.T) {
 		t.Errorf("repeated install duplicated the metadata entry:\n%s", metadata)
 	}
 }
+
+// TestComponentAddAdminUsesServiceComponents proves the admin layer shares
+// the service component matrix: data, codegen and middleware components
+// install into app/admin/<name>, resolve admin-relative conf imports and patch
+// the gRPC server seams.
+func TestComponentAddAdminUsesServiceComponents(t *testing.T) {
+	root := apptest.NewTestProject(t, "github.com/example/demo-project")
+	apptest.WriteFile(t, root, "buf.yaml", "version: v2\nmodules:\n  - path: app\n")
+	runner := &apptest.FakeToolRunner{T: t, WriteArtifacts: true}
+	catalog := &component.EmbeddedCatalog{}
+	if _, stderr, code := apptest.RunWithCatalog(t, runner, catalog, "new", "demo", "--admin"); code != 0 {
+		t.Fatalf("app new exit code = %d; stderr:\n%s", code, stderr)
+	}
+	if _, stderr, code := apptest.RunWithCatalog(t, runner, catalog,
+		"component", "add", "demo", "postgres", "sqlc", "logging"); code != 0 {
+		t.Fatalf("component add exit code = %d; stderr:\n%s", code, stderr)
+	}
+
+	dir := filepath.Join(root, "app", "admin", "demo")
+	for _, rel := range []string{
+		"sqlc.yaml",
+		"migrations/00001_init.sql",
+		"internal/data/postgres.go",
+		"internal/conf/conf_postgres.proto",
+		"internal/server/logging.go",
+	} {
+		if _, err := os.Stat(filepath.Join(dir, filepath.FromSlash(rel))); err != nil {
+			t.Errorf("missing %s after admin install: %v", rel, err)
+		}
+	}
+	shared, err := os.ReadFile(filepath.Join(dir, "internal", "conf", "conf.proto"))
+	if err != nil {
+		t.Fatalf("read conf.proto: %v", err)
+	}
+	for _, want := range []string{
+		`import "admin/demo/internal/conf/conf_postgres.proto";`,
+		"Data data = 2 [(buf.validate.field).required = true];",
+		"Database database = 1 [(buf.validate.field).required = true];",
+	} {
+		if !strings.Contains(string(shared), want) {
+			t.Errorf("conf.proto lacks %q:\n%s", want, shared)
+		}
+	}
+	grpc, err := os.ReadFile(filepath.Join(dir, "internal", "server", "grpc.go"))
+	if err != nil {
+		t.Fatalf("read grpc.go: %v", err)
+	}
+	for _, want := range []string{"loggingMiddleware(logger),", "logger *slog.Logger,"} {
+		if !strings.Contains(string(grpc), want) {
+			t.Errorf("grpc.go lacks %q:\n%s", want, grpc)
+		}
+	}
+	if _, stderr, code := apptest.RunWithCatalog(t, runner, catalog, "list", "--check"); code != 0 {
+		t.Fatalf("list --check after admin install = %d, want 0; stderr:\n%s", code, stderr)
+	}
+}
