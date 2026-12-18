@@ -36,14 +36,22 @@ func init() {
 // newApp 组装进程；服务层是 gRPC-only（健康检查用内置 grpc.health.v1）。
 //
 // 它消费 Data，让 data.ProviderSet 在骨架期就进入 wire 图，无需占位 Repo。
-func newApp(logger *slog.Logger, gs *kgrpc.Server, _ *data.Data) *kratos.App {
+func newApp(
+	logger *slog.Logger,
+	gs *kgrpc.Server,
+	_ *data.Data,
+	// kratos-kit:app-params
+) *kratos.App {
 	return kratos.New(
 		kratos.ID(id),
 		kratos.Name(Name),
 		kratos.Version(Version),
 		kratos.Metadata(map[string]string{}),
 		kratos.Logger(logger),
-		kratos.Server(gs),
+		kratos.Server(
+			gs,
+			// kratos-kit:app-servers
+		),
 	)
 }
 

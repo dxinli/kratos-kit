@@ -221,8 +221,21 @@ import (
 	kgrpc "github.com/go-kratos/kratos/v3/transport/grpc"
 )
 
-func newApp(logger *slog.Logger, gs *kgrpc.Server, _ *data.Data) *kratos.App {
-	return kratos.New(kratos.ID("fulfillment"), kratos.Name("fulfillment"), kratos.Logger(logger), kratos.Server(gs))
+func newApp(
+	logger *slog.Logger,
+	gs *kgrpc.Server,
+	_ *data.Data,
+	// kratos-kit:app-params
+) *kratos.App {
+	return kratos.New(
+		kratos.ID("fulfillment"),
+		kratos.Name("fulfillment"),
+		kratos.Logger(logger),
+		kratos.Server(
+			gs,
+			// kratos-kit:app-servers
+		),
+	)
 }
 
 func main() {
