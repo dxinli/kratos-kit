@@ -154,7 +154,7 @@ kratos-kit gen api <app> \
 - `conf.proto`：
   - `Bootstrap { Server server = 1; }`；`Server` 按层是扁平 `ServerGRPC` / `ServerHTTP`。`app new` 不写 `Data` 消息、`Data data = 2` 或 `Clients`。
   - 共享文件带 `// kratos-kit:conf-imports`、`// kratos-kit:bootstrap-data`、`// kratos-kit:bootstrap-fields`、`// kratos-kit:conf-messages` 标记；两层都有 `bootstrap-fields`，组件（如 auth / tracing / grpc-client）可追加自己的 `Bootstrap` 字段；`conf-messages` 是共享消息的插入点，骨架期没有 Data 类型。
-  - 首个声明 `Data` 字段的数据组件（postgres / redis）安装时，kit 在 `conf-messages` 处创建 `message Data { // kratos-kit:conf-fields }`，在 `bootstrap-data` 处写入 `Data data = 2 [(buf.validate.field).required = true]`，随后写入该组件的字段与 `config.yaml` 的 `data:` 段；后续数据组件只追加字段。interface 的 `Clients` 由 `grpc-client` 组件作为 `Bootstrap` 字段 3 添加，config 仍是根级 `clients:`。
+  - 首个声明 `Data` 字段的数据组件（postgres / redis / rocketmq）安装时，kit 在 `conf-messages` 处创建 `message Data { // kratos-kit:conf-fields }`，在 `bootstrap-data` 处写入 `Data data = 2 [(buf.validate.field).required = true]`，随后写入该组件的字段与 `config.yaml` 的 `data:` 段；后续数据组件只追加字段。interface 的 `Clients` 由 `grpc-client` 组件作为 `Bootstrap` 字段 3 添加，config 仍是根级 `clients:`。
   - 消息形状与 `app new` 骨架模板一致（`Data` 字段与配置段由组件补齐）；`Bootstrap.Validate()` 用 protovalidate；CEL 规则由组件安装时添加。
   - 配置段与字段同源：没有数据组件时 `Bootstrap` 不引用 `Data`，`config.yaml` 也没有 `data:`；首个数据组件同时创建消息、字段与 `data:` 段。启动参数校验全部由 `Bootstrap.Validate()` 的 protovalidate 规则完成：`Data data = 2` 与组件消息字段标 `required = true`，字段值用 proto 规则；缺少 `data:` 段时启动即报校验错误。生成代码（`data-init` 片段、组件的构造函数、下游适配器）不手写 nil / 空值校验，直接使用校验后的配置。
 - `configs/config.yaml`：只含 `server`；不含 `data`。数据配置由组件安装。
@@ -219,7 +219,7 @@ Kratos contrib 继续按同一机制加入（registry、metrics、auth 的更多
 
 - 依赖按 DAG 自动解析；`sqlc` 自动带 `postgres`；循环依赖报错。
 - 组件名在单个 app 内唯一；v1 只有内置组件，不允许与内置同名；外部组件启用后才评估 `--replace`。
-- 层限制：`postgres` / `sqlc` 只允许 service；`grpc-client` 只允许 interface；`redis`、`logging`、`tracing`、`auth` 两层都可以。装配缝可声明 `layers`，只在本层安装；未声明表示组件允许的所有层。违反时报错。
+- 层限制：`postgres` / `sqlc` / `rocketmq` 只允许 service；`grpc-client` 只允许 interface；`redis`、`logging`、`tracing`、`auth` 两层都可以。装配缝可声明 `layers`，只在本层安装；未声明表示组件允许的所有层。违反时报错。
 - 安装状态：
   1. 元数据有、文件与装配缝齐全：幂等空操作。
   2. 元数据有、部分缺失：只补缺失项；已存在文件（包括手改过的）不覆盖。

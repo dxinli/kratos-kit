@@ -1,0 +1,9 @@
+  rocketmq:
+    # 真实环境变量是 {{.EnvPrefix}}_DATA_ROCKETMQ_ENDPOINT、
+    # {{.EnvPrefix}}_DATA_ROCKETMQ_ACCESS_KEY、{{.EnvPrefix}}_DATA_ROCKETMQ_ACCESS_SECRET、
+    # {{.EnvPrefix}}_DATA_ROCKETMQ_NAMESPACE（前缀 {{.EnvPrefix}}_DATA_ROCKETMQ_*）；
+    # env source 去掉前缀后成为根 key DATA_ROCKETMQ_*，下面的占位符按这些 key 取值。
+    endpoint: "{{"${"}}DATA_ROCKETMQ_ENDPOINT:127.0.0.1:8081}"
+    access_key: "{{"${"}}DATA_ROCKETMQ_ACCESS_KEY:}"
+    access_secret: "{{"${"}}DATA_ROCKETMQ_ACCESS_SECRET:}"
+    namespace: "{{"${"}}DATA_ROCKETMQ_NAMESPACE:}"
