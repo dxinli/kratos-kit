@@ -4,7 +4,7 @@
 
 ## 应用层（layer）
 
-Kratos 的应用类型分类：`interface`、`service`、`admin`、`job`、`task`。`app/<layer>/<svc>` 的第一级目录；本项目当前使用 `interface` 与 `service`。
+Kratos 的应用类型分类：`interface`、`service`、`admin`、`job`、`task`。`app/<layer>/<svc>` 的第一级目录；本项目当前使用 `interface`、`service`、`admin`。`admin` 与 `service` 共用 `kratos-kit app new <name> --service` 生成的 gRPC 领域骨架（目录沿用 `app/service/<svc>`，元数据 `layer` 同为 `service`），按职责区分：`admin` 面向运营侧，通常数据权限更高、隔离要求更高。
 
 ## 下游
 
