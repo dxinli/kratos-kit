@@ -57,10 +57,10 @@
 
 ### 1.6 kratos-kit 使用约束
 
-- **ARCH-kit-01**：新增应用只经 `kratos-kit app new <name> --service|--interface` 生成；`service` 与 `admin` 均使用 `--service`（`admin` 无独立参数或目录，按运营职责与 `service` 区分），接入层使用 `--interface`；禁止手工新建或复制应用目录。
+- **ARCH-kit-01**：新增应用只经 `kratos-kit app new <name> --service|--admin|--interface` 生成；领域服务 `service` 用 `--service`、`admin` 用 `--admin`（目录 `app/admin/<name>`，其余与 `service` 一致），接入层用 `--interface`；禁止手工新建或复制应用目录。
 - **ARCH-kit-02**：安装组件前必须先用 `kratos-kit app component list` 核对组件名、允许层、requires 与 generator，并用 `kratos-kit app component list <app>` 确认已装状态；组件只经 `kratos-kit app component add <app> <component>...` 安装，不手工修改 conf/config/装配缝或绕过层限制。
 - **ARCH-kit-03**：已有组件文件但未登记时先运行 `kratos-kit app list --check` 确认漂移，再按提示用 `kratos-kit app component add <app> <component> --adopt` 登记并补装配缝；不手工编辑 `kratos-kit.toml`（元数据写入约束见 TOOL-07）。
-- **ARCH-kit-04**：代码骨架生成顺序：表模式先安装 `sqlc`（自动带 `postgres`）再 `kratos-kit gen data <app> --all|--table <t>...`；下游模式先安装 `grpc-client` 再 `gen data <app> --downstream <app>.<RpcService>`；标准 CRUD proto 先用 `kratos-kit gen proto <app>`，再用 `kratos-kit gen api <app>`；`gen proto` 不运行 buf/wire；interface 的 proto 手写，不经 `gen proto`；`admin` 走 `service` 的同一条流程。
+- **ARCH-kit-04**：代码骨架生成顺序：表模式先安装 `sqlc`（自动带 `postgres`）再 `kratos-kit gen data <app> --all|--table <t>...`；下游模式先安装 `grpc-client` 再 `gen data <app> --downstream <app>.<RpcService>`；标准 CRUD proto 先用 `kratos-kit gen proto <app>`，再用 `kratos-kit gen api <app>`；`gen proto` 不运行 buf/wire；interface 的 proto 手写，不经 `gen proto`；`admin` 与 `service` 走同一条流程。
 - **ARCH-kit-05**：结构性变更完成后用 `kratos-kit app list --check` 校验登记表与文件系统一致；生成/安装命令的 `--dry-run` 与 `--check` 互斥，`--adopt` 只登记已有文件、不重写叶子文件。
 
 ## 2 API 约束

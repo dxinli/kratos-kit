@@ -25,6 +25,12 @@ func TestNewRunnerRequestAndSteps(t *testing.T) {
 			port:     "9000",
 		},
 		{
+			layer:    layerAdmin,
+			appDir:   "app/admin/order-api",
+			confPath: "app/admin/order-api/internal/conf",
+			port:     "9000",
+		},
+		{
 			layer:    layerInterface,
 			appDir:   "app/interface/order-api",
 			confPath: "app/interface/order-api/internal/conf",
@@ -98,6 +104,13 @@ func TestNewGeneratesArtifactsAndSummary(t *testing.T) {
 			port:      "9000",
 		},
 		{
+			layer:     layerAdmin,
+			appDir:    "app/admin/demo",
+			transport: "demo_grpc.pb.go",
+			content:   "// grpc\n",
+			port:      "9000",
+		},
+		{
 			layer:     layerInterface,
 			appDir:    "app/interface/demo",
 			transport: "demo_http.pb.go",
@@ -147,7 +160,7 @@ func TestNewGeneratesArtifactsAndSummary(t *testing.T) {
 				assertMissing(t, root, "app/interface/demo/migrations")
 				return
 			}
-			assertMissing(t, root, "app/service/demo/migrations")
+			assertMissing(t, root, tc.appDir+"/migrations")
 		})
 	}
 }
@@ -157,11 +170,9 @@ func TestNewGeneratesArtifactsAndSummary(t *testing.T) {
 // pre-existing sibling app of the other layer proves rollback only removes this
 // run's output.
 func TestNewRollsBackWhenRunnerFails(t *testing.T) {
-	for _, layer := range []string{layerService, layerInterface} {
-		sibling := layerInterface
-		if layer == layerInterface {
-			sibling = layerService
-		}
+	layers := []string{layerService, layerAdmin, layerInterface}
+	for i, layer := range layers {
+		sibling := layers[(i+1)%len(layers)]
 		t.Run(layer, func(t *testing.T) {
 			for _, step := range []string{"preflight", "conf", "api", "tidy", "wire"} {
 				t.Run(step, func(t *testing.T) {

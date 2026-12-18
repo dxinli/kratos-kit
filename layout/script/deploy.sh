@@ -58,11 +58,11 @@ explicit_dsn_set() {
   [ -n "${!var:-}" ]
 }
 
-# service app 的 DSN：显式 <APP>_DATABASE_DSN 优先，否则由 POSTGRES_* 派生。
+# service / admin app 的 DSN：显式 <APP>_DATABASE_DSN 优先，否则由 POSTGRES_* 派生。
 app_dsn() {
   local app="$1" dir="$2" var
   case "$dir" in
-    "$root"/app/service/*) ;;
+    "$root"/app/service/*|"$root"/app/admin/*) ;;
     *) return 0 ;;
   esac
   var="$(app_dsn_var "$app")"
@@ -73,6 +73,18 @@ app_dsn() {
   if [ -n "${POSTGRES_USER:-}" ] && [ -n "${POSTGRES_HOST_PORT:-}" ]; then
     printf 'postgres://%s:%s@127.0.0.1:%s/%s?sslmode=disable' \
       "$POSTGRES_USER" "${POSTGRES_PASSWORD:-}" "$POSTGRES_HOST_PORT" "$(db_name_for "$app")"
+  fi
+}
+
+# 按应用名解析目录：应用名全局唯一，按 service / admin 查找。
+app_dir_for() {
+  local name="$1"
+  if [ -d "$root/app/service/$name" ]; then
+    printf '%s' "$root/app/service/$name"
+  elif [ -d "$root/app/admin/$name" ]; then
+    printf '%s' "$root/app/admin/$name"
+  else
+    printf '%s' "$root/app/service/$name"
   fi
 }
 
@@ -141,9 +153,10 @@ cmd_migrate() {
     migrate_one "$app" "$dir" "$compose" "$goose" "$env_file"
     return
   fi
-  local name
+  local name dir
   for name in ${MIGRATING_APPS:-}; do
-    migrate_one "$name" "$root/app/service/$name" "$compose" "$goose" "$env_file"
+    dir="$(app_dir_for "$name")"
+    migrate_one "$name" "$dir" "$compose" "$goose" "$env_file"
   done
 }
 
@@ -164,9 +177,10 @@ cmd_test_integration() {
     "${compose_cmd[@]}" up -d --wait postgres
   fi
 
-  local goose="${GOOSE:-go tool goose}" env_file="${ENV_FILE:-}" dsn
+  local goose="${GOOSE:-go tool goose}" env_file="${ENV_FILE:-}" dsn dir
   for app in ${MIGRATING_APPS:-}; do
-    migrate_one "$app" "$root/app/service/$app" "$compose" "$goose" "$env_file"
+    dir="$(app_dir_for "$app")"
+    migrate_one "$app" "$dir" "$compose" "$goose" "$env_file"
   done
 
   if [ -z "${APP_DIRS:-}" ]; then
@@ -176,7 +190,8 @@ cmd_test_integration() {
 
   env_args=()
   for app in ${SERVICE_APPS:-}; do
-    dsn="$(app_dsn "$app" "$root/app/service/$app")"
+    dir="$(app_dir_for "$app")"
+    dsn="$(app_dsn "$app" "$dir")"
     if [ -n "$dsn" ]; then
       env_args+=("$(app_dsn_var "$app")=$dsn")
     fi

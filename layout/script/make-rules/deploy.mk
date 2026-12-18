@@ -7,8 +7,9 @@ COMPOSE_FILE ?= deploy/compose/docker-compose.dev.yml
 COMPOSE_ENV := $(if $(wildcard $(ENV_FILE)),--env-file $(ENV_FILE),)
 COMPOSE := docker compose $(COMPOSE_ENV) -f $(COMPOSE_FILE)
 
-SERVICE_APPS := $(notdir $(patsubst %/,%,$(filter $(ROOT_DIR)/app/service/%,$(APP_DIRS))))
-MIGRATING_APPS := $(foreach a,$(SERVICE_APPS),$(if $(wildcard $(ROOT_DIR)/app/service/$(a)/migrations),$(a)))
+# 领域服务（service / admin）同形态；admin 同样拥有 migrations。
+SERVICE_APPS := $(notdir $(patsubst %/,%,$(filter $(ROOT_DIR)/app/service/% $(ROOT_DIR)/app/admin/%,$(APP_DIRS))))
+MIGRATING_APPS := $(strip $(foreach a,$(SERVICE_APPS),$(if $(wildcard $(call APP_DIR_FOR,$(a))migrations),$(a))))
 
 DEPLOY_SCRIPT := $(ROOT_DIR)/script/deploy.sh
 

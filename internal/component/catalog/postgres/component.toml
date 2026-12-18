@@ -2,7 +2,7 @@
 schema = 1
 name = "postgres"
 category = "data"
-layers = ["service"]
+layers = ["service", "admin"]
 requires = []
 description = "Postgres integration: pgx data assembly and the Database config message."
 generator = ""

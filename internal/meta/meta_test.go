@@ -358,3 +358,13 @@ commit = "abc123"
 		t.Fatal("unknown component key parsed, want rejection")
 	}
 }
+
+func TestParseAcceptsAdminLayer(t *testing.T) {
+	rec, err := ParseBytes([]byte("schema = 1\n\n[project]\nname = \"x\"\n\n[[app]]\nname = \"ops\"\nlayer = \"admin\"\nport = 9000\nimage = \"x/ops\"\n"))
+	if err != nil {
+		t.Fatalf("parse admin app: %v", err)
+	}
+	if len(rec.Apps) != 1 || rec.Apps[0].Layer != "admin" {
+		t.Fatalf("record = %#v, want one admin app", rec)
+	}
+}

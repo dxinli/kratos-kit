@@ -67,6 +67,29 @@ func TestBuildPlanOverlaysLayerAndRendersPaths(t *testing.T) {
 	}
 }
 
+func TestBuildPlanAdminReusesServiceTemplates(t *testing.T) {
+	plan, err := buildPlan(testTemplateFS(), testTemplateData(layerAdmin))
+	if err != nil {
+		t.Fatalf("buildPlan: %v", err)
+	}
+
+	want := map[string]string{
+		"app/admin/demo/note.txt":          "service demo",
+		"api/demo/v1/demo.proto":           "package demo.v1;\n",
+		"deploy/compose/services/demo.yml": "services:\n  demo:\n    image: example/demo:dev\n",
+		"deploy/docker/demo.Dockerfile":    "FROM golang:1.27\nEXPOSE 9000\n",
+	}
+	got := filesOf(plan)
+	for path, content := range want {
+		if got[path] != content {
+			t.Errorf("%s content = %q, want %q", path, got[path], content)
+		}
+	}
+	if len(got) != len(want) {
+		t.Errorf("plan has %d files, want %d: %v", len(got), len(want), got)
+	}
+}
+
 func TestBuildPlanRunsGoFmt(t *testing.T) {
 	fsys := testTemplateFS()
 	fsys["app/base/thing.go.tmpl"] = &fstest.MapFile{Data: []byte("package base\nfunc  Thing( ){}\n")}

@@ -375,3 +375,72 @@ func TestComponentAddRedisInterfaceBuilds(t *testing.T) {
 		t.Fatalf("go build ./... failed after install:\n%s", out)
 	}
 }
+
+// TestComponentAddAdminBuilds installs postgres and logging into a generated
+// admin app with the production runner and proves the admin-relative proto
+// import, gRPC server seams and build all work exactly like service.
+func TestComponentAddAdminBuilds(t *testing.T) {
+	for _, bin := range []string{"buf", "wire", "protoc-gen-go", "protoc-gen-go-grpc"} {
+		if _, err := exec.LookPath(bin); err != nil {
+			t.Skipf("%s is not in PATH; run `make setup` to install the generation tools", bin)
+		}
+	}
+
+	root := t.TempDir()
+	t.Chdir(root)
+	writeFixtureFiles(t, root, "admin")
+
+	if _, err := tool.ResolveWire(root); err != nil {
+		t.Skipf("wire is unavailable: %v; run `make setup`", err)
+	}
+	t.Setenv("GOFLAGS", "-mod=mod")
+	if out, err := runCommand(t, root, "go", "mod", "download", "all"); err != nil {
+		t.Skipf("required module dependencies unavailable (offline module cache?): %v\n%s", err, out)
+	}
+	if out, err := runCommand(t, root, "go", "mod", "tidy"); err != nil {
+		t.Skipf("go mod tidy unavailable (offline module cache?): %v\n%s", err, out)
+	}
+	if out, err := runCommand(t, root, "buf", "dep", "update"); err != nil {
+		t.Skipf("buf dependencies unavailable (offline?): %v\n%s", err, out)
+	}
+
+	if _, stderr, code := apptest.RunWithCatalog(t, tool.NewRunner(), &component.EmbeddedCatalog{},
+		"new", "demo", "--admin"); code != 0 {
+		t.Fatalf("app new exit code = %d, want 0; stderr:\n%s", code, stderr)
+	}
+	stdout, stderr, code := apptest.RunWithCatalog(t, tool.NewRunner(), &component.EmbeddedCatalog{},
+		"component", "add", "demo", "postgres", "logging")
+	if code != 0 {
+		if looksLikeMissingDependencies(stderr) {
+			t.Skipf("required module dependencies unavailable: %s", strings.TrimSpace(stderr))
+		}
+		t.Fatalf("component add exit code = %d, want 0; stdout:\n%s\nstderr:\n%s", code, stdout, stderr)
+	}
+
+	dir := filepath.Join(root, "app", "admin", "demo")
+	shared, err := os.ReadFile(filepath.Join(dir, "internal", "conf", "conf.proto"))
+	if err != nil {
+		t.Fatalf("read conf.proto: %v", err)
+	}
+	for _, want := range []string{
+		"import \"admin/demo/internal/conf/conf_postgres.proto\";",
+		"Database database = 1 [(buf.validate.field).required = true];",
+	} {
+		if !strings.Contains(string(shared), want) {
+			t.Errorf("conf.proto lacks %q after admin install:\n%s", want, shared)
+		}
+	}
+	grpc, err := os.ReadFile(filepath.Join(dir, "internal", "server", "grpc.go"))
+	if err != nil {
+		t.Fatalf("read grpc.go: %v", err)
+	}
+	if !strings.Contains(string(grpc), "loggingMiddleware(logger),") {
+		t.Errorf("grpc.go lacks the logging middleware after admin install:\n%s", grpc)
+	}
+	if out, err := runCommand(t, root, "go", "build", "./..."); err != nil {
+		if looksLikeMissingDependencies(out) {
+			t.Skipf("required module dependencies unavailable: %s", strings.TrimSpace(out))
+		}
+		t.Fatalf("go build ./... failed after admin install:\n%s", out)
+	}
+}

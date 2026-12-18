@@ -1,5 +1,9 @@
 # 应用模板契约
 
+## Update 2026-12-18
+
+应用层新增 `admin`：`app new <name> --admin` 输出到 `app/admin/<name>`，元数据记 `layer = "admin"`。模板目录仍只有 `app/{base,service,interface}`、`compose/{service,interface}`、`docker/{service,interface}`；`admin` 直接复用 `service` 模板树与同名 Compose/Docker 模板，只是输出路径和渲染的 `Layer` 值为 `admin`，因此生成的源码除 `app/admin` 路径与层名外与 `service` 一致。模板变量新增 `IsAdmin`。
+
 ## Update 2026-12-16
 
 `layout/` 只保留工程骨架与工具配置，不再携带参考应用、`api/` 契约与生成 TS：参考应用 `staff` / `fulfillment` 已删除，`project new` 生成的 `api/`、`app/` 仅保留 README 目录说明，应用骨架与契约全部由 `app new` 模板生成（含 `error_reason.proto`）。layout 的 Makefile / CI 在骨架期跳过没有 proto 或 app 的步骤。layout 的 `go.mod` 只承载 Go 版本 / toolchain 与项目级 `tool` 指令及其版本；应用骨架与生成代码直接需要的运行库基线（Kratos v3、grpc、protobuf、protovalidate、genproto API、wire）随 `app new` 发布，由 `app new` 补写缺失的 `require` 到项目 `go.mod`（已有条目保留版本），生成后执行 `go mod tidy` 再跑 wire。组件声明依赖由 `app component add` 按组件清单追加；传递依赖与 direct / indirect 标注由 `go mod tidy` 维护。
