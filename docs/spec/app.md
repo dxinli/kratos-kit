@@ -5,10 +5,11 @@
 ### 输入
 
 - `<name>`、`--service` / `--admin` / `--interface` 三选一、端口参数、`--image-prefix`（默认 module 最后一段）。
-- service 与 admin 只用 `--grpc-port`（默认 9000），interface 只用 `--http-port`（默认 8080）；显式传入无关标志报错。
+- service 与 admin 用 `--grpc-port`（默认 9000），interface 用 `--http-port`（默认 8080）；传入与所选层无关的端口标志报错。
 - `--admin` 复用 `service` 模板与全部生成行为（端口、conf/server/data、Dockerfile、Compose、gRPC 健康检查、组件与 gen 流程都与 service 相同），仅输出目录为 `app/admin/<name>`、元数据 `layer = "admin"`；除 `app/admin` 路径与层名外，生成内容与 service 一致。
 - 项目根为从 cwd 向上最近的 `go.mod` 目录；`Module` 从它读；`EnvPrefix` 由 `<name>` 派生（大写，`-` → `_`）。
 - 应用名全局唯一；目标 `app/<layer>/<name>`、`api/<name>`、`deploy/compose/services/<name>.yml`、`deploy/docker/<name>.Dockerfile` 任一存在即失败。
+- 目标项目必须已有 `kratos-kit.toml`；元数据缺失时报错并提示先执行 `project init`。
 - 不接受组件参数；组件通过 `app component add` 安装。
 
 ### 输出
@@ -30,7 +31,7 @@
 - 本单元编译产物：`internal/conf/conf.pb.go`、`api/<name>/v1/*.pb.go`、`cmd/wire_gen.go`
 - `kratos-kit.toml` 中的 app 条目（components 为空）
 
-依赖与生成顺序：向项目 `go.mod` 补写缺失的应用骨架运行库基线 `require`（已有条目原样保留），然后按 conf → api → `go mod tidy` → wire 顺序生成编译产物；失败时回滚本次创建的文件与 `go.mod` / `go.sum` / 元数据变更。
+写入前先运行工具预检（`buf` 与 `wire` 可用）；随后向项目 `go.mod` 补写缺失的应用骨架运行库基线 `require`（已有条目原样保留），再按 conf → api → `go mod tidy` → wire 顺序生成编译产物。失败时回滚本次创建的文件与 `go.mod` / `go.sum` / 元数据变更。
 
 **不生成**：`Data` / `Database` 配置字段、pgx 数据层、`migrations/`、`sqlc.yaml`、`internal/data/queries/`。这些由 `app component add` 安装。
 
@@ -46,25 +47,26 @@
 
 - `configs/config.yaml`：只含 `server`；不含 `data`。数据配置由组件安装。
 - `internal/conf/helpers.go`：只提供层的 timeout 方法（service / admin `ServerGRPC.GRPCTimeout()`，interface `ServerHTTP.HTTPTimeout()`）；`Database.ConnLifetime()` 由 postgres 组件在 `// kratos-kit:conf-helpers` 标记处追加到同一文件，helper 不按组件拆文件。
-- `internal/server`：从 conf getter 取传输配置，调用层 timeout 方法，错误直接 `panic`；核心中间件固定为 `recovery.Recovery()` → `validationMiddleware()`，`validationMiddleware()` 定义在模板生成的 `internal/server/validation.go`，中间件链里预留 `// kratos-kit:middleware-tracing`、`// kratos-kit:middleware-logging`、`// kratos-kit:middleware-auth` 三个槽位，组件按该顺序插入；构造器是多行签名，参数列表末尾带 `// kratos-kit:server-params`，`server.go` 的 `ProviderSet` 带 `// kratos-kit:server-providers`；不做 nil 兜底分支。interface 的 `/healthz` 用 `srv.HandleFunc` 返回 200。
+- `internal/server`：从 conf getter 取传输配置，调用层 timeout 方法，错误直接 `panic`；中间件链固定为 `recovery.Recovery()` → `middleware-tracing` 槽位 → `middleware-logging` 槽位 → `middleware-auth` 槽位 → `validationMiddleware()`，`validationMiddleware()` 定义在模板生成的 `internal/server/validation.go`。构造器是多行签名，参数列表末尾带 `// kratos-kit:server-params`，`server.go` 的 `ProviderSet` 带 `// kratos-kit:server-providers`；骨架本身不做 nil 兜底分支。interface 的 `/healthz` 用 `srv.HandleFunc` 返回 200。
 - `internal/data/data.go`：最小、与组件无关的装配缝：`Data` 结构体、`NewData`、`Close`、`ProviderSet`；带 `// kratos-kit:data-fields`、`// kratos-kit:data-params`、`// kratos-kit:providers` 等标记；不含 pgx、conf.Data、下游连接。
 - `cmd/wire.go`：`wireApp(*conf.Server, *slog.Logger)`，包含 `server.ProviderSet`、`data.ProviderSet`、`biz.ProviderSet`、`service.ProviderSet`；不传 `*conf.Data`。组件安装时通过标记追加参数。
 - `cmd/main.go`（service / admin）：`newApp` 参数列表带 `// kratos-kit:app-params` 标记、`kratos.Server(...)` 调用内带 `// kratos-kit:app-servers` 标记，供 MQ 等需要进程生命周期的组件把 `transport.Server` 挂入 `kratos.App`；标记之外保持骨架形态。
-- 占位契约：`service <PascalName>` + `rpc Ping(PingRequest) returns (PingResponse)`；`PingRequest` / `PingResponse` 各含 `string msg`，service 回显 `msg`；interface 的 RPC 带 `google.api.http GET /v1/<name>/ping`，service / admin 不带；生成 `proto → server → service → biz` 的最小链路；service 命名为应用名，Go 侧为 `<PascalName>Service` / `<PascalName>Usecase`，文件为 `internal/service/<name>.go` / `internal/biz/<name>.go`，各层都嵌入生成的 `Unimplemented<PascalName>Server`。
+- 占位契约：`service <PascalName>` + `rpc Ping(PingRequest) returns (PingResponse)`；`PingRequest` / `PingResponse` 各含 `string msg`，service 回显 `msg`；interface 的 RPC 带 `google.api.http GET /v1/<name>/ping`，service / admin 不带；生成 `proto → server → service → biz` 的最小链路。Go 侧为 `<PascalName>Service` / `<PascalName>Usecase`，文件为 `internal/service/<name>.go` / `internal/biz/<name>.go`；service 层嵌入生成的 `Unimplemented<PascalName>Server`，biz 不嵌入。
 - 错误契约：生成纯枚举文件 `api/<name>/v1/error_reason.proto`（`enum ErrorReason`，含 `<ENV_PREFIX>_UNSPECIFIED = 0`），只登记客户端会按 reason 分支的业务拒绝；注释按层说明领域服务与接入层（BFF）的错误归属及错误守卫用法，值只增不改名、编号不复用。
 - `Makefile`：`include ../../../Makefile.svc`。
 
 ### 部署与编译产物
 
-- Dockerfile：`deploy/docker/<name>.Dockerfile`，多阶段；构建阶段用 `golang:<go.mod 的 go 版本>`，`CGO_ENABLED=0 go build -trimpath -ldflags "-s -w" -o /out/<name> ./app/<layer>/<name>/cmd`；运行阶段 `alpine:3.20` + `ca-certificates`，service / admin 放 `grpc-health-probe`，interface 装 `curl`；非 root；`EXPOSE` 端口。
+- Dockerfile：`deploy/docker/<name>.Dockerfile`，多阶段；构建阶段用 `golang:<go.mod 的 go 指令主次版本>`，`CGO_ENABLED=0 go build -trimpath -ldflags "-s -w" -o /out/<name> ./app/<layer>/<name>/cmd`；运行阶段 `alpine:3.20` + `ca-certificates`，service / admin 放 `grpc-health-probe` 及其下载依赖，interface 装 `curl`；非 root；`EXPOSE` 端口。
 - Compose 片段：镜像 `<image-prefix>/<name>:dev`，service / admin 用 `<grpc-port>`，interface 用 `<http-port>`，`restart: unless-stopped`，healthcheck 与现有 layout 一致；增加 `build: { context: ../../.., dockerfile: deploy/docker/<name>.Dockerfile }`。
-- 编译产物用项目级 `buf.gen.config.yaml` / `buf.gen.yaml` 加 `--path` 生成，不引入 app 专用 buf 模板；不更新 buf 配置；interface 的 TS/OpenAPI 由 layout 的 `buf.gen.client.yaml` 按 `app/interface/*` 生成。
+- 编译产物用项目级 `buf.gen.config.yaml` / `buf.gen.yaml` 加 `--path` 生成，不引入 app 专用 buf 模板；`app new` 不更新 buf 配置。interface 的 TS/OpenAPI 由 layout 的 `buf.gen.client.yaml` 按 `app/interface/*` 生成。
 
 ### 执行与输出
 
-- 模板先渲染到内存并 gofmt，成功后才写盘；`buf` / `wire` 预检；生成失败删除本次创建的文件/目录。
+- 模板先渲染到内存并 gofmt，成功后才写盘；写入前完成 `buf` / `wire` 预检；任一步失败都回滚本次创建的文件/目录以及 `go.mod` / `go.sum` 改动。
 - 成功后打印 App、Layer、Path、Image、Port、生成物与 Next steps（`make build` / `make run`）；不提示手工维护 `types`。
 - 不自动执行 `make gen`。
+- 不修改 `docs/`、`buf.*.yaml` 或生成项目的其他全局配置；结构性变更完成后，由后续 `app list --check` 验证登记。
 
 ## `app list`
 
@@ -73,7 +75,7 @@
 - `--check`：只读，检查登记表 ↔ 文件系统的结构一致性，任一漂移非零退出：
   - 元数据里的 app 目录不存在；
   - 目录存在但元数据没有登记；
-  - 元数据里的组件缺文件或缺装配缝标记；
+  - 元数据里的组件缺 manifest 声明的文件，或装配缝片段未应用；
   - 元数据引用了组件目录里已不存在的组件；
   - 目录里存在组件的特征文件但元数据没有登记该组件：只报告漂移并提示 `app component add <app> <component> --adopt`，不自动登记。
 - 不比较 `port` / `image` 与 `config.yaml` / Compose 片段里的值。

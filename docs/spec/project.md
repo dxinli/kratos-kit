@@ -11,10 +11,10 @@
 
 ### 输入
 
-- `--layout`（可选；缺省用内建 layout，显式给本地路径或 git URL 时覆盖）。
+- `--layout`（可选；缺省用内建 layout，显式给本地路径或 git URL 时覆盖；本地路径传 `--ref` 报错）。
 - `--module`（必填）。
 - `--name`（默认目标目录名）。
-- `--env-prefix`（默认 name 大写）。
+- `--env-prefix`（默认 name 大写、`-` 改为 `_`）。
 - `--ref`：仅用于外部 git URL layout；内建 layout 或本地路径传 `--ref` 报错。
 
 ### 输出
@@ -40,11 +40,11 @@
 
 ## `project init`
 
-- 输入：可选的 `--layout` / `--ref`；未给 `--layout` 时记录内建 layout。
+- 输入：可选的 `--layout` / `--ref`；未给 `--layout` 时记录内建 layout，此时传 `--ref` 报错。
 - 项目根：从 cwd 向上最近的 `go.mod` 所在目录。
 - 扫描 `app/service/*`、`app/admin/*`、`app/interface/*` 与各 `configs/config.yaml`，写 `kratos-kit.toml`。
 - 端口：从 `configs/config.yaml` 的 `server.grpc.address` / `server.http.address` 取最后一段；缺失时 service / admin 用 9000、interface 用 8080。
-- image：从 `deploy/compose/services/<name>.yml` 的 `image:` 取；缺失时用 `<module 最后一段>/<name>`。
+- image：从 `deploy/compose/services/<name>.yml` 的 `image:` 取；缺失时用 `<module 最后一段>/<name>`（模块路径带 `/vN` 时取版本后缀前一段）。
 - layout：显式给出外部 layout 时按 `project new` 相同规则解析并记录；未给时写 `layout = "builtin"`；`--ref` 只用于外部 git URL。
 - 组件先留空；用户之后用 `app component add --adopt` 登记已有安装。
 - 不修改代码、不跑 buf / wire。

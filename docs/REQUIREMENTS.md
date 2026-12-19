@@ -16,7 +16,7 @@
 ## 2. 非目标
 
 - 不生成复杂业务逻辑。
-- 本阶段不接入 CI 门禁。
+- 当前仓库不提供 CI workflow；提交前诊断与验收不依赖 CI。
 - `app new` 不执行项目级 `make gen`，只生成自己单元的编译产物。
 - 项目骨架默认来自 kratos-kit 仓库内的内建 layout；外部 `--layout` 可选覆盖。
 - v1 不支持 `app component remove`、项目级模板覆盖、外部组件安装（不暴露 `--from`）。
@@ -51,15 +51,15 @@ kratos-kit gen api <app> \
 - `project init` 在已有项目写元数据；`kratos-kit.toml` 已存在时报错，除非给 `--reconcile`：后者只补扫缺失的 app 条目，保留已有 project/app/组件条目，元数据不存在时反而报错。
 - `app list` / `app component list` 只读；`--check` 只读并做漂移检查。
 - `app component add` 的位置参数是应用名 + 一个或多个组件；依赖按 DAG 自动解析，按顺序安装；重复执行幂等。
-- `gen data` / `gen proto` / `gen api` 是子命令；`gen --service/--server/--biz/--data` 层开关注销。
+- `gen data` / `gen proto` / `gen api` 是独立子命令；旧的层级开关不再提供。
 - `<app>` 必填且全局唯一；按 `app/service/<app>` / `app/admin/<app>` / `app/interface/<app>` 定位，命中不止一个时报错；不接受 `--layer`。
 - `app new <name>` 的 `<name>` 全局唯一；目标 `app/<layer>/<name>`、`api/<name>`、`deploy/compose/services/<name>.yml`、`deploy/docker/<name>.Dockerfile` 任一存在即失败。
 - `app new` 的 `--service` / `--admin` / `--interface` 三选一且必填；同时给出或都不给报错。
-- `--table` / `--downstream` / `--repo` / `--proto` 用 `StringSlice`：可重复、可逗号分隔。
-- `--all` 与显式列表互斥；interface 的 data 没有 `--all`，必须给 `--downstream`；`gen proto` 只适用于 service / admin 应用。
+- `--table` / `--downstream` / `--repo` / `--proto` 使用 `StringSlice`，可重复指定；涉及的选择方式恰好一种。
+- interface 的 data 只支持 `--downstream`；`gen proto` 只适用于 service / admin 应用。
 - `--dry-run` 只打印计划；`--check` 不写，漂移时非零退出。二者互斥。
 - `--adopt` 只用于 `app component add`：登记已有安装并补装配缝，不重写叶子文件。
-- `gen data` / `gen proto` / `gen api` 的 `Long` 与 `Example` 必须说明生成的是数据层 / 契约 / API 层，并给出 `--all`、`--table` / `--downstream`、`--repo`、`--proto` 示例。
+- `gen data` / `gen proto` / `gen api` 的 `Long` 与 `Example` 说明生成物，并给出 `--all`、`--table` / `--downstream`、`--repo`、`--proto` 示例。
 - 元数据缺失时，除 `project new` 与 `project init` 外的 app 相关命令报错并提示先运行 `project init`。
 
 ## 5. 验收场景
@@ -76,6 +76,6 @@ kratos-kit gen api <app> \
 10. `app list --check` 不把 port/image 与 conf/compose 的值差异当漂移；只在登记表与文件系统结构不一致时失败。
 11. 安装失败（模拟 buf / wire / go build 失败）回滚文件与元数据；`--dry-run` 不写；`--check` 不写且能发现漂移。
 12. 版本策略：`go.mod` / `mise.toml` 已有版本保持不变；缺失时写入默认版本（Go 工具写 `require` + `tool`，非 Go 工具写带 backend 的 mise spec）；低于最小版本时报错。
-13. v1 不暴露外部组件 `--from`；`component.toml` 的 `source` / `ref` / `commit` 字段保留但只写 `embedded`。
+13. v1 不暴露外部组件 `--from`；`component.toml` 保留外部组件来源字段预留，当前元数据只写 `source = "embedded"`。
 14. 同名应用跨层或任一输出根已存在时 `app new` 失败；service / admin 传 `--http-port`、interface 传 `--grpc-port` 报错；`--service` / `--admin` / `--interface` 多选或全不选报错。
 15. `app component add <app> rocketmq`（service / admin）：自动通过 `Data` 字段 3 创建/追加 `RocketMQ` 配置（`data.rocketmq`，endpoint/access_key/access_secret 必填），安装 `internal/data/rocketmq.go` 与只写一次的 `internal/data/rocketmq_handlers.go` 桩，经 `app-params` / `app-servers` 把消费者挂进 `newApp`；interface 加 `rocketmq` 报错；缺少 `data.rocketmq` 或空凭据时 `Bootstrap.Validate()` 启动失败；重复执行幂等且不覆盖已编辑的订阅桩。

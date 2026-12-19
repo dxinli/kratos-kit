@@ -19,6 +19,6 @@ paths:
 - `grpc-client` 只装客户端壳与接缝；`Data` 不得用 map 存连接，强类型下游字段、适配器与 endpoint 归 `gen data --downstream`；每个适配器独占连接并自己关闭。
 - 中间件本身不是组件；`logging` / `tracing` / `auth` 通过 server 装配缝安装，核心中间件固定 `recovery` → `validation`，组件不得重排。
 - MQ 组件（v1 仅 `rocketmq`）：一 broker 一组件，不引入多 broker 抽象层或 `tx7do/kratos-transport`；订阅桩 `internal/data/rocketmq_handlers.go` 只写一次、不覆盖；消费者挂入 `app-params` / `app-servers`；只做标准同步发送与 push 消费。
-- 工具版本：已有 `go.mod` / `mise.toml` 条目不改、不升级，缺失才写默认版本，低于 `min` 报错；Go 工具走 `go-tool`（`require` + `tool`，不写 `mise.toml`），非 Go 工具走 `mise`（精确 `spec` key，禁止裸名）；多组件合并声明时默认与 min 取最高。
-- 安装四态：齐全幂等、缺项补齐（不覆盖已有文件）、全新安装、已有文件但未登记报错（`--adopt` 只登记并补装配缝）。顺序为渲染 → 快照 → 写盘 → buf → wire → tidy → build → 写元数据；失败回滚。
+- 工具版本：已有 `go.mod` / `mise.toml` 条目不改、不升级，缺失才写默认版本，低于 `min` 报错；Go 工具的版本与负责它的 Go module 共用一条 `require`，并补 `tool` 指令，调用走 `go tool <name>`；非 Go 工具走 `mise`（精确 `spec` key，禁止裸名）；多组件合并声明时默认与 min 取最高。
+- 安装四态：齐全幂等、缺项补齐（不覆盖已有文件）、全新安装、已有文件但未登记报错（`--adopt` 只登记并补装配缝）。顺序为渲染 → 快照 → 写盘与依赖/工具条目 → 工具预检 → buf（仅改动 proto）→ tidy → wire → build → 写元数据；失败回滚。
 - 验证：`go test ./...`、`go test -race ./...`；涉及生成项目时在临时目录 `go build ./...`。

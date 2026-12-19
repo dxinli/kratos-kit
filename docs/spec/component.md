@@ -2,10 +2,10 @@
 
 ## 组件目录与清单
 
-组件目录内嵌在 kratos-kit（`internal/component/catalog/<name>/`），项目不携带、不覆盖。每个组件一个目录：
+组件目录内嵌在 kratos-kit（`internal/component/catalog/<name>/`），生成项目不携带、不覆盖。每个组件一个目录：
 
 ```text
-components/postgres/
+internal/component/catalog/postgres/
   component.toml
   proto/postgres.proto.tmpl
   files/internal/data/postgres.go.tmpl
@@ -39,7 +39,7 @@ components/postgres/
 | `tracing` | contrib | service / admin / interface | — | — |
 | `auth` | contrib | service / admin / interface | — | — |
 
-Kratos contrib 继续按同一机制加入（registry、metrics、auth 的更多方案、error-tracking 等）。
+后续 Kratos contrib 或基础设施能力按同一机制扩展组件目录；当前表只列 v1 已交付的组件。
 
 ## `app component list`
 
@@ -52,7 +52,7 @@ Kratos contrib 继续按同一机制加入（registry、metrics、auth 的更多
 ### 依赖、命名与层
 
 - 依赖按 DAG 自动解析；`sqlc` 自动带 `postgres`；循环依赖报错。
-- 组件名在单个 app 内唯一；v1 只有内置组件，不允许与内置同名；外部组件启用后才评估 `--replace`。
+- 组件名在单个 app 内唯一；v1 只支持内置组件，外部组件安装与 `--replace` 留待外部组件协议启用后实现。
 - 层限制：`postgres` / `sqlc` / `rocketmq` 只允许 service / admin；`grpc-client` 只允许 interface；`redis`、`logging`、`tracing`、`auth` 在 service / admin / interface 都可以。`admin` 与 `service` 允许相同组件且安装到 `app/admin/<name>`。装配缝可声明 `layers`，只在本层安装；未声明表示组件允许的所有层。违反时报错。
 
 ### 安装状态
@@ -64,7 +64,7 @@ Kratos contrib 继续按同一机制加入（registry、metrics、auth 的更多
 
 ### 版本与工具策略
 
-- Go 工具走 `go-tool`：工具版本与其所属 Go module 的版本统一，写在组件清单 `modules` 条目里；kit 在项目根 `go.mod` 写该 module 的 `require` 与 `tool` 指令，`go tool <name>` 调用，不写 `mise.toml`。库和工具共用一行 `require`，不会出现两个版本源。
+- Go 工具版本与其所属 Go module 的版本统一，写在组件清单 `modules` 条目里；kit 在项目根 `go.mod` 写该 module 的 `require` 与 `tool` 指令，`go tool <name>` 调用，不写 `mise.toml`。库和工具共用一行 `require`，不会出现两个版本源。
 - 非 Go 工具走 `mise`：组件清单 `tools` 声明工具名、`manager = "mise"`、带 backend 的 `spec`（如 `aqua:koalaman/shellcheck`）、default、min；kit 在 `mise.toml` 写精确 `spec` key，禁止裸名。
 - 已有 `go.mod` / `mise.toml` 条目原样保留，不覆盖、不升级；缺失时写入默认版本；低于声明的 `min` 时报错并给出升级命令。多个组件声明同一 Go module 或 mise spec 时合并声明，默认与 min 取最高版本。
 - sqlc 组件固定声明 `sqlc` 与 `goose` 两个 Go 工具（各自 module 的 `tools`），不提供关闭 goose 的开关。
@@ -77,9 +77,9 @@ Kratos contrib 继续按同一机制加入（registry、metrics、auth 的更多
 
 ### 执行顺序、回滚与模式
 
-- 执行顺序：内存渲染 → 快照 → 写盘 → `buf generate --path`（如改 proto）→ `go tool wire` → `go mod tidy` → `go build ./...` → 写元数据。
+- 执行顺序：内存渲染 → 快照 → 写盘与依赖/工具条目 → 工具预检 → `buf generate --path`（仅改动 proto 时）→ `go mod tidy` → `go tool wire` → `go build ./...` → 写元数据。
 - 失败回滚：恢复快照、删除新建文件；外部下载与模块缓存不回滚并报告。
-- `--dry-run` 打印将写的文件、proto 字段、依赖与工具变更（`go.mod` require / tool 指令、`mise.toml` 精确 spec）；`--check` 不写，未安装或有漂移时非零退出，并校验组件声明的工具确实存在且版本不低于 `min`。
+- `--dry-run` 打印将写的文件、proto 字段、依赖与工具变更（`go.mod` require / tool 指令、`mise.toml` 精确 spec）；`--check` 不写，未安装或有漂移时非零退出。
 - v1 不暴露 `--from`；外部组件协议见下文。
 
 ## 装配缝与配置 proto
@@ -90,7 +90,7 @@ Kratos contrib 继续按同一机制加入（registry、metrics、auth 的更多
 - 其他装配缝：`internal/data/data.go` 的 providers / data-fields / data-params / data-init / data-close；`configs/config.yaml` 的 config-data；`internal/conf/helpers.go` 的 conf-helpers（组件派生方法追加到单文件，不新建 `*_helper.go`）；`internal/conf/conf_grpc_client.proto` 的 clients-fields；`internal/conf/conf.proto` 的 bootstrap-data（共享 Data 字段）、bootstrap-fields（组件自己的 `Bootstrap` 字段）与 conf-messages（共享消息创建）；`internal/data/data.go` 的 data-downstreams（`Data` 内的下游适配器字段）；`cmd/wire.go` / `cmd/main.go` 的 wire 参数与组合根；service / admin `cmd/main.go` 的 `app-params`（`newApp` 参数列表）与 `app-servers`（`kratos.Server(...)` 调用），供 MQ 等需要进程生命周期的组件传输挂入；`server/grpc.go` / `http.go` 的 `server-params`（构造器参数）、`middleware-tracing` / `middleware-logging` / `middleware-auth`（中间件槽位），以及 `server/server.go` 的 `server-providers`（ProviderSet 条目）。
 - seam 可声明 `layers`，安装与 `app list --check` 都只处理当前 app 层适用的 seam；service / admin 与 interface 的 server 文件不同，组件为每个目标各声明一条 seam，`grpc.go` 的 seam 层为 `service` / `admin`，`http.go` 的 seam 层为 `interface`。
 - 所有装配缝都是追加式的：标记位于它扩展的构造内部，片段行插在标记之后；三个 `middleware-*` 槽位在骨架中固定顺序，组件只往自己的槽位追加，因此链顺序不依赖安装先后。`config-data` 在根键缺失时创建根键（`config-data-root` 指令选择 `data` / `clients` / `auth` / `tracing` 等根）并在根内放标记。片段已应用（每个非指令、非空行都已出现）时跳过，因此多组件可叠加在同一文件、重跑幂等。`app list --check` 会渲染片段并与目标内容比较，删掉中间件/字段行会报漂移，而不只是检查标记是否存在。
-- 标记之外的内容不由组件修改；失败或删除组件时撤销叶子文件、import、字段与装配项。
+- 标记之外的内容不由组件修改；安装失败时恢复快照、删除本次新建文件并报告未回滚的外部工具缓存。
 
 ## 数据组件启动契约
 
@@ -100,7 +100,7 @@ postgres、redis、rocketmq、grpc-client 共用：
 - 构造：组件构造函数返回可用句柄或 error；禁止 `(nil, nil)`、nil 句柄与 typed-nil 进接口。构造成功的句柄必须可直接使用。
 - 连通性：同步存储（postgres、redis）启动探测，失败即退出；MQ 消费者启动即连/订阅，失败即启动失败，MQ 生产者配置启动校验、首次 `Publish` 才按首个 topic 构造并启动 v5 客户端（连接或端点解析错误在 `Publish` 暴露并下次重试）；客户端（grpc-client 的下游适配器）可惰性连接。模式写进组件文档。
 - 禁用态：v1 不支持“装了但禁用”；需要就安装，不需要就不安装。某个依赖允许运行期不可用，用惰性客户端，不用空配置。
-- 默认值：非敏感地址可有本地默认；DSN、凭据、密钥由环境变量提供，YAML 留空默认，显式空值也失败，不做静默回落。
+- 默认值：非敏感地址可使用本地默认；DSN、凭据、密钥由环境变量提供，YAML 中可留空占位，启动时缺少有效值即校验失败。
 
 ## 中间件组件契约
 
@@ -109,7 +109,7 @@ logging、tracing、auth 共用：
 - 中间件不是组件；组件通过服务端装配缝安装中间件，用户只看到 `logging` / `tracing` / `auth`。
 - 槽位与顺序固定为 `// kratos-kit:middleware-tracing` → `// kratos-kit:middleware-logging` → `// kratos-kit:middleware-auth`，位于 `recovery.Recovery()` 与 `validationMiddleware()` 之间；组件只在自己的槽位追加一行中间件调用，不重排核心中间件。
 - 构造器参数放在 `// kratos-kit:server-params` 之后；组件配置走 `Bootstrap` 字段 + `config-data` 根 + `wire-params` / `composition-root`，不需要改 `message Server`。需要 provider 生命周期的组件（tracing）把构造器加到 `// kratos-kit:server-providers`，cleanup 由 wire 管理。
-- `logging`：`logging.Server(logger)`，复用 main 的 `*slog.Logger`，无配置。
+- `logging`：`logging.Server(logger)`，复用 main 的 `*slog.Logger`，无配置；通过 `server-params` 与 `middleware-logging` 装配缝接入。
 - `auth`：JWT HS256，`auth.secret` 必填并由 `${AUTH_SECRET:}` 注入；可选 `issuer`；`grpc.health.v1.Health/*` 与 `grpc.reflection.*` 始终放行，额外前缀用 `auth.skip_prefixes`。claims 通过 contrib `jwt.FromContext` 读取。
 - `tracing`：OTLP gRPC exporter + OTel SDK TracerProvider，配置 `tracing.service_name`（必填）、`endpoint`、`insecure`、`sample_ratio`；provider 由 wire 在 `wireApp` 的依赖图里构造，cleanup 由 wire 调用；`sample_ratio` / `insecure` 用 YAML 字面量，因为默认 resolver 不做环境变量类型转换。
 - 配置段：`auth:`、`tracing:` 为根级 key，与 `data:` / `clients:` 并列；`auth.secret`、`tracing.service_name` 缺失时由 `Bootstrap.Validate()` 在启动阶段报错。
@@ -133,6 +133,6 @@ v1 不启用外部组件安装：不暴露 `--from`，只读内置组件目录�
 1. 受信来源：allowlist，或签名 commit/tag + 钉死 commit。
 2. 安装到 staging，强制 diff 审查，显式 `--apply` 才写项目。
 3. 禁止 hooks 与外部生成器；只允许清单、模板、依赖与装配缝声明。
-4. 路径逃逸校验：只允许 app 目录、`deploy/docker/<app>.Dockerfile`、`deploy/compose/services/<app>.yml` 与声明的 modules/tools 结构化修改。
+4. 路径逃逸校验：只允许 app 目录、`deploy/docker/<app>.Dockerfile`、`deploy/compose/services/<app>.yml` 与声明的 modules/tools 结构化修改（外部组件启用后生效）。
 
 沙箱/签名只解决来源与安装进程隔离，不能证明生成的 Go 代码安全；真正的闸门是 allowlist + diff 审查 + 代码 review。

@@ -8,9 +8,9 @@
 
 ## schema 读取（service / admin）
 
-- 用 sqlc 读 `migrations/*.sql`：工具生成临时 `sqlc.yaml`，`schema` 指向 migrations，`queries` 放一个 dummy `SELECT 1`，开 `emit_pointers_for_null_types`，通过 `go tool sqlc generate` 运行。
+- schema 读取分两步：kit 先扫描 `migrations/*.sql` 的 `CREATE TABLE`，再从 `sqlc` 生成到 `internal/data/sqlcgen/models.go` 的模型读取列、Go 类型与可空性；默认 `sqlc.yaml` 已设置 `schema: migrations`、`emit_pointers_for_null_types: true`，通过 `go tool sqlc generate` 运行。
 - 迁移文件是单文件 goose 格式：`<5 位序号>_<topic>.sql`（如 `00001_init.sql`、`00002_stores.sql`），`-- +goose Up` 与 `-- +goose Down` 写在同一个文件，不拆成 `.up.sql` / `.down.sql`；kit 只读 Up 段，sqlc 识别 goose 注解后只按 Up 建 schema。`migrations/`、`sqlc.yaml`、`internal/data/queries/` 由 `app component add sqlc` 创建；表迁移由人编写。`gen data` 不创建 `sqlc.yaml`。v1 项目的 `.up.sql` 文件仍可读取，`.down.sql` 跳过。
-- 表名从 migrations 的 `CREATE TABLE` 扫描；列、Go 类型、可空性从临时生成的 `models.go` 读取。
+- 表名从 migrations 的 `CREATE TABLE` 扫描；列、Go 类型、可空性从 `internal/data/sqlcgen/models.go` 读取。
 - 不引入 `pg_query_go`、不连接 PG。
 - 不符合约定的表（复合主键、找不到主键）直接报错，Repo 手写。
 
@@ -42,7 +42,7 @@
   - `internal/data/<table>.go`：完整 CRUD 实现（与 data.go 同包，wire 的 ProviderSet 同包引用，避免跨包循环）
   - `internal/data/queries/<table>.sql`：sqlc 查询
   - `internal/data/data.go`：数据自身的 ProviderSet 条目
-  - 编译产物：跑 `wire` 更新 `cmd/wire_gen.go`
+  - 编译产物：跑 `sqlc generate` 与 `wire` 更新 `internal/data/sqlcgen/**` 与 `cmd/wire_gen.go`
 - 不写 `conf.proto` / `config.yaml`；`Data.Database` 与 `data.database` 由 postgres 组件负责。
 
 ## interface 输入与输出
@@ -57,3 +57,8 @@
   - `configs/config.yaml`：对应 endpoint；首次生成时把组件的 `clients: {}` 展开为块
   - 跑 `buf generate --path` 与 `wire`
 - interface 应用不生成表 CRUD。
+
+## 执行顺序与回滚
+
+- 表模式：计划查询 → 快照 → 写查询 → `sqlc generate` → 基于生成模型重规划实现 → 写剩余文件 → `wire` → `go build ./...`；任一步失败恢复 app 目录快照。
+- 下游模式：计划适配器与装配项 → 快照 → 写盘 → 工具预检 → `buf generate --path`（仅 conf 变更时）→ `wire` → `go mod tidy` → `go build ./...`；任一步失败恢复 app 目录快照。

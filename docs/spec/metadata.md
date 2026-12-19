@@ -29,7 +29,7 @@ source = "embedded"
 
 - `project`：`name`、`layout`，可选 `ref` / `commit`（仅 git URL layout）。
 - `app`：`name`、`layer`、`port`、`image`。
-- `app.component`：`name`、`source`；v1 只写 `source = "embedded"`，为外部组件保留 `source` / `ref` / `commit` 字段。
+- `app.component`：`name`、`source`；v1 只写 `source = "embedded"`。`ref` / `commit` 仅为外部组件协议保留，当前版本不写入；解析器要求 TOML 只含已知 key。
 - `layer` 取值：`service`、`admin`、`interface`。`admin` 与 `service` 除目录与层名外行为完全一致，`project init` 默认端口同为 9000。
 
 ## 不记录的内容
@@ -38,7 +38,7 @@ source = "embedded"
 - `env_prefix`：由 name 派生。
 - 时间戳。
 - 组件版本与依赖版本：以 `go.mod` / `mise.toml` 为准。
-- 中间件：`recovery` / `validation` 是核心固定项，其他中间件由组件代表。
+- 中间件安装状态：`recovery` / `validation` 是核心固定项，其他中间件由组件安装；组件记录在 `app.component` 中，不单独记录中间件。
 
 ## 写入时机与缺失处理
 

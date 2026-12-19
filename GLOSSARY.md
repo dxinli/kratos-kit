@@ -1,6 +1,6 @@
 # GLOSSARY
 
-kratos-kit 的代码生成术语。
+kratos-kit 的代码生成与文档术语。术语用于规格、规则与代码注释；同一概念不另造同义词。
 
 ## kratos-kit
 
@@ -18,6 +18,10 @@ kratos-kit 的代码生成术语。
 
 `app new` 生成的一个应用单元核心：`cmd/`、`configs/`（仅 server）、`internal/`（含最小 `data.go` 装配缝）、`api/<name>/v1`、`deploy/compose/services/<name>.yml`、`deploy/docker/<name>.Dockerfile`、**元数据**条目，以及本单元的编译产物（`conf.pb.go`、`*.pb.go`、`wire_gen.go`）。不含 Data 消息、Data/DB 配置字段、sqlc、migrations；这些由**组件**安装。**避免**：应用单元（与数据/API 单元混淆）。
 
+## 应用单元
+
+`app/<layer>/<name>` 下的一个应用目录；**应用骨架**是它的初始形态，组件安装与 data/api 生成围绕它展开。**避免**：应用骨架、服务单元。
+
 ## 应用层（layer）
 
 Kratos 的应用类型分类：`interface`、`service`、`admin`、`job`、`task`。决定应用目录 `app/<layer>/<name>`、应用模板叠加与组件 `layers` 限制，也是**元数据**的 `layer` 字段取值；当前 `app new` 支持 `service`（`--service`）、`admin`（`--admin`）与 `interface`（`--interface`）。`admin` 复用 `service` 模板，除输出目录 `app/admin/<name>` 与元数据 `layer = "admin"` 外，端口、组件与生成流程与 `service` 完全一致。**避免**：代码分层。
@@ -29,6 +33,10 @@ kratos-kit 内嵌的模板集合与规则：`app new` 的应用模板按输出�
 ## 组件
 
 可添加到应用的结构化集成单元：Kratos contrib 模块（registry、config、tracing、metrics、认证、编码、可观测性）与基础设施集成（postgres、redis、rocketmq、sqlc、下游 gRPC client、logging、tracing、auth）。由模板与清单定义，可携带 Go 依赖、工具、代码、conf/config 与部署片段；组件内部可声明生成能力（如 sqlc、ent），由 `gen data` 分派。用户只看到一层组件。**避免**：中间件、插件。
+
+## 数据组件
+
+声明数据能力并向应用装配 `Data` 的组件；v1 为 `postgres`、`redis`、`rocketmq`。与声明数据生成能力的**数据后端**（如 `sqlc`、`ent`）区分。**避免**：数据后端、数据库驱动。
 
 ## 工具声明
 
@@ -74,9 +82,21 @@ Kratos transport middleware，如 `recovery`、`validation`、tracing、metrics�
 
 应用骨架文件中用 `kratos-kit:` 注释标记出的插入点：`providers`、`data-fields`、`data-params`、`data-init`、`data-close`、`wire-params`、`composition-root`、`app-params`、`app-servers`、`conf-imports`、`conf-fields`、`conf-messages`、`conf-helpers`、`bootstrap-data`、`bootstrap-fields`、`clients-fields`、`data-downstreams`、`config-data`、`server-providers`、`server-params`、`middleware-tracing`、`middleware-logging`、`middleware-auth`；**组件**只允许在标记处追加，标记之外不改。`app-params` 位于 service / admin `cmd/main.go` 的 `newApp` 参数列表，`app-servers` 位于其 `kratos.Server(...)` 调用内，用于挂入需要进程生命周期的组件传输（如 MQ 消费者）。seam 可带 `layers` 只安装到指定层（空表示组件允许的所有层）。所有标记都是**插入**语义：标记位于它扩展的构造内部（结构体、参数列表、`wire.NewSet`、`wireApp` 调用、中间件链、YAML 根键），片段行插在标记行之后。`config-data` 在根键不存在时创建根键与根内标记（`data:` 默认；`// kratos-kit:config-data-root <key>` 选择 `clients` 等根）；片段没有字段行时根键写成内联空映射 `clients: {}  # kratos-kit:config-data`，有字段行时写成块并逐行插入；后续片段把内联 `{}` 展开成块。已有根键但无标记视为手改、报错（旧项目豁免）。`bootstrap-data` 把共享的 `Data data = 2 [(buf.validate.field).required = true]` 字段插进 `Bootstrap`（首个数据组件安装时写入，后续数据组件幂等跳过；旧应用里的无校验字段由写入器原地改写成 required，不追加第二个字段），配置缺项由 protovalidate 在启动校验时报错，生成代码不手写 nil 校验，`conf-messages` 是共享消息的插入点（首个数据组件在此创建 `Data` 消息与 `conf-fields` 标记），`bootstrap-fields` 把组件自己的字段插进 `Bootstrap`，`data-downstreams` 标记留在 `Data` 结构体内供 `gen data --downstream` 追加适配器字段，`config-data-root` 是片段指令而非标记。片段可用 `// kratos-kit:import <path>` 行声明 Go 导入，由写入器并入目标导入块。幂等规则：片段的每个非指令、非空行都已出现（空白归一化）即视为已应用，不重复写入；重跑与 `gen data` 之后的状态不漂移，手改文件不被覆盖。**旧项目**（v1，无任何标记）的 `--adopt` 只登记已有安装：无标记的装配缝一律跳过，不补文件、不改 conf/config，`app list --check` 同样豁免其组件文件/装配缝检查。**避免**：扩展点、hook。
 
+## 安装状态
+
+`app component add` 的四种状态：已登记且齐全（幂等空操作）、已登记但部分缺项（只补缺项）、未登记且无文件（全新安装）、未登记但已有文件（报错，需 `--adopt` 登记）。**避免**：重复安装、覆盖安装。
+
+## 幂等
+
+重复执行同一命令后，文件、字段、ProviderSet 条目与元数据保持等价，不产生重复写入或覆盖已有手写实现。**避免**：缓存、重试。
+
 ## 项目骨架
 
 `project new` 生成的工程：layout 仓库的 tracked 文件经模块路径、项目名、环境变量前缀改写后的产物；`api/`、`app/` 含 README 目录说明，`deploy/compose/services/` 为空目录；写项目**元数据**。**避免**：模板项目、初始项目、最小 layout。
+
+## 项目模板
+
+`layout/` 中由 `project new` 复制并改写的工程骨架，包括根 `Makefile`、脚本、buf 配置、CI、文档与 `api/`、`app/` 目录说明；应用骨架、占位契约与组件目录由 kratos-kit 另行生成，不属于项目模板。**避免**：应用模板、组件目录。
 
 ## layout
 
