@@ -10,6 +10,10 @@ Kratos 的应用类型分类：`interface`、`service`、`admin`、`job`、`task
 
 `service` / `admin` 层应用：只开 gRPC，持有业务规则与数据权威；`admin` 面向运营侧，通常数据权限更高、隔离要求更高。**避免**：接入层、BFF。
 
+## 数据权威
+
+业务数据的最终归属与一致性来源。本项目以 PostgreSQL 为数据权威，由领域服务经 `internal/data` 访问。**避免**：数据源、缓存源。
+
 ## 接入层（BFF）
 
 `interface` 层应用：只暴露 HTTP，负责端视图、聚合、鉴权前置与下游协议转换。**避免**：领域服务、网关。
@@ -22,9 +26,29 @@ Kratos 的应用类型分类：`interface`、`service`、`admin`、`job`、`task
 
 `app/<layer>/<svc>` 下的一个应用目录；目录名即应用名。
 
+## API 契约
+
+`api/<svc>/v1/*.proto` 中声明的 API 契约；是服务端 Go 代码、HTTP 映射以及 TS/OpenAPI 产物的输入。**避免**：接口文档、DTO。
+
+## ProviderSet
+
+各层通过 `wire.NewSet` 导出的构造器集合，由组合根 `wireApp` 汇总生成注入图；各层只在自己的 `ProviderSet` 登记本层构造器。**避免**：依赖列表、DI 注册表。
+
 ## 组件
 
-kratos-kit 安装到应用的结构化集成单元。**避免**：中间件（中间件由组件安装，本身不是组件）、插件。
+kratos-kit 安装到应用的结构化集成单元。**避免**：中间件、插件。
+
+## 数据组件
+
+声明数据能力并装配到应用 `Data` 的组件；v1 为 `postgres`、`redis`、`rocketmq`。与声明生成能力的“数据后端”（如 `sqlc`、`ent`）区分。**避免**：数据后端、数据库驱动。
+
+## outbox
+
+事务性发件箱：领域事件与业务状态在同一 PostgreSQL 事务中写入 outbox 表，再由异步发布器投递到 RocketMQ，投递语义为至少一次。**避免**：事务消息、事件总线。
+
+## 中间件
+
+Kratos transport 的请求拦截链，如 `recovery`、`validation` 以及由组件安装的 tracing、logging、auth；中间件不是组件。**避免**：组件、插件。
 
 ## 装配缝
 
@@ -33,6 +57,10 @@ kratos-kit 安装到应用的结构化集成单元。**避免**：中间件（�
 ## 项目元数据
 
 项目根 `kratos-kit.toml` 中的结构化登记信息，由 kratos-kit 维护。**避免**：项目配置、manifest。
+
+## 项目模板
+
+`layout/` 中由 `project new` 复制并改写的工程骨架，包括根 `Makefile`、脚本、buf 配置、CI、文档与 `api/`、`app/` 目录说明；应用骨架、占位契约与组件目录由 kratos-kit 另行生成，不属于项目模板。**避免**：应用模板、组件目录。
 
 ## 生成物
 
