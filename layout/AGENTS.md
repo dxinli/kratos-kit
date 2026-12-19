@@ -14,11 +14,11 @@
 
 Kratos 把应用分为五种 layer，应用按 `app/<layer>/<name>` 组织；项目当前使用其中三种：
 
-- `service`：领域服务，只开 gRPC 对内服务，持有业务规则与数据权威。
-- `admin`：区别于 service，更多是面向运营侧的服务，通常数据权限更高，隔离带来更好的代码级别安全；通过 `kratos-kit app new <name> --admin` 生成，目录为 `app/admin/<name>`，除目录与元数据层名外与 `service` 使用同一套骨架、端口、组件与生成流程。
-- `interface`：接入层 BFF，接受来自用户的请求，只暴露 HTTP，负责端视图、聚合、鉴权前置与下游协议转换；
+- `service`：领域服务，只开 gRPC 对内服务，持有业务规则与数据权威；
+- `admin`：区别于 service，面向运营侧的服务，通常数据权限更高，隔离带来更好的代码级安全；
+- `interface`：接入层 BFF，接受来自用户的请求，只暴露 HTTP，负责端视图、聚合、鉴权前置与下游协议转换。
 
-上述三类应用必须使用 `kratos-kit` 创建（`service` 用 `--service`，`admin` 用 `--admin`，`interface` 用 `--interface`），不按个人习惯另造布局；其余 layer 需要时按 Kratos 官方文档调研后带着方案让用户决策。
+上述三类应用必须使用 `kratos-kit` 创建，不按个人习惯另造布局。其余 layer 需要时按 Kratos 官方文档调研后带着方案让用户决策。
 
 - 全仓库共用根目录一个 `go.mod`；新增服务不建 `go.mod`，依赖加到根模块。
 
@@ -35,10 +35,9 @@ Kratos 把应用分为五种 layer，应用按 `app/<layer>/<name>` 组织；项
 - 研发协作、环境与工具链、环境文件、生成物与元数据、质量门禁、文档维护：@docs/spec/project-management.md
 - 规格分层与项目补充约定：@docs/spec/README.md
 
-**项目元数据**：[`kratos-kit.toml`](./kratos-kit.toml)（由 `kratos-kit project new` 生成；只读，只能 kratos-kit 工具写入）
+**项目元数据**：[`kratos-kit.toml`](./kratos-kit.toml)；写入与维护约束见 `docs/agents/rules/engineering.md` TOOL-07。
 
-**术语与决策**：根目录 `GLOSSARY.md`；决策记录 `docs/adr/`；项目规格在 `docs/spec/` 补充，
-项目特有约束追加到 `docs/agents/rules/`。
+**术语与决策**：根目录 `GLOSSARY.md`；决策记录 `docs/adr/`；项目规格与补充约定见 `docs/spec/README.md`。
 
 ## 常用命令
 
@@ -66,4 +65,3 @@ Kratos 把应用分为五种 layer，应用按 `app/<layer>/<name>` 组织；项
 ## 本文件的维护
 
 - 目标 ≤ 12KB；超过说明正文漏进来了。
-- 子文件之间不互相复制条目。

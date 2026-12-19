@@ -1,7 +1,7 @@
 # 编码与契约约束
 
-本文件是代码组织、API、配置与测试约束的唯一正文。设计背景与实现落点见
-[`docs/spec/architecture.md`](../../spec/architecture.md)。条目编号稳定，供评审与 agent 引用。
+本文件是代码组织、API、配置与测试约束的唯一正文；条目编号稳定，供评审与 agent 引用。设计背景、实现落点与理由见
+[`docs/spec/architecture.md`](../../spec/architecture.md) 与 `docs/adr/`。
 
 ## 1 架构与代码组织
 
@@ -12,7 +12,7 @@
 
 ### 1.2 依赖方向
 
-本节白名单只约束项目内包，均含本层包及其子包（如 `data/sqlcgen`）；第三方库不设白名单，只按分层职责选用：持久化（驱动/ORM/数据库客户端）只在领域服务 `data`，下游客户端只在 `data`，`biz` 只依赖抽象端口与纯计算库，`service` / `server` 不直连存储与下游。规则只约束手写代码，组件装配缝与生成物（`wire_gen.go`、`*.pb.go`）的 import 不受限；项目内依赖方向由 `make lint` 检查（`script/boundary-check.sh`；`pkg→app` 由 `depguard`）。
+适用范围：本节导入白名单只约束项目内手写代码与项目内包（含子包）；组件装配缝与生成物（`wire_gen.go`、`*.pb.go`）的 import 不受限。项目内依赖方向由 `make lint` 检查（`script/boundary-check.sh`；`pkg→app` 由 `depguard`）。
 
 - **ARCH-dep-01**：`cmd` 只可 import `conf`、各层 `ProviderSet`、`observability`；不得承载业务规则或具体查询。
 - **ARCH-dep-02**：`server` 只可 import 本服务 `api` 生成代码、`service`、`conf`、`observability`、`pkg`。
@@ -23,6 +23,7 @@
 - **ARCH-dep-07**：不 import 兄弟单元 `app/*/*/internal/**`。
 - **ARCH-dep-08**：`pkg/**` 不 import `app/**`。
 - **ARCH-dep-09**：外部依赖的窄端口与实现放使用它的服务内，不集中到 `pkg/`。
+- **ARCH-dep-10**：第三方库按分层职责选用且不设白名单：持久化（驱动/ORM/数据库客户端）只在领域服务 `data`，下游客户端只在 `data`，`biz` 只依赖抽象端口与纯计算库，`service` / `server` 不直连存储与下游。
 
 ### 1.3 分层职责
 
@@ -37,7 +38,7 @@
 - **ARCH-layer-09**：`biz` 定义并返回对外错误；跨层共享的业务守卫由 `biz` 定义，其他层复用。
 - **ARCH-layer-10**：`data` 只把已知基础设施错误翻译成 `biz` 守卫或原样上抛，不造业务 reason，也不重复定义同义守卫。
 - **ARCH-layer-11**：`service` 只做协议转换、原样返回错误；不重新分类、不改写 message。
-- **ARCH-layer-12**：接入层中间件处理参数校验、鉴权、scope、限流等横切错误；BFF 对下游错误原样透传（reason/code/message 不改写），只有自产拒绝才用接入层错误守卫；下游传输失败保持 503/504 + 空 reason。
+- **ARCH-layer-12**：接入层中间件处理参数校验、鉴权、scope、限流等横切错误；BFF 对下游错误原样透传（reason/code/message 不改写），只有自产拒绝才用接入层错误守卫；传输失败保持 503/504 + 空 reason。
 - **ARCH-layer-13**：错误判定：公开契约用 Kratos `errors.Is/Code/Reason`；已知类型用 `stderrors.AsType[T]`；根因用 `stderrors.Is/As` 与 `WithCause`/`%w`；同文件 Kratos 保持包名 `errors`，标准库别名 `stderrors`。
 - **ARCH-layer-14**：启动配置/装配错误可直接 `fmt.Errorf` 并终止，不参与跨层 `errors.Is`。
 - **ARCH-layer-15**：下游适配器与仓储具体类型不导出，构造器返回 `biz` 接口；不用 `wire.Bind`。
@@ -53,20 +54,19 @@
 ### 1.5 技术选型边界
 
 - **ARCH-stack-01**：不引入 API 网关产品、PG 行级安全（RLS）、独立调度服务、casbin 等策略引擎、第三方分析 SDK / Sentry、多级进程内业务缓存；理由见 [`architecture.md`](../../spec/architecture.md) §8。
-- **ARCH-stack-02**：除已选定的 sqlc 生成物外，不引入生成的 DAO / handler / 校验代码；写路径与视图裁剪必须可读可评审，校验规则在 proto 运行时执行。
+- **ARCH-stack-02**：除已选定的 sqlc 生成物外，不引入生成的 DAO / handler / 校验代码；校验规则在 proto 运行时执行。
 
 ### 1.6 kratos-kit 使用约束
 
-- **ARCH-kit-01**：新增应用只经 `kratos-kit app new <name> --service|--admin|--interface` 生成；领域服务 `service` 用 `--service`、`admin` 用 `--admin`（目录 `app/admin/<name>`，其余与 `service` 一致），接入层用 `--interface`；禁止手工新建或复制应用目录。
+- **ARCH-kit-01**：新增应用只经 `kratos-kit app new <name> --service|--admin|--interface` 生成；禁止手工新建或复制应用目录。
 - **ARCH-kit-02**：安装组件前必须先用 `kratos-kit app component list` 核对组件名、允许层、requires 与 generator，并用 `kratos-kit app component list <app>` 确认已装状态；组件只经 `kratos-kit app component add <app> <component>...` 安装，不手工修改 conf/config/装配缝或绕过层限制。
 - **ARCH-kit-03**：已有组件文件但未登记时先运行 `kratos-kit app list --check` 确认漂移，再按提示用 `kratos-kit app component add <app> <component> --adopt` 登记并补装配缝；不手工编辑 `kratos-kit.toml`（元数据写入约束见 TOOL-07）。
-- **ARCH-kit-04**：代码骨架生成顺序：表模式先安装 `sqlc`（自动带 `postgres`）再 `kratos-kit gen data <app> --all|--table <t>...`；下游模式先安装 `grpc-client` 再 `gen data <app> --downstream <app>.<RpcService>`；标准 CRUD proto 先用 `kratos-kit gen proto <app>`，再用 `kratos-kit gen api <app>`；`gen proto` 不运行 buf/wire；interface 的 proto 手写，不经 `gen proto`；`admin` 与 `service` 走同一条流程。
+- **ARCH-kit-04**：代码骨架生成顺序：表模式先安装 `sqlc`，再运行 `kratos-kit gen data <app> --all|--table <t>...`；下游模式先安装 `grpc-client`，再运行 `kratos-kit gen data <app> --downstream <app>.<RpcService>`；标准 CRUD proto 先运行 `kratos-kit gen proto <app>`，再运行 `kratos-kit gen api <app>`；`gen proto` 不运行 buf/wire；interface 的 proto 手写，不经 `gen proto`。
 - **ARCH-kit-05**：结构性变更完成后用 `kratos-kit app list --check` 校验登记表与文件系统一致；生成/安装命令的 `--dry-run` 与 `--check` 互斥，`--adopt` 只登记已有文件、不重写叶子文件。
 
 ## 2 API 约束
 
-接口定义、生成、错误、鉴权、幂等、分页、限流、服务间、版本与开放接口。端点、字段、错误码清单在
-`api/<svc>/v1/*.proto` 与生成物；契约与生成机制见 [`architecture.md`](../../spec/architecture.md) §5。
+端点、字段与业务 reason 清单以 `api/<svc>/v1/*.proto` 为准；契约与生成机制见 [`architecture.md`](../../spec/architecture.md) §5。
 
 ### 2.1 定义与生成
 
@@ -78,8 +78,8 @@
 
 ### 2.2 错误
 
-- **API-err-01**：对外错误用源文件顶部错误守卫（明确的错误值）定义：`var ErrX = errors.NotFound(reason, message)`（按语义选 Kratos `errors` helper，如 `BadRequest`/`Forbidden`/`InternalServer`），同文件多个守卫用单个 `var ( ... )` 多变量声明；调用点返回守卫，不即席构造。客户端会按 reason 分支的业务 reason 登记在 `error_reason.proto` 的 `ErrorReason` enum（守卫内用 `.String()`）；其他 reason 不进 enum，在守卫内用稳定字面量（如 `"USER_NOT_FOUND"`）；不定义独立 reason 常量。禁止把标准库 `stderrors.New` / `fmt.Errorf` 直接作为对外错误；不用 `protoc-gen-go-errors`。
-- **API-err-02**：`reason` 是客户端分支依据，`code` 是 HTTP 状态，`message` 是随服务发布的中文文案；禁止数字业务码和 `message_key`；客户端按 `reason` 分支、按 `code` 判断可重试性、展示 `message`；文案表只承载非错误文案；传输失败 `reason` 可为空。
+- **API-err-01**：对外错误用源文件顶部错误守卫定义：`var ErrX = errors.NotFound(reason, message)`（按语义选 Kratos `errors` helper，如 `BadRequest`/`Forbidden`/`InternalServer`），同文件多个守卫用单个 `var ( ... )` 多变量声明；调用点返回守卫，不即席构造。客户端会按 reason 分支的业务 reason 登记在 `error_reason.proto` 的 `ErrorReason` enum（守卫内用 `.String()`）；其他 reason 不进 enum，在守卫内用稳定字面量（如 `"USER_NOT_FOUND"`）；不定义独立 reason 常量。禁止把标准库 `stderrors.New` / `fmt.Errorf` 直接作为对外错误；不用 `protoc-gen-go-errors`。
+- **API-err-02**：`code` 使用 HTTP 状态，`message` 使用随服务发布的中文文案；禁止数字业务码和 `message_key`；客户端按 `reason` 分支、按 `code` 判断可重试性、展示 `message`；文案表只承载非错误文案；传输失败 `reason` 可为空。
 - **API-err-03**：`ErrorReason` enum 值只增不改名、不复用编号；废弃值保留并标 `deprecated`。
 - **API-err-04**：业务拒绝用带 `ErrorReason` 的守卫；范围/归属失败用 `*_NOT_FOUND`（404，不泄露存在性）；缺权限 403；未认证 401；参数校验 400 `VALIDATOR`；限流 429；内部/未预期 500；依赖不可用/超时 503/504。
 
@@ -92,7 +92,7 @@
 
 ### 2.4 幂等与重试
 
-- **API-idem-01**：幂等按调用方分四类：用户写接口用 `idempotency_key`，PG 24h，唯一键 `(caller_type='user', caller_id=user_id, key)`；后台写接口同组件，按后台操作者维度唯一；渠道回调用渠道 `transaction_id` 唯一索引；开放接口用 `request_id`；scope 不参与幂等键。
+- **API-idem-01**：幂等按调用方分四类：用户写接口用 `idempotency_key`（PG 24h，唯一键 `(caller_type='user', caller_id=user_id, key)`）；后台写接口见 API-idem-05；外部回调按 `transaction_id` 建唯一索引去重；开放接口用 `request_id`；`scope` 不参与幂等键。
 - **API-idem-02**：只对同一 `idempotency_key` + 可重试状态重试，最多 2 次；可重试 = 429/5xx（带 `Retry-After`）；带 reason 的 4xx 不可重试；超时结果未知时禁止换新 key。
 - **API-idem-03**：入站截止时间由接入层强制：长耗时写接口 10s，其余 3s；超时返回 504/503 + `Retry-After`。
 - **API-idem-04**：幂等快照只对成功响应落盘（状态 + 响应体 + code）；业务拒绝不落快照并释放占位；同键并发等待首个结果；key 由客户端生成，≤64 字符 `[A-Za-z0-9_-]`，服务端只校验格式。
@@ -112,8 +112,8 @@
 
 ### 2.7 服务间与回调
 
-- **API-in-01**：服务间只走 gRPC；服务层（`service` / `admin`）禁止暴露 HTTP；`google.api.http` 只在接入层 proto，公开 OpenAPI 只由接入层生成；metadata 带 `caller_service`；无用户上下文调用只能访问内部/聚合接口，禁止直查单据表。
-- **API-cb-01**：第三方回调走 `/callback/<channel>` 或接入层专用未鉴权路由；禁止校验用户令牌；验签 + 渠道 `transaction_id` 唯一索引防重；不进 `idempotency_key` 组件；独立限流档。
+- **API-in-01**：`google.api.http` 只在接入层 proto，公开 OpenAPI 只由接入层生成；metadata 带 `caller_service`；无用户上下文调用只能访问内部/聚合接口，禁止直查单据表。
+- **API-cb-01**：第三方回调走 `/callback/<channel>` 或接入层专用未鉴权路由；禁止校验用户令牌；验签后按 API-idem-01 用 `transaction_id` 去重；独立限流档。
 
 ### 2.8 版本与兼容
 
@@ -124,19 +124,19 @@
 ### 2.9 开放接口
 
 - **API-open-01**：对外接口独立 `/open/v1` 前缀；认证 = AppKey + HMAC 签名 + IP 白名单；限流按 AppKey；与用户令牌完全隔离；写接口只允许上报类。
-- **API-open-02**：每个外部请求带 `request_id`；服务端 24h 去重并回放上次结果；`/open/v1` 只增不破；签名算法变更走新版本前缀；错误码与内部同一套生成。
+- **API-open-02**：每个外部请求带 `request_id`；服务端 24h 去重并回放上次结果；`/open/v1` 只增不破；签名算法变更走新版本前缀；业务 reason 与内部同一套生成。
 - **API-open-03**：AppKey 绑定范围；只能读自己范围内数据；写接口强制打范围；越界 403 并审计。
 
 ## 3 配置约束
 
 - **CFG-01**：启动配置只由 Kratos `config` 从 `configs/config.yaml` + 环境变量读一次。
-- **CFG-02**：配置结构由 `internal/conf/conf.proto` 经 `buf.gen.config.yaml` 生成 `conf.pb.go`；手写 `validate.go`（`Validate()` 调 protovalidate）与 `helpers.go`（时长等字段解析）。
-- **CFG-03**：proto 只描述结构，默认值留在 YAML；密钥、DSN、下游地址走环境变量（前缀为 app 名大写下划线，如 `ORDERS_`），用 `${KEY:default}` 占位符落入嵌套字段。
+- **CFG-02**：配置结构由 `internal/conf/conf.proto` 经 `buf.gen.config.yaml` 生成 `conf.pb.go`；手写 `validate.go`（启动校验入口）与 `helpers.go`（时长等字段解析）。
+- **CFG-03**：proto 只描述结构，默认值留在 YAML；密钥、DSN、下游地址走环境变量，用 `${KEY:default}` 占位符落入嵌套字段。
 - **CFG-04**：启动配置校验只由 `Bootstrap.Validate()` 的 protovalidate 规则完成，在 wire 之前失败；生成代码直接使用校验后的值，不手写 nil / 空值哨兵校验（可选语义用 proto3 `optional`）。
-- **CFG-05**：环境变量键按 app 前缀命名（如 `<APP>_DATABASE_DSN`、`<APP>_AUTH_SECRET`）。
+- **CFG-05**：环境变量键按 app 名大写下划线前缀命名（如 `<APP>_DATABASE_DSN`、`<APP>_AUTH_SECRET`）。
 
 ## 4 测试约束
 
-- **TEST-01**：单元测试面向 `biz` 纯逻辑（状态迁移、规则求值、分配、守卫、权限判定），表驱动；命令 `make test`；进 PR 门禁。
-- **TEST-02**：集成测试覆盖 `data` 与跨服务事务，连真 PG；每包独立测试库，先跑 goose 迁移；命令 `make test-integration`；进 PR 门禁。
-- **TEST-03**：端到端按项目需要补充 staging 冒烟；不进 PR 门禁。
+- **TEST-01**：单元测试面向 `biz` 纯逻辑（状态迁移、规则求值、分配、守卫、权限判定），表驱动；命令 `make test`。
+- **TEST-02**：集成测试覆盖 `data` 与跨服务事务，连真 PG；每包独立测试库，先跑 goose 迁移；命令 `make test-integration`。
+- **TEST-03**：端到端按项目需要补充 staging 冒烟。
