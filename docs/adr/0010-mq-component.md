@@ -11,7 +11,7 @@ layout 把 RocketMQ 定为领域事件传输（PG outbox、至少一次投递）
 5. **消费者生命周期**：消费者实现 Kratos `transport.Server`（`*data.RocketMQConsumer`），经 service / admin `cmd/main.go` 新增的 `app-params`（`newApp` 参数列表）与 `app-servers`（`kratos.Server(...)` 调用）装配缝挂入；订阅由只写一次的**用户桩** `internal/data/rocketmq_handlers.go` 的导出函数 `NewRocketMQSubscriptions(...) []RocketMQSubscription` 提供并经 `providers` 缝登记进 `data.ProviderSet`（wire 生成在 `cmd` 包，跨包只能引用导出标识符，因此桩必须导出）；需要 biz usecase 时直接在该函数参数里声明。每个订阅带 `Group` / `Topic` / `Tag` / `Handler func(ctx context.Context, env *Envelope) error`；启动期校验非空、handler 非 nil、同 group 内 topic 不重复；handler 返回 error 时记日志并返回 broker `FAILURE`（重投/最终 DLQ），nil 则 ack。
 6. **连通性**：消费者 `Start(ctx)` 连接/订阅失败即启动失败（`app.Run` 失败退出）；生产者配置仅由启动校验检查，v5 客户端在首次 `Publish` 才按首个 topic 构造并 `Start()`（v5 无 topic 的 `Start()` 在代理不可达时会一直等待 settings），endpoint 解析或启动错误在 `Publish` 返回 error 且下次调用重建客户端重试；`Close` 只在已启动时 `GracefulStop`，符合 ADR-0006。
 7. **能力边界**：只暴露标准同步发送 + push 消费；不暴露异步发送、延迟消息、FIFO message group、事务消息、SimpleConsumer；不做 outbox、事件契约生成或 `gen` 命令。业务在 `biz` 手写端口接口，在 `internal/data` 写薄适配器调用 `d.rocketmq.Publish(ctx, topic, tag, key, env)`；消费 handler 在 data 里解码后调用 biz usecase。
-8. **基础设施**：组件不修改 layout 的 `docker-compose.dev.yml`；本地/云端 RocketMQ 5.x（带 proxy）由部署环境提供。
+8. **基础设施**：组件不修改 layout 的 `docker-compose.dev.yml`；内建 layout 的 dev compose 提供本地 RocketMQ 5.x（含 NameServer / Broker / gRPC Proxy，代理暴露 `8081`），云端 RocketMQ 由部署环境提供。
 
 ## Considered Options
 
@@ -30,7 +30,7 @@ layout 把 RocketMQ 定为领域事件传输（PG outbox、至少一次投递）
 - 组件目录新增 `rocketmq`：`internal/data/rocketmq.go`（组件拥有）、`internal/data/rocketmq_handlers.go`（只写一次的用户桩）、`internal/conf/conf_rocketmq.proto`；`Data` 字段号 3。
 - 安装组件后启动必须提供 `data.rocketmq` 配置与凭据；消费者启动即连 broker，broker 不可用则启动失败；生产者配置在启动校验中验证，首次 `Publish` 才构造并启动 v5 客户端，连接错误在 `Publish` 暴露并下次重试。
 - v5 模块要求 grpc ≥ v1.72，低于 `app new` 基线 v1.85，由 MVS 解决；不覆盖已有依赖版本。
-- 内建 layout 的 dev compose 不含 RocketMQ，本地要跑用该组件的服务需自备 5.x proxy 端点。
+- 内建 layout 的 dev compose 提供 RocketMQ 5.x（NameServer / Broker / Proxy），本地可直接跑使用 `rocketmq` 组件的服务；本地代理默认不启用 ACL，组件配置仍要求非空 `access_key` / `access_secret`。
 - 后续 broker 组件（kafka / nats）按同一模式各自一份，不共享运行时抽象。
 
-**Status**: accepted (2026-12-18)。关联 ADR-0003、ADR-0006、ADR-0008。
+**Status**: accepted (2026-12-18)。修订 2026-12-20：内建 layout 的 dev compose 提供本地 RocketMQ 5.x（含 gRPC Proxy），组件安装仍不修改 dev compose。关联 ADR-0003、ADR-0006、ADR-0008。

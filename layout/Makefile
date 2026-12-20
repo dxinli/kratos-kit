@@ -97,7 +97,7 @@ ci:
 migrate:
 	@$(MAKE) deploy.migrate
 
-## up: Start local dependencies (postgres/redis).
+## up: Start local dependencies (postgres/redis/rocketmq).
 .PHONY: up
 up:
 	@$(MAKE) deploy.up

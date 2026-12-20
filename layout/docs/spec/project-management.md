@@ -36,7 +36,7 @@ flowchart LR
 | Go 工具（`wire`、proto 插件、`sqlc`、`goose`） | 装配生成、proto 生成、数据层与迁移 | `go.mod` 的 `tool` 指令（及其 `require` 版本） | 经 `go tool <name>` 调用（约束见 `engineering.md` TOOL-02）；`sqlc`/`goose` 由组件安装写入 |
 | `mise` | 生成器与 linter（`buf`、openapi 生成器、`golangci-lint`、`shellcheck` 等） | `mise.toml` | mise 由用户安装并在 `PATH` 中；根上下文 Make 把 mise 的 PATH 拼入 |
 | Node / `pnpm` | `clients/packages/types` 的 TS 依赖与 TS 生成器（`protoc-gen-es`） | `clients/packages/types/package.json` + `pnpm-lock.yaml` | `make setup` 安装依赖；生成时从 `node_modules/.bin` 入 PATH |
-| Docker Compose | 本地 PostgreSQL/Redis 依赖、集成测试与迁移 | `deploy/compose/docker-compose.dev.yml` | `make up` / `down` / `migrate` / `test-integration`；环境文件由 `.env.<env>` 提供 |
+| Docker Compose | 本地 PostgreSQL/Redis/RocketMQ 依赖、集成测试与迁移 | `deploy/compose/docker-compose.dev.yml` | `make up` / `down` / `migrate` / `test-integration`；环境文件由 `.env.<env>` 提供 |
 
 ### 2.2 安装与环境初始化
 
@@ -47,7 +47,7 @@ flowchart LR
 - **初始化与现状**：`kratos-kit project new` 基于内建或指定 layout 生成工程骨架与元数据，`project init` 为已有项目补写元数据；`app list [--json|--check]`、`app component list [<app>]` 查看现状。
 - **新增应用与组件**：命令顺序与约束见 `coding.md` §1.6。
 - **生成与日常检查**：`make gen` 执行 proto/配置、TS/OpenAPI、sqlc 与 wire 生成流程；构建、测试、集成测试、lint、兼容性检查等目标以 `make help` 为准。应用目录的 `Makefile` include `Makefile.svc`，提供单服务目标。
-- **本地运行与迁移**：`make up` 启动本地 PostgreSQL/Redis；`make migrate` 对全部有 `migrations/` 的领域服务执行 goose，单服务在应用目录运行。
+- **本地运行与迁移**：`make up` 启动本地 PostgreSQL/Redis/RocketMQ（gRPC Proxy 端点 `127.0.0.1:8081`）；`make migrate` 对全部有 `migrations/` 的领域服务执行 goose，单服务在应用目录运行。
 
 完整命令以根 `Makefile` 的 `make help`、各脚本与 `kratos-kit <command> --help` 为准。
 
