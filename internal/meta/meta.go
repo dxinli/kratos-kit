@@ -174,6 +174,15 @@ func (r Record) validate() error {
 	return nil
 }
 
+// fileHeader is the generated preamble that states the registry's role
+// relative to the layout documents: the docs describe the complete target
+// architecture while this file records what is actually generated.
+const fileHeader = `# kratos-kit 项目元数据：由 kratos-kit 唯一写入，人与 agent 只读，不要手工编辑。
+# 本文件记录项目当前已生成的应用与已安装的组件；未登记的组件尚未安装。
+# docs/ 下的架构与规则描述完整目标形态；组件相关的目录、配置与规则仅在对应组件安装后适用。
+# 查看现状：kratos-kit app list / kratos-kit app component list [<app>]
+`
+
 // Marshal renders the record as deterministic TOML: schema, project, then
 // apps sorted by name with their components sorted by name. Empty optional
 // fields (layout, ref, commit, components) are omitted, so re-writing the
@@ -183,6 +192,7 @@ func Marshal(rec Record) ([]byte, error) {
 		rec.Schema = Schema
 	}
 	var b strings.Builder
+	b.WriteString(fileHeader)
 	fmt.Fprintf(&b, "schema = %d\n", rec.Schema)
 	fmt.Fprintf(&b, "\n[project]\nname = %s\n", tomlString(rec.Project.Name))
 	if rec.Project.Layout != "" {

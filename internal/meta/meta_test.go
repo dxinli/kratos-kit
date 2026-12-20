@@ -10,6 +10,12 @@ import (
 )
 
 // goldenRecord is the canonical metadata shape from REQUIREMENTS ﾧ3.1.
+const wantHeader = `# kratos-kit 项目元数据：由 kratos-kit 唯一写入，人与 agent 只读，不要手工编辑。
+# 本文件记录项目当前已生成的应用与已安装的组件；未登记的组件尚未安装。
+# docs/ 下的架构与规则描述完整目标形态；组件相关的目录、配置与规则仅在对应组件安装后适用。
+# 查看现状：kratos-kit app list / kratos-kit app component list [<app>]
+`
+
 const goldenRecord = `schema = 1
 
 [project]
@@ -168,7 +174,7 @@ func TestMarshalIsDeterministic(t *testing.T) {
 		t.Fatalf("repeated writes differ:\n%s\n--- vs ---\n%s", first, second)
 	}
 
-	want := `schema = 1
+	want := wantHeader + `schema = 1
 
 [project]
 name = "xianke"
@@ -201,7 +207,7 @@ func TestMarshalOmitsEmptyFields(t *testing.T) {
 	if err != nil {
 		t.Fatalf("marshal: %v", err)
 	}
-	want := "schema = 1\n\n[project]\nname = \"x\"\n"
+	want := wantHeader + "schema = 1\n\n[project]\nname = \"x\"\n"
 	if string(out) != want {
 		t.Errorf("marshal =\n%s\nwant\n%s", out, want)
 	}
@@ -222,7 +228,7 @@ func TestMarshalSortsAppsAndComponentsDeterministically(t *testing.T) {
 	if err != nil {
 		t.Fatalf("marshal: %v", err)
 	}
-	want := `schema = 1
+	want := wantHeader + `schema = 1
 
 [project]
 name = "x"
