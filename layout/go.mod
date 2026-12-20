@@ -1,13 +1,14 @@
 // module 路径与仓库一致；Go 版本取 Kratos v3 生成器要求的下限。
-// - github.com/go-kratos/kratos/v3 v3.0.0（2026-06-26 tag）
-// - protoc-gen-go-http 必须用 v3 线：github.com/go-kratos/kratos/cmd/protoc-gen-go-http/v3
-//     v3.0.0-20260626125723-668db92c2c00（与 kratos v3.0.0 同 commit，668db92c2c00）
+// - github.com/go-kratos/kratos/v3 运行库与 github.com/go-kratos/kratos/cmd/protoc-gen-go-http/v3
+//   工具版本成对维护在 kratos-kit 的 internal/versions 中（同一上游 commit）。
+//   protoc-gen-go-http 必须用 v3 线，否则生成代码的 import 会指向 v2。
 // 注释：Go 侧命令行工具的版本权威在 go.mod ——
 //   - 工具版本由 tool 指令下面对应的 require 行决定；它们在 indirect 块里，按 MVS 选中。
 //   - protoc-gen-go-grpc 是独立 module，版本不跟 grpc 库走；protoc-gen-go 随 protobuf 库同版本；
 //   - 升级单个工具用 `go get -tool <pkg>@<version>`，再跑 make gen 提交生成物；
 //     不要用 `go get tool` 批量升级。
-// 升级 Kratos 时 kratos/v3（app new 的骨架基线清单）与 protoc-gen-go-http/v3（本文件 tool）必须一起动，否则生成代码的 import 会指向 v2。
+// 升级 Kratos 时只改 internal/versions，再运行 go generate ./internal/layout
+// 同步本文件的 require/tool 行与内建 layout 快照。
 module github.com/dxinli/layout
 
 go 1.26.0

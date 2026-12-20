@@ -1,8 +1,9 @@
-// Command genlayout packs the repository layout directory into the embedded
-// archive used when project new / project init run without an explicit
-// --layout. The layout directory is its own Go module, so the main module
-// cannot embed its files directly; this archive is the embeddable snapshot.
-// Run `go generate ./internal/layout` after changing layout/.
+// Command genlayout syncs the built-in layout's go.mod version pins from
+// internal/versions and packs the repository layout directory into the
+// embedded archive used when project new / project init run without an
+// explicit --layout. The layout directory is its own Go module, so the main
+// module cannot embed its files directly; this archive is the embeddable
+// snapshot. Run `go generate ./internal/layout` after changing layout/.
 package main
 
 import (
@@ -13,10 +14,15 @@ import (
 	"os"
 	"path/filepath"
 	"time"
+
+	"golang.org/x/mod/modfile"
+
+	"github.com/dxinli/kratos-kit/internal/versions"
 )
 
 const (
 	sourceDir  = "../../layout"
+	goModFile  = "../../layout/go.mod"
 	archiveRel = "builtin.tar.gz"
 )
 
@@ -28,12 +34,43 @@ func main() {
 }
 
 func run() error {
+	if err := syncLayoutGoMod(); err != nil {
+		return err
+	}
 	var buf bytes.Buffer
 	if err := writeArchive(sourceDir, &buf); err != nil {
 		return err
 	}
 	if err := os.WriteFile(archiveRel, buf.Bytes(), 0o644); err != nil {
 		return fmt.Errorf("write %s: %w", archiveRel, err)
+	}
+	return nil
+}
+
+// syncLayoutGoMod keeps the built-in layout go.mod in step with the shared
+// Kratos release pins: the plugin require and tool directive are written from
+// internal/versions so upgrading Kratos touches one source.
+func syncLayoutGoMod() error {
+	data, err := os.ReadFile(goModFile)
+	if err != nil {
+		return fmt.Errorf("read %s: %w", goModFile, err)
+	}
+	file, err := modfile.Parse(goModFile, data, nil)
+	if err != nil {
+		return fmt.Errorf("parse %s: %w", goModFile, err)
+	}
+	if err := file.AddRequire(versions.ProtocGenGoHTTPPath, versions.ProtocGenGoHTTPVersion); err != nil {
+		return fmt.Errorf("set %s require: %w", versions.ProtocGenGoHTTPPath, err)
+	}
+	if err := file.AddTool(versions.ProtocGenGoHTTPPath); err != nil {
+		return fmt.Errorf("add %s tool: %w", versions.ProtocGenGoHTTPPath, err)
+	}
+	synced := modfile.Format(file.Syntax)
+	if bytes.Equal(data, synced) {
+		return nil
+	}
+	if err := os.WriteFile(goModFile, synced, 0o644); err != nil {
+		return fmt.Errorf("write %s: %w", goModFile, err)
 	}
 	return nil
 }

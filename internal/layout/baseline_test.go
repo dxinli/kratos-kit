@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/dxinli/kratos-kit/internal/gomod"
+	"github.com/dxinli/kratos-kit/internal/versions"
 )
 
 // TestLayoutGoModKeepsToolchainBaseline guards the project-level toolchain
@@ -26,7 +27,7 @@ func TestLayoutGoModKeepsToolchainBaseline(t *testing.T) {
 		path    string
 		version string
 	}{
-		{"github.com/go-kratos/kratos/cmd/protoc-gen-go-http/v3", "v3.0.0-20260626125723-668db92c2c00"},
+		{versions.ProtocGenGoHTTPPath, versions.ProtocGenGoHTTPVersion},
 		{"github.com/google/wire", "v0.7.0"},
 		{"google.golang.org/grpc/cmd/protoc-gen-go-grpc", "v1.6.2"},
 		{"google.golang.org/protobuf", "v1.36.12"},
@@ -38,7 +39,7 @@ func TestLayoutGoModKeepsToolchainBaseline(t *testing.T) {
 	}
 
 	tools := []string{
-		"github.com/go-kratos/kratos/cmd/protoc-gen-go-http/v3",
+		versions.ProtocGenGoHTTPPath,
 		"github.com/google/wire/cmd/wire",
 		"google.golang.org/grpc/cmd/protoc-gen-go-grpc",
 		"google.golang.org/protobuf/cmd/protoc-gen-go",

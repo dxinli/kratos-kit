@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 
 	"github.com/dxinli/kratos-kit/internal/gomod"
+	"github.com/dxinli/kratos-kit/internal/versions"
 	"golang.org/x/mod/modfile"
 )
 
@@ -23,7 +24,7 @@ type baselineModule struct {
 var baselineModules = []baselineModule{
 	{"buf.build/gen/go/bufbuild/protovalidate/protocolbuffers/go", "v1.36.12-20260825204119-511051f7f437.2"},
 	{"buf.build/go/protovalidate", "v1.4.1"},
-	{"github.com/go-kratos/kratos/v3", "v3.0.0"},
+	{"github.com/go-kratos/kratos/v3", versions.KratosVersion},
 	{"github.com/google/wire", "v0.7.0"},
 	{"google.golang.org/genproto/googleapis/api", "v0.0.0-20260819154853-08b0e4226688"},
 	{"google.golang.org/grpc", "v1.85.0"},

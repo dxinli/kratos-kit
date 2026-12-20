@@ -35,6 +35,7 @@
 ### 依赖基线
 
 - layout 的 `go.mod` 承载 Go 版本 / toolchain、项目级 `tool` 指令（`protoc-gen-go`、`protoc-gen-go-grpc`、`protoc-gen-go-http`、`wire`）及其固定版本，由 `project new` 随 `go.mod` 复制并改写 module，不携带应用运行库。
+- Kratos 运行库 `github.com/go-kratos/kratos/v3` 与工具 `protoc-gen-go-http/v3` 的版本成对定义在 `internal/versions` 作为唯一版本源；`app new` 引用前者，`go generate ./internal/layout` 把后者同步进 `layout/go.mod` 的 require/tool 行并更新内建快照，一致性测试校验两者与 `layout/go.mod` 一致。
 - 应用骨架与生成代码直接需要的运行库基线（Kratos v3、grpc、protobuf、protovalidate、genproto API、wire 等）随 `app new` 发布：`app new` 向项目 `go.mod` 补写缺失的 `require`（已有条目保留版本），生成后执行 `go mod tidy` 再运行 wire。
 - 组件声明依赖由 `app component add` 写入；传递依赖由 `go mod tidy` 维护，不在 layout 中显式固定。
 

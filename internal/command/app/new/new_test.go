@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/dxinli/kratos-kit/internal/command/app/internal/apptest"
+	"github.com/dxinli/kratos-kit/internal/versions"
 )
 
 func TestNewServiceGeneratesSkeleton(t *testing.T) {
@@ -34,7 +35,7 @@ func TestNewServiceGeneratesSkeleton(t *testing.T) {
 	goMod := apptest.MustRead(t, filepath.Join(root, "go.mod"))
 	apptest.AssertContains(t, goMod, "module github.com/example/demo-project")
 	apptest.AssertContains(t, goMod, "go 1.27.4")
-	apptest.AssertContains(t, goMod, "github.com/go-kratos/kratos/v3 v3.0.0")
+	apptest.AssertContains(t, goMod, "github.com/go-kratos/kratos/v3 "+versions.KratosVersion)
 	apptest.AssertFile(t, root, "app/service/demo/Makefile", "include ../../../Makefile.svc\n")
 
 	proto := apptest.MustRead(t, filepath.Join(root, "api", "demo", "v1", "demo.proto"))
