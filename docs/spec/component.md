@@ -122,7 +122,7 @@ logging、tracing、auth 共用：
 - 生产者：`Data` 的同包字段 `d.rocketmq` 暴露 `Publish(ctx, topic, tag, key, env)`；配置在启动校验中验证，v5 客户端在首次 `Publish` 才按首个 topic 构造并 `Start()`（v5 无 topic 的 `Start()` 在代理不可达时会一直等待 settings），endpoint 解析或连接失败在 `Publish` 返回 error 且下次调用重建客户端重试；`Close` 只在已启动时 `GracefulStop`。业务在 `biz` 定义端口，在 `internal/data` 写薄适配器调用它。
 - 消费者：组件安装 `internal/data/rocketmq.go`，提供实现 Kratos `transport.Server` 的 `*data.RocketMQConsumer`；通过 service / admin `cmd/main.go` 的 `app-params` / `app-servers` 装配缝注册进 `newApp` 的 `kratos.Server(...)`；每个订阅 `RocketMQSubscription{Group, Topic, Tag, Handler func(ctx, *Envelope) error}`，同 group 共用一条 PushConsumer 按 topic 路由；构造期校验 Group/Topic/Tag 非空、Handler 非 nil、同 group 内 topic 不重复；handler error 记 slog 并返回 `FAILURE` 交 broker 重投，nil ack；`Start(ctx)` 连接/订阅失败即启动失败；`Stop(ctx)` 取消 ctx 并 `GracefulStop`。
 - 订阅桩：组件只写一次 `internal/data/rocketmq_handlers.go`，内含导出用户桩 `NewRocketMQSubscriptions(...) []RocketMQSubscription`（wire 生成在 `cmd` 包，跨包只能引用导出标识符）；经 `providers` 缝把它登记进 `data.ProviderSet`；用户直接给该函数加 biz usecase 参数由 wire 自动注入，已存在的桩文件不被覆盖。
-- 能力边界：只提供标准同步发送与 push 消费；不提供异步发送、延迟消息、FIFO、事务消息、SimpleConsumer；不做 outbox、事件契约生成或 `gen` 命令；不修改 layout 的 dev compose。
+- 能力边界：只提供标准同步发送与 push 消费；不提供异步发送、延迟消息、FIFO、事务消息、SimpleConsumer；不做 outbox、事件契约生成或 `gen` 命令；组件安装不修改 layout 的 dev compose（本地 RocketMQ 5.x 由内建 layout 的 dev compose 提供）。
 
 ## 外部组件
 
