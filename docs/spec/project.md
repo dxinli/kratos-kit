@@ -83,6 +83,15 @@ kratos-kit project new <dir>
 - `--resume`：使用与首次相同的 `<dir>`、`--module`、`--preset`、`--blueprint` 等输入；校验目标已有 `kratos-kit.toml` 且 project（name/module 由 go.mod 校验）与请求一致；重新解析蓝图/preset 并生成计划，已完成步骤标记 `satisfied` 并跳过（应用目录与元数据条目已存在且层/端口一致；组件已登记/安装齐全按幂等规则；文档已存在默认跳过并报告），只执行剩余步骤；每步仍原子并成功后写元数据。`--resume` 与 `--dry-run` 可组合以预览剩余步骤；与普通新建目标状态检查不同。无法匹配或存在结构冲突时失败并要求用户先修正，不自动删除文件。
 - `--dry-run` 不做任何写入（包括不改变目标目录、不创建元数据）；外部预设/git 拉取仅使用临时目录并在结束清理。
 
+### 实现澄清（#71）
+
+- 预检失败在任何写入前返回；`--json` 失败对象 `error.code` 稳定区分：参数/布局输入 `invalid_input`、目标类型/位置 `invalid_target`、目标非空 `project_not_empty`、蓝图校验 `invalid_blueprint`（`error.details` 保留 `blueprint.ValidationError` 的 path/code/message）、预设解析/冲突 `invalid_preset` / `preset_not_found`、工具预检 `tool_preflight_failed`、续跑元数据缺失/损坏 `metadata_missing` / `metadata_invalid`、续跑结构冲突 `resume_conflict`、原子步骤失败 `step_failed`（`details[].path` 为失败步骤 ID，message 同时包含原因与可执行 `--resume` 命令）。
+- 编排工具预检：新建项目在写盘前以 layout 源根（其 `go.mod`）执行一次 `ToolRunner.Preflight`；`--resume` 使用目标根；没有任何待执行的 app/component 步骤（如 `minimal` 仅骨架）时不调用工具预检。随后每个 app/component 原子步骤仍各自执行其原有预检。
+- 初始文档计划的 `docs` 动作在骨架写入前计算：目标预置的受管路径（如 `docs/adr/README.md`）标记 `skip-existing` 且永不覆盖；其余标记 `create`，初始渲染器（#72）负责用完成态文档替换骨架中的 layout 文档副本。`--resume` 时 `docs:render` 仅在全部 `internal/docs.ManagedPaths` 已存在时为 `satisfied`，否则按已存在文件 `skip-existing`、缺失文件 `create` 预览并执行。
+- 续跑状态：`skeleton` 在元数据与项目输入匹配时 `satisfied`；`app_new` 要求元数据条目 name/layer/port 一致且应用目录存在；`component_add` 要求元数据登记齐闭包组件且组件文件、装配缝与 `go.mod` 依赖条目齐全（缺项且已登记时保持 `pending` 走幂等补齐；未登记但文件已存在时报 `resume_conflict` 并提示 `--adopt`，不自动删除）。元数据中多出的 app、层/端口不一致或布局/预设来源不一致均报 `resume_conflict`。
+- 元数据 preset 来源：解析器只校验值形状与 ref/commit 合法性，不访问网络或外部路径；内建/本地不写 `preset_ref`/`preset_commit`，git URL 写 URL 与解析后的 `preset_ref`（传入时）/`preset_commit`。`--resume` 比较布局与预设来源的规范化记录。
+- 骨架步骤失败回滚同样保留目标中预置的 `blueprint.toml` 与 `docs/adr/*.md`。
+
 ### 依赖基线与工具
 
 - layout 的 `go.mod` 承载 Go 版本 / toolchain、项目级 `tool` 指令（`protoc-gen-go`、`protoc-gen-go-grpc`、`protoc-gen-go-http`、`wire`）及其固定版本，由 `project new` 随 `go.mod` 复制并改写 module，不携带应用运行库。

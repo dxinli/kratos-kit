@@ -11,7 +11,7 @@ import (
 // copyEntries writes every entry to the target and returns the number of text
 // files whose content was rewritten. Symlinks are recreated without following
 // them and binary content is copied byte-for-byte.
-func copyEntries(layoutRoot, target string, entries []layout.Entry, rewriter *identityRewriter) (int, error) {
+func copyEntries(layoutRoot, target string, entries []layout.Entry, rewriter *identityRewriter, skipExisting bool) (int, error) {
 	rewritten := 0
 	// Most entries share parent directories; create each directory once
 	// instead of issuing a stat/mkdir walk for every file.
@@ -19,6 +19,13 @@ func copyEntries(layoutRoot, target string, entries []layout.Entry, rewriter *id
 	for _, entry := range entries {
 		src := filepath.Join(layoutRoot, filepath.FromSlash(entry.Path))
 		dst := filepath.Join(target, filepath.FromSlash(entry.Path))
+		if skipExisting {
+			if _, err := os.Lstat(dst); err == nil {
+				continue
+			} else if !os.IsNotExist(err) {
+				return rewritten, fmt.Errorf("inspect %s: %v", entry.Path, err)
+			}
+		}
 		dir := filepath.Dir(dst)
 		if _, ok := ensuredDirs[dir]; !ok {
 			if err := os.MkdirAll(dir, 0o755); err != nil {

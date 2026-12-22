@@ -45,25 +45,7 @@ func Plan(opts Options) (*PlanResult, error) {
 		}}}
 	}
 
-	ordered := slices.Clone(result.Apps)
-	layerRank := func(layer string) int {
-		switch layer {
-		case "service":
-			return 0
-		case "admin":
-			return 1
-		case "interface":
-			return 2
-		default:
-			return 3
-		}
-	}
-	slices.SortStableFunc(ordered, func(a, b App) int {
-		if ra, rb := layerRank(a.Layer), layerRank(b.Layer); ra != rb {
-			return ra - rb
-		}
-		return strings.Compare(a.Name, b.Name)
-	})
+	ordered := OrderApps(result.Apps)
 
 	steps := make([]Step, 0, len(ordered)*2+1)
 	for _, app := range ordered {
@@ -211,4 +193,29 @@ func docsStatus(state projectState, files []string) string {
 		}
 	}
 	return "satisfied"
+}
+
+// OrderApps returns a copy of apps in the fixed orchestration order:
+// service, admin, interface, then app name.
+func OrderApps(apps []App) []App {
+	ordered := slices.Clone(apps)
+	layerRank := func(layer string) int {
+		switch layer {
+		case "service":
+			return 0
+		case "admin":
+			return 1
+		case "interface":
+			return 2
+		default:
+			return 3
+		}
+	}
+	slices.SortStableFunc(ordered, func(a, b App) int {
+		if ra, rb := layerRank(a.Layer), layerRank(b.Layer); ra != rb {
+			return ra - rb
+		}
+		return strings.Compare(a.Name, b.Name)
+	})
+	return ordered
 }

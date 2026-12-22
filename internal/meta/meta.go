@@ -194,7 +194,7 @@ func (r Record) validate() error {
 // architecture while this file records what is actually generated.
 const fileHeader = `# kratos-kit 项目元数据：由 kratos-kit 唯一写入，人与 agent 只读，不要手工编辑。
 # 本文件记录项目当前已生成的应用与已安装的组件；未登记的组件尚未安装。
-# docs/ 下的架构与规则描述完整目标形态；组件相关的目录、配置与规则仅在对应组件安装后适用。
+# docs/ 描述当前项目文档（生成后在显式渲染时更新）；组件相关的目录、配置与规则仅在对应组件安装后适用。
 # 查看现状：kratos-kit app list / kratos-kit app component list [<app>]
 `
 
