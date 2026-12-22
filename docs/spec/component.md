@@ -19,6 +19,7 @@ internal/component/catalog/postgres/
 - `schema`：清单格式版本；kit 不认识就报错。
 - `name`、`category`（`data` / `codegen` / `client` / `contrib`）、`layers`、`requires`、`description`。
 - `generator`：可选；`data` 表示数据生成能力。
+- `rule_packs`：可选，组件激活的能力规则包名列表，默认 `[]`；键值必须是已知包（`service-data` / `messaging` / `interface-client` / `api-policies`），无重复。组件目录是该映射的权威；激活复合规则见 [rule-packs.md](rule-packs.md)。
 - `modules`：Go 模块 path、default、min，以及可选的 `tools` 列表（该 module 内要加入 `go.mod` `tool` 指令的工具包路径，必须位于 module path 内）；库和工具共用该 module 的版本。
 - `tools`：非 Go 工具名、`manager = "mise"`、带 backend 的 `spec`（如 `aqua:koalaman/shellcheck`）、default、min；禁止裸名 spec。
 - `files`：`src → dst`；`dst` 相对 app 目录，kit 校验不得逃逸。
@@ -28,23 +29,23 @@ internal/component/catalog/postgres/
 
 ## v1 组件目录
 
-| 组件 | 类别 | 允许层 | requires | 生成能力 |
-| --- | --- | --- | --- | --- |
-| `postgres` | data | service / admin | — | — |
-| `sqlc` | codegen | service / admin | postgres | data |
-| `redis` | data | service / admin / interface | — | — |
-| `rocketmq` | data | service / admin | — | — |
-| `grpc-client` | client | interface | — | — |
-| `logging` | contrib | service / admin / interface | — | — |
-| `tracing` | contrib | service / admin / interface | — | — |
-| `auth` | contrib | service / admin / interface | — | — |
+| 组件 | 类别 | 允许层 | requires | 生成能力 | 规则包（`rule_packs`） |
+| --- | --- | --- | --- | --- | --- |
+| `postgres` | data | service / admin | — | — | service-data |
+| `sqlc` | codegen | service / admin | postgres | data | service-data |
+| `redis` | data | service / admin / interface | — | — | service-data |
+| `rocketmq` | data | service / admin | — | — | messaging |
+| `grpc-client` | client | interface | — | — | interface-client |
+| `logging` | contrib | service / admin / interface | — | — | — |
+| `tracing` | contrib | service / admin / interface | — | — | — |
+| `auth` | contrib | service / admin / interface | — | — | — |
 
-后续 Kratos contrib 或基础设施能力按同一机制扩展组件目录；当前表只列 v1 已交付的组件。
+后续 Kratos contrib 或基础设施能力按同一机制扩展组件目录；当前表只列 v1 已交付的组件。组件目录仍是组件依赖（DAG / `requires`）解析的权威；preset 与 blueprint 不重复声明依赖闭包，计划与安装使用同一解析器。存在任意 `interface` 层应用时 `interface-client` 包也会因层规则激活（即使尚未安装 `grpc-client`）。
 
 ## `app component list`
 
-- 无 `<app>`：列组件目录中的可用组件（name、category、layers、requires、description、generator）。
-- 有 `<app>`：列该应用已安装组件（name、source、状态）。
+- 无 `<app>`：列组件目录中的可用组件（name、category、layers、requires、description、generator、rule_packs）。这是只读目录查询，不要求项目元数据或项目目录，可在项目创建前/项目外调用（供 skill 查询组件选项）。
+- 有 `<app>`：列该应用已安装组件（name、source、状态）；需要项目元数据。
 - `--json` 输出同样字段。
 
 ## `app component add <app> <component>...`
@@ -79,6 +80,7 @@ internal/component/catalog/postgres/
 
 - 执行顺序：内存渲染 → 快照 → 写盘与依赖/工具条目 → 工具预检 → `buf generate --path`（仅改动 proto 时）→ `go mod tidy` → `go tool wire` → `go build ./...` → 写元数据。
 - 失败回滚：恢复快照、删除新建文件；外部下载与模块缓存不回滚并报告。
+- 不写、不渲染、不检查 `docs/`；组件安装导致的规则包激活变化只在显式 `docs render` 时反映到消费者文档（见 [conventions.md](conventions.md)、[docs-render.md](docs-render.md)）。
 - `--dry-run` 打印将写的文件、proto 字段、依赖与工具变更（`go.mod` require / tool 指令、`mise.toml` 精确 spec）；`--check` 不写，未安装或有漂移时非零退出。
 - v1 不暴露 `--from`；外部组件协议见下文。
 
@@ -122,7 +124,7 @@ logging、tracing、auth 共用：
 - 生产者：`Data` 的同包字段 `d.rocketmq` 暴露 `Publish(ctx, topic, tag, key, env)`；配置在启动校验中验证，v5 客户端在首次 `Publish` 才按首个 topic 构造并 `Start()`（v5 无 topic 的 `Start()` 在代理不可达时会一直等待 settings），endpoint 解析或连接失败在 `Publish` 返回 error 且下次调用重建客户端重试；`Close` 只在已启动时 `GracefulStop`。业务在 `biz` 定义端口，在 `internal/data` 写薄适配器调用它。
 - 消费者：组件安装 `internal/data/rocketmq.go`，提供实现 Kratos `transport.Server` 的 `*data.RocketMQConsumer`；通过 service / admin `cmd/main.go` 的 `app-params` / `app-servers` 装配缝注册进 `newApp` 的 `kratos.Server(...)`；每个订阅 `RocketMQSubscription{Group, Topic, Tag, Handler func(ctx, *Envelope) error}`，同 group 共用一条 PushConsumer 按 topic 路由；构造期校验 Group/Topic/Tag 非空、Handler 非 nil、同 group 内 topic 不重复；handler error 记 slog 并返回 `FAILURE` 交 broker 重投，nil ack；`Start(ctx)` 连接/订阅失败即启动失败；`Stop(ctx)` 取消 ctx 并 `GracefulStop`。
 - 订阅桩：组件只写一次 `internal/data/rocketmq_handlers.go`，内含导出用户桩 `NewRocketMQSubscriptions(...) []RocketMQSubscription`（wire 生成在 `cmd` 包，跨包只能引用导出标识符）；经 `providers` 缝把它登记进 `data.ProviderSet`；用户直接给该函数加 biz usecase 参数由 wire 自动注入，已存在的桩文件不被覆盖。
-- 能力边界：只提供标准同步发送与 push 消费；不提供异步发送、延迟消息、FIFO、事务消息、SimpleConsumer；不做 outbox、事件契约生成或 `gen` 命令；组件安装不修改 layout 的 dev compose（本地 RocketMQ 5.x 由内建 layout 的 dev compose 提供）。
+- 能力边界：只提供标准同步发送与 push 消费；不提供异步发送、延迟消息、FIFO、事务消息、SimpleConsumer；不做 outbox、事件契约生成或 `gen` 命令；组件安装不修改 layout 的 dev compose（本地 RocketMQ 5.x 由内建 layout 的 dev compose 提供）。组件声明 `rule_packs = ["messaging"]`，安装后显式 `docs render` 才会把 messaging 规则写入消费者项目。
 
 ## 外部组件
 
