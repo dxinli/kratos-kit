@@ -6,6 +6,7 @@ import (
 	"os"
 
 	"github.com/dxinli/kratos-kit/internal/command/app"
+	"github.com/dxinli/kratos-kit/internal/command/blueprint"
 	"github.com/dxinli/kratos-kit/internal/command/gen"
 	"github.com/dxinli/kratos-kit/internal/command/preset"
 	"github.com/dxinli/kratos-kit/internal/command/project"
@@ -68,6 +69,7 @@ func newRootCmd(deps Deps) *cobra.Command {
 	}
 	root.AddCommand(project.NewCommand())
 	root.AddCommand(preset.NewCommand(deps.Catalog))
+	root.AddCommand(blueprint.NewCommand(deps.Catalog))
 	root.AddCommand(app.NewCommand(deps.ToolRunner, deps.Catalog))
 	root.AddCommand(gen.NewCommand(deps.ToolRunner, deps.Catalog))
 	return root

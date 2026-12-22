@@ -10,8 +10,6 @@ import (
 	"fmt"
 	"io"
 	"path/filepath"
-	"slices"
-	"strings"
 
 	"github.com/dxinli/kratos-kit/internal/component"
 	"github.com/dxinli/kratos-kit/internal/gomod"
@@ -172,57 +170,9 @@ func newRun(opts Options) (*run, error) {
 }
 
 // resolve orders the requested components with their requires edges
-// dependencies-first, reporting an error for an unknown component, a layer the
-// app does not allow, or a dependency cycle.
+// dependencies-first using the shared component DAG resolver.
 func (r *run) resolve() ([]component.Manifest, error) {
-	ordered := make([]string, 0, len(r.opts.Names))
-	byName := make(map[string]component.Manifest, len(r.opts.Names))
-	visiting := map[string]bool{}
-	done := map[string]bool{}
-	var visit func(name string) error
-	visit = func(name string) error {
-		switch {
-		case done[name]:
-			return nil
-		case visiting[name]:
-			return fmt.Errorf("component dependency cycle through %q", name)
-		}
-		known, err := r.opts.Catalog.Known(name)
-		if err != nil {
-			return err
-		}
-		if !known {
-			return fmt.Errorf("component %q is not in the component catalog", name)
-		}
-		manifest, err := r.opts.Catalog.Manifest(name)
-		if err != nil {
-			return err
-		}
-		if !slices.Contains(manifest.Layers, r.opts.App.Layer) {
-			return fmt.Errorf("component %q does not allow the %s layer (allowed layers: %s)", name, r.opts.App.Layer, strings.Join(manifest.Layers, ", "))
-		}
-		visiting[name] = true
-		for _, req := range manifest.Requires {
-			if err := visit(req); err != nil {
-				return err
-			}
-		}
-		visiting[name] = false
-		done[name] = true
-		byName[name] = manifest
-		ordered = append(ordered, name)
-		return nil
-	}
-	for _, name := range r.opts.Names {
-		if err := visit(name); err != nil {
-			return nil, err
-		}
-	}
-	manifests := make([]component.Manifest, 0, len(ordered))
-	for _, name := range ordered {
-		manifests = append(manifests, byName[name])
-	}
-	return manifests, nil
+	return component.Resolve(r.opts.Names, r.opts.App.Layer, r.opts.Catalog)
 }
 
 // toolRequest derives the tool runner request for this app's compile
