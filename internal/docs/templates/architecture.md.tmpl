@@ -20,65 +20,73 @@
 `app/admin/<svc>`（只开 gRPC），接入层为 `app/interface/<svc>`（BFF，只暴露 HTTP）。服务间只走 gRPC，
 对外契约集中在 `api/<svc>/v1/`。
 
-## 2 应用
+## 2 架构图
+
+架构图由应用元数据、blueprint 声明与组件目录确定性生成；未在 blueprint 声明的调用关系不推断，并以 Mermaid 注释标记。
+
+```mermaid
+{{.ArchitectureDiagram}}
+```
+
+## 3 应用
 
 {{if .Applications}}| 应用 | 层 | 路径 | 端口 | 传输 | 组件 | 职责 | 调用关系 | 数据所有权 | ADR |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 {{range .Applications}}| `{{.Name}}` | {{.Layer}} | `{{.Path}}` | {{.Port}} | {{.Transport}} | {{codeList .Components}} | {{cell .Responsibility}} | {{cell .DependsOnText}} | {{cell .DataOwnershipText}} | {{cell .ADRText}} |
 {{end}}{{else}}当前未登记应用。
 {{end}}
-## 3 前端
+## 4 前端
 
-{{if .Frontends}}| 前端 | 框架 | 类型 | 依赖接口应用 | 职责 | ADR |
-| --- | --- | --- | --- | --- | --- |
-{{range .Frontends}}| `{{.Name}}` | {{.Framework}} | {{.Kind}} | {{cell .DependsOnText}} | {{cell .Responsibility}} | {{cell .ADRText}} |
+{{if .Frontends}}| 前端 | 框架 | 类型 | 依赖接口应用 | 职责 | ADR | 契约消费 |
+| --- | --- | --- | --- | --- | --- | --- |
+{{range .Frontends}}| `{{.Name}}` | {{.Framework}} | {{.Kind}} | {{cell .DependsOnText}} | {{cell .Responsibility}} | {{cell .ADRText}} | {{cell .ContractText}} |
 {{end}}{{else}}未在 blueprint 声明前端应用；前端依赖：{{"TODO: 前端依赖未在 blueprint 声明"}}。
 {{end}}
-## 4 外部系统
+## 5 外部系统
 
 {{if .ExternalSystems}}| 外部系统 | 类型 | 说明 |
 | --- | --- | --- |
 {{range .ExternalSystems}}| `{{.Name}}` | {{.Kind}} | {{cell .Description}} |
 {{end}}{{else}}无外部系统声明。
 {{end}}
-## 5 数据所有权
+## 6 数据所有权
 
 {{if .DataOwnership}}| 数据主题 | 所有者 | 说明 |
 | --- | --- | --- |
 {{range .DataOwnership}}| `{{.Subject}}` | `{{.Owner}}` | {{cell .Description}} |
 {{end}}{{else}}{{"TODO: 数据所有权未在 blueprint 声明"}}
 {{end}}
-## 6 拓扑事实
+## 7 拓扑事实
 
 {{if .Topology}}{{range .Topology}}{{.}}
 {{end}}{{else}}当前无已声明的拓扑关系。
 {{end}}
-## 7 配置段
+## 8 配置段
 
 {{if .ConfigSections}}| 应用 | 配置段 |
 | --- | --- |
 {{range .ConfigSections}}| `{{.App}}` | {{codeList .Sections}} |
 {{end}}{{else}}当前无应用配置段。
 {{end}}
-## 8 组件
+## 9 组件
 
 {{if .Components}}| 组件 | 类别 | 说明 | 安装应用 |
 | --- | --- | --- | --- |
 {{range .Components}}| `{{.Name}}` | {{default "-" .Category}} | {{default "-" .Description}} | {{codeList .Apps}} |
 {{end}}{{else}}无已安装组件。
 {{end}}
-## 9 生效规则包
+## 10 生效规则包
 
 {{if .Packs}}{{codeList .Packs}}{{else}}无（仅核心规则）{{end}}
 
-## 10 决策记录
+## 11 决策记录
 
 {{if .ADRReferences}}| ADR | 标题 | 状态 | 链接 |
 | --- | --- | --- | --- |
-{{range .ADRReferences}}| {{.ID}} | {{default "-" .Title}} | {{default "-" .Status}} | {{if .Link}}[{{.Link}}]({{.Link}}){{else}}-{{end}} |
+{{range .ADRReferences}}| {{.ID}} | {{cell (default "-" .Title)}} | {{default "-" .Status}} | {{if .Link}}[docs/adr/{{.File}}]({{.Link}}){{else}}-{{end}} |
 {{end}}{{else}}{{"TODO: 未关联 ADR"}}
 {{end}}
-## 11 实现落点
+## 12 实现落点
 
 - 应用单元结构与分层约束见 [`coding.md`](../agents/rules/coding.md)。
 - 契约生成流程：`api/**/*.proto` 经 `buf.gen.yaml` 生成 Go / gRPC / HTTP 代码；`app/**/internal/conf/*.proto`

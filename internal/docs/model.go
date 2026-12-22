@@ -131,6 +131,8 @@ type TemplateModel struct {
 	ADRReferences   []TemplateADR
 	Topology        []string
 
+	ArchitectureDiagram string
+
 	// Convenience aliases for preset doc_template authors.
 	Name         string
 	Project      TemplateProject
@@ -179,6 +181,7 @@ type TemplateFrontend struct {
 	Responsibility string
 	DependsOn      []string
 	DependsOnText  string
+	ContractText   string
 	ADRs           []string
 	ADRText        string
 }
