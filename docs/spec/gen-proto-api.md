@@ -15,7 +15,7 @@
 
 ## 生成边界
 
-- `gen proto` 和 `gen api` 都只读 `internal/biz/repo.go`，只写 API 契约或 API 链路文件；不修改 `internal/data/`、`conf.proto`、`config.yaml` 或组件目录。
+- `gen proto` 和 `gen api` 都只读 `internal/biz/repo.go`，只写 API 契约或 API 链路文件；不修改 `internal/data/`、`conf.proto`、`config.yaml`、组件目录或 `docs/`（不重新渲染文档）。
 - 已有 proto 与已有方法体不被覆盖；批量执行的输出按 Repo、service 与 method 名称排序。
 - `gen api` 的生成链路止于 Repo 接口；数据实现由 `gen data` 负责。
 

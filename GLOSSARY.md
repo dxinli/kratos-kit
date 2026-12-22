@@ -76,7 +76,7 @@ Kratos transport middleware，如 `recovery`、`validation`、tracing、metrics�
 
 ## 元数据
 
-项目根 `kratos-kit.toml` 的结构化登记表：记录项目（layout、ref、commit）与应用（name、layer、port、image、components）；组件以表数组记录名字与来源。由 kratos-kit 写入，供工具、人与 agent 读取。**避免**：项目配置、manifest。
+项目根 `kratos-kit.toml` 的结构化登记表：记录项目（layout、ref、commit，以及可选的 preset 来源）与应用（name、layer、port、image、components）；组件以表数组记录名字与来源。由 kratos-kit 写入，供工具、人与 agent 读取。**避免**：项目配置、manifest。
 
 ## 装配缝
 
@@ -96,15 +96,39 @@ Kratos transport middleware，如 `recovery`、`validation`、tracing、metrics�
 
 ## 项目模板
 
-`layout/` 中由 `project new` 复制并改写的工程骨架，包括根 `Makefile`、脚本、buf 配置、CI、文档与 `api/`、`app/` 目录说明；应用骨架、占位契约与组件目录由 kratos-kit 另行生成，不属于项目模板。**避免**：应用模板、组件目录。
+`layout/` 中由 `project new` 复制并改写的工程骨架源，包括根 `Makefile`、脚本、buf 配置、CI、核心文档/核心规则源与 `api/`、`app/` 目录说明；应用骨架、占位契约、组件目录、preset 与能力规则包由 kratos-kit 另行提供，不属于项目模板。消费者项目中的文档是渲染后的完成态消费者文档。**避免**：应用模板、组件目录。
 
 ## layout
 
-`--layout` 指向的输入模板仓库；`project new` 只复制其 tracked 文件；不携带应用模板与**组件**工具。缺省使用随 kratos-kit 发布的内建 layout；显式给出外部 `--layout` 时覆盖内建。**避免**：模板项目、骨架。
+`--layout` 指向的输入模板仓库；`project new` 只复制其 tracked 文件并保留项目骨架与核心文档/核心规则；不携带应用模板、**组件**工具、preset 或能力规则包源。缺省使用随 kratos-kit 发布的内建 layout；显式给出外部 `--layout` 时覆盖内建。**避免**：模板项目、骨架。
 
 ## 内建 layout
 
-随 kratos-kit 发布的内置 layout（仓库根 `layout/`），在 `project new` / `project init` 未指定外部 `--layout` 时作为项目骨架来源；元数据记为 `layout = "builtin"`。**避免**：默认模板、内置模板。
+随 kratos-kit 发布的内置 layout（仓库根 `layout/`），在 `project new` / `project init` 未指定外部 `--layout` 时作为项目骨架与核心文档/规则源；元数据记为 `layout = "builtin"`。**避免**：默认模板、内置模板。
+
+## preset / 预设
+
+kit 侧可复用的声明式组合输入：按应用层声明默认组件与端口、可选预设应用、策略默认值、额外能力规则包与文档模板引用；内建 `default` / `minimal` 或外部本地路径 / git URL。属于生产输入，不复制进消费者项目。**避免**：模板、脚手架模式。
+
+## blueprint / 蓝图
+
+消费者拥有的结构化项目声明 `blueprint.toml`：preset 引用、应用清单（层、端口、组件、依赖、职责、ADR 引用）、前端、外部系统、数据所有权与策略覆盖；kit 只读取与校验，不生成、不修改。**避免**：项目配置、manifest。
+
+## 核心规则
+
+始终生效的通用约束：`docs/agents/rules/coding.md`、`engineering.md`、`adr.md`；与具体组件、preset、应用层无关，不写条件句。**避免**：通用规则、基础规则。
+
+## 能力规则包
+
+按已安装组件、应用层或 preset 显式激活的规则集合（`service-data`、`messaging`、`interface-client`、`api-policies`）；源在 kit 侧，激活后渲染为 `docs/agents/rules/packs/<pack>.md`，规则 ID 带稳定前缀。**避免**：规则模板、规则插件。
+
+## 激活规则包
+
+当前项目中由已安装组件、应用层与 preset `extra_packs` 激活的能力规则包集合；只有激活的包写入消费者项目并被 `AGENTS.md` 路由。**避免**：已安装规则、规则子集。
+
+## 消费者文档
+
+生成到消费者项目中、创建后归消费者所有的文档：受管渲染输出（架构/项目管理 spec、README、核心规则、激活规则包、ADR 说明/模板、AGENTS 路由等）以及消费者自写的 spec 与 ADR；kit 仅在 `project new` 初始创建与显式 `docs render` 写入，默认不覆盖。**避免**：项目模板、kit 文档。
 
 ## Compose 片段
 

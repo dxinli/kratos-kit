@@ -5,6 +5,7 @@
 - data 生成按组件分派：必须已安装一个声明 `generator = "data"` 的组件（v1 是 `sqlc`），且其依赖（`postgres`）已安装；否则报错并打印确切的 `app component add` 命令。
 - 找不到或找到多个数据生成组件都报错。
 - 组件已经安装数据相关 conf/config；`gen data` 表模式不修改 `conf.proto` / `config.yaml`。
+- `gen data` 不写、不重新渲染、不检查 `docs/`；文档只由显式 `docs render` 刷新。
 
 ## schema 读取（service / admin）
 

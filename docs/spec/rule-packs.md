@@ -1,0 +1,104 @@
+# 核心规则与能力规则包实现规格
+
+规则分为始终生效的**核心规则**与按项目能力激活的**能力规则包**。核心规则与核心文档源在 layout 侧维护；能力规则包源在 kit 侧内嵌资源中维护，不进入 `layout/`，也不随 `project new` 整份复制。消费者项目只包含当前激活的规则包，`AGENTS.md` 只路由到核心规则与实际激活的包。
+
+## 核心规则
+
+核心规则始终写入并加载，包含三个文件（位置与现有规则目录一致）：
+
+| 文件 | 前缀 | 内容 |
+| --- | --- | --- |
+| `docs/agents/rules/coding.md` | `ARCH-`、`API-def/err/ver`、`CFG-`、`TEST-` | 架构结构与边界、依赖方向（通用分层方向，含 interface 的 data 方向）、分层职责核心、命名、错误模型基础、API 定义/错误/版本兼容基础、配置、测试核心 |
+| `docs/agents/rules/engineering.md` | `MAKE-`、`TOOL-`、`CI-`、`ENV-` | Makefile、工具链、CI 与质量门禁、环境文件；协作约定（原 `COLLAB-*`）作为项目模板默认写入并可由消费者调整 |
+| `docs/agents/rules/adr.md` | `ADR-` | ADR 触发条件、格式、状态与“何时必须写 ADR” |
+
+核心规则只保留与具体组件、preset、应用层无关的通用约束；不出现条件句（“若安装 MQ……”“未生成的部分……”）。
+
+### ADR 触发规则（`adr.md`）
+
+必须写 ADR 的决策（可判定，agent/评审据此判断）：
+
+- 应用拆分或合并（新增/合并 `app/*/*` 边界）。
+- 应用层选择（service / admin / interface 的归属变更）。
+- 服务边界与调用关系（新增跨应用依赖、`depends_on` 变化）。
+- 数据所有权变更（数据主题归属、跨服务数据访问）。
+- 技术选型（框架、存储、消息、协议、外部依赖引入/替换）。
+- 修改或取代既有已接受决策（必须引用 `supersedes`）。
+
+规则前缀 `ADR-trigger-01`、`ADR-format-01`、`ADR-status-01` 稳定，编号不复用。
+
+## 能力规则包
+
+初始四个包，源位于 kit 内嵌资源（如 `internal/rulepack/<pack>/`），不含生产侧模板标记：
+
+| 包名 | 规则前缀 | 内容（激活时生效） | 激活来源 |
+| --- | --- | --- | --- |
+| `service-data` | `DATA-` | postgres/sqlc 使用、migrations（goose 单文件）、`gen data`、事务与 `Tx`、仓储形态、PG 集成测试、数据层错误与适配 |
+| `messaging` | `MQ-` | rocketmq 组件、消息信封、PG outbox 与至少一次投递、生产者/消费者生命周期与启动契约、订阅桩、重试与幂等 |
+| `interface-client` | `IFACE-` | BFF 职责、grpc-client 壳与强类型下游适配器、每适配器独占连接、OpenAPI/TS 生成、下游错误透传与传输失败 |
+| `api-policies` | `POLICY-` | 鉴权与请求头（`POLICY-auth-*`）、幂等与重试（`POLICY-idem-*`）、分页/过滤/导出/上传（`POLICY-page-*`）、限流（`POLICY-lim-*`）、开放接口（`POLICY-open-*`）、回调（`POLICY-cb-*`） |
+
+规则包内容要求：
+
+- 包内条目写成“激活即适用”的断言，不写“如果安装了 X”之类的条件句；不重复核心规则（共享约束提升到 core，不在多个包复制）。
+- 条目编号稳定且带固定前缀：核心沿用上表前缀；包使用 `DATA-`、`MQ-`、`IFACE-`、`POLICY-`（含子域段如 `DATA-sqlc-01`、`POLICY-idem-01`），编号只增不改、不复用。
+- 包可引用 preset 提供的策略默认值，模板占位符形式 `{{policy:"<key>"}}`；渲染时替换为解析后的策略值（preset 默认 + 蓝图覆盖）。引用未提供 key 时渲染失败，不输出占位符。数值/业务策略默认值只在 preset `policies` 或蓝图覆盖中维护，不写死在包正文里。
+- 包中不出现 layout、preset 源路径、模板槽位标记或“模板与 kit 分工”说明。
+- 旧编码/工程规则中属于能力包的内容迁移时按语义分配到对应包；新增/修改规则时按下述默认方向选位置：所有任务或 ≥2 个包共同需要的约束放核心规则；仅某能力相关放对应包；跨包出现的重复先提升到核心。
+
+## 激活规则
+
+激活集合 = 核心规则 + 激活的能力规则包，按规范顺序 `service-data`、`messaging`、`interface-client`、`api-policies` 输出。能力包的激活条件取并集：
+
+1. **组件映射**（权威在组件目录 `component.toml` 的 `rule_packs = [...]`，可空）：
+   - `postgres`、`sqlc`、`redis` → `service-data`
+   - `rocketmq` → `messaging`
+   - `grpc-client` → `interface-client`
+   - `logging`、`tracing`、`auth` → 无（空列表）
+2. **应用层映射**：存在任意 `interface` 层应用 → 激活 `interface-client`。
+3. **preset 显式声明**：解析后的 preset `extra_packs` 中的包（如 `default` 的 `api-policies`）。
+
+激活来源取“元数据中已安装组件 + 元数据中应用层 + 当前解析 preset 的 `extra_packs`”；不读取蓝图中的未生成组件声明作为已安装事实。`project new --dry-run` / `blueprint plan` 可用计划后的组件与层计算计划激活集合，与最终一致。
+
+组件目录的 `component.toml` 增加可选字段 `rule_packs`（字符串列表，默认 `[]`）；组件目录加载时校验包名属于已知包集合、无重复。`blueprint validate` 与组件目录测试都使用同一映射函数。
+
+## `AGENTS.md` 路由与任务 → 包映射
+
+核心 `AGENTS.md` 源在 layout 中，带规则包索引入口；最终项目中的 `AGENTS.md` 在 `project new` / `docs render` 时由 kit 渲染完成态：
+
+- 只列出核心规则路径与**当前激活**的包路径（`docs/agents/rules/packs/<pack>.md`），不出现未激活包名或空路径。
+- 保留“约束按任务读”的结构，并生成任务 → 规则/包的路由表：
+
+| 任务 | 读取 |
+| --- | --- |
+| 应用/组件/协议/配置/测试/错误模型/命名/依赖方向 | 核心 `coding.md` |
+| 构建/工具链/CI/环境/协作 | 核心 `engineering.md` |
+| 决策记录、ADR 触发与格式 | 核心 `adr.md` |
+| 数据层、表、迁移、sqlc、事务、PG 集成测试 | `service-data` |
+| RocketMQ、outbox、事件与消费者 | `messaging` |
+| BFF、下游客户端、OpenAPI/TS 契约 | `interface-client` |
+| 鉴权、幂等、分页、导出、上传、限流、开放接口、回调 | `api-policies` |
+
+表中只输出激活包对应的行；核心行始终存在。渲染输出不含规则包插入标记（layout 源中的插入点在渲染时替换，最终项目不再保留槽位标记）。
+
+## 文档与一致性测试
+
+- `docs/agents/rules/` 下只存在三个核心文件与 `packs/<active>.md`；未激活包不写入、不被 `AGENTS.md` 引用。
+- 测试校验：每个组件的 `rule_packs` 值属于已知包集合；每个包有至少一个组件/层/预设触发路径且无孤儿包；激活函数的结果与 `AGENTS.md`/规则文件生成结果一致（无缺失引用、无未激活包名）；核心规则与包内规则 ID 符合前缀且同文件内唯一。
+- 消费者文档 golden 与渲染测试断言 absence：未激活包名/内容、preset 源、模板槽位、条件规则句、生产视角段落不得出现。
+
+## 大小预算（默认方向）
+
+以 UTF-8 字节数计，由测试检查渲染源与生成结果：
+
+| 对象 | 预算 |
+| --- | --- |
+| `AGENTS.md` | ≤ 12 KiB |
+| 核心 `coding.md` | ≤ 12 KiB |
+| 核心 `engineering.md` | ≤ 8 KiB |
+| 核心 `adr.md` | ≤ 4 KiB |
+| 单个能力规则包文件 | ≤ 8 KiB |
+| 核心规则合计（三个文件） | ≤ 24 KiB |
+| 当前激活规则合计（核心 + 所有激活包） | ≤ 48 KiB |
+
+超过预算时先删除重复内容或把跨任务通用约束提升/归纳到核心；不得通过压扁格式规避。预算调整需改动本 spec 与对应测试。

@@ -1,0 +1,170 @@
+# 文档渲染与所有权实现规格
+
+文档渲染把生产输入（layout 核心文档/规则、preset、蓝图、组件目录、ADR frontmatter）与项目事实（元数据、已生成应用/组件）合成为完成态消费者文档。kit 只在**初始项目创建**（`project new`）与显式 `docs render` 时写文档；`app new`、`app component add`、`gen data`、`gen proto`、`gen api` 不写、不重新渲染、不校验 `docs/`。文档创建后归消费者所有。
+
+## 渲染输出
+
+受管渲染输出（kit 在初始创建/显式 `docs render` 时写入的路径集合）：
+
+| 路径 | 内容 |
+| --- | --- |
+| `docs/spec/architecture.md` | 具体项目架构：实际应用、层、端口、组件、职责、依赖、前端、外部系统、数据所有权、实际配置段、Mermaid 架构图、ADR 链接、生效规则包 |
+| `docs/spec/project-management.md` | 具体项目研发/环境/工具/命令与生成物说明（基于通用基线与实际应用清单） |
+| `README.md` | 项目快速开始与实际应用入口 |
+| `AGENTS.md` | 核心路由 + 仅激活规则包索引 + 任务→包路由（见 [rule-packs.md](rule-packs.md)） |
+| `docs/agents/rules/coding.md`、`engineering.md`、`adr.md` | 核心规则 |
+| `docs/agents/rules/packs/<pack>.md` | 仅当前激活的能力规则包 |
+| `docs/adr/README.md`、`docs/adr/_template.md` | ADR 说明与最小模板（不被 `docs check --adr` 当作正式 ADR） |
+| `GLOSSARY.md`、`docs/spec/README.md`、`CLAUDE.md` | 核心术语/规格说明/agent 入口 |
+
+- 渲染输出**不包含**：preset 文件/源路径/继承链、规则包源/模板、组件模板、`kratos-kit:` 槽位标记、条件规则原文、未激活规则包、layout/kit 生产视角叙述（“尚未生成的部分……” “模板与 kratos-kit 的分工”）、时间戳、随机值、kit 版本或 git commit。文档中不出现 preset 名称/来源（来源只记录在元数据）。
+- 所有渲染输出的 `docs/spec/architecture.md` 等由 kit 模板生成完成态；布局自带的通用核心文档作为 kit 侧源，不作为原始副本泄漏生产视角。
+- 消费者自有的其他文档（如 `docs/spec/data-model.md`、自写 ADR、补充规格）不在输出集合，不读取、不校验、不覆盖、不删除。
+
+### 所有权头
+
+每个受管渲染输出文件在文件首行带固定 HTML 注释头（包括 `docs/adr/README.md` 与 `docs/adr/_template.md`；正式 ADR 不由 kit 渲染，消费者 ADR 的 frontmatter 必须保持首行）：
+
+```markdown
+<!-- kratos-kit 生成文档：创建后归项目所有，可自由编辑；仅显式 `kratos-kit docs render --force` 会重新渲染。 -->
+```
+
+该头无时间戳/版本；用于标识受管文档并支持 `--force` 语义。`kratos-kit.toml` 不是渲染输出，仍由元数据规则管理。
+
+## 事实来源与缺省标记
+
+渲染数据按确定性来源合成：
+
+- **结构事实**（权威）：`kratos-kit.toml` 的 project 与 apps（name/layer/port/image/components）用于描述实际已生成项目；`go.mod` 提供 module 路径。
+- **配置段**：从元数据已安装组件与组件目录声明推导（`server` 始终存在的传输段；数据组件对应 `data.<component>`；`grpc-client` 及下游应用对应 `clients.<downstream>` 等）；不扫描消费者自定义文档。
+- **关系与意图**：蓝图提供 `depends_on`、`frontends`、`external_system`、`data_ownership`、`responsibility`、`adrs` 与 `[policies]` 覆盖；preset 提供 profile 缺省与策略默认值；规则包按激活集合提供规则。
+- 缺失时显式标记 `TODO`，绝不编造内容。固定措辞：
+  - 职责：`TODO: 职责未在 blueprint 声明`
+  - 调用关系：`TODO: 调用关系未在 blueprint 声明`
+  - 数据所有权：`TODO: 数据所有权未在 blueprint 声明`
+  - ADR：`TODO: 未关联 ADR`
+  - 前端依赖：`TODO: 前端依赖未在 blueprint 声明`
+  - 蓝图未提供/无蓝图：关系与职责按上述 TODO 标记，应用结构仍按元数据完整渲染。
+- 蓝图提供的 app 必须已在元数据登记且 layer/port 一致，否则渲染前报错（不悄悄忽略或覆盖）；元数据中多出的 app 仍渲染并使用 TODO 补全信息。组件以元数据已安装记录为准，蓝图中的 `components` 只用于编排计划，不作为已安装事实。
+
+## Mermaid 架构图
+
+架构图由声明数据**确定性生成**，不由模型编写，规则固定：
+
+```mermaid
+flowchart LR
+  subgraph frontends[前端]
+    fe_staff_web["staff-web<br/>react / web"]
+  end
+  subgraph interfaces[接入层 interface]
+    if_staff["staff<br/>:8080"]
+  end
+  subgraph services[领域服务 service / admin]
+    svc_fulfillment["fulfillment<br/>service :9004"]
+  end
+  subgraph infra[数据组件与外部系统]
+    comp_redis[("redis")]
+    comp_postgres[("postgres")]
+    ext_erp["erp<br/>http"]
+  end
+  fe_staff_web -->|"依赖"| if_staff
+  if_staff -->|"依赖"| svc_fulfillment
+  svc_fulfillment -.->|"组件"| comp_postgres
+```
+
+- 方向固定 `flowchart LR`；节点与边顺序固定：subgraph 顺序 `frontends` → `interfaces` → `services` → `infra`；节点按名称字典序；边按来源节点、目标节点字典序。
+- 节点 ID 由固定前缀 + 名称规范化得到（小写字母数字，`-`/其他字符替换为 `_`，冲突时追加稳定后缀），标签中的引号/尖括号/反斜杠转义；空分组不输出。
+- 节点集合：蓝图中声明的 frontend、元数据中的 app（按层分组）、app 已安装组件涉及的数据/客户端节点（postgres/redis/rocketmq 为共享组件节点）、蓝图声明的 external_system。
+- 边只来自显式声明：`frontend.depends_on` → interface 应用；`app.depends_on` → 下游应用；app → 已安装数据组件（postgres/redis/rocketmq）与 `external_deps` → 外部系统。未声明或字段缺省时**不画边**，并在所有边之后以 Mermaid 注释行 `%% TODO: <对象> 调用关系未在 blueprint 声明` 标记（按对象名字典序；无蓝图/无声明时输出对应注释）；`depends_on = []` 表示已声明无依赖，不画边也不标 TODO，表格中写“无”。
+- 前端依赖接口层的边标题按 `依赖`；应用依赖与应用—组件边使用固定标签；不推断、不补连未声明的调用关系。
+- 渲染结果必须跨平台逐字节稳定（LF、末尾换行、无随机 map 顺序）。
+
+## `docs render` 命令
+
+```text
+kratos-kit docs render [--blueprint <path>] [--preset <ref>] [--preset-ref <ref>]
+                       [--force] [--dry-run] [--json]
+```
+
+- 项目定位：从 cwd 向上最近的 `kratos-kit.toml` 所在目录；元数据缺失报 `metadata_missing`。
+- preset 解析：取元数据可选 preset 来源；若元数据没有 preset：
+  - 未给 `--preset`：报错并提示用 `project new --preset` 创建或显式 `docs render --preset <ref>`（不猜测默认 preset）；
+  - 给出 `--preset`：作为显式 opt-in 解析，校验通过并在渲染成功后把 preset 来源写入元数据（原子更新，失败回滚）。
+  - 元数据已有 preset 且同时给出 `--preset`：必须解析为同一来源，不同则报错。
+- blueprint：`--blueprint <path>` 显式指定；未给时若项目根存在 `blueprint.toml` 则读取，否则无蓝图（结构事实仍从元数据渲染，关系/职责为 TODO）。
+- 写盘语义：
+  - 默认**跳过已存在文件**，不覆盖、不修改，不删除任何文件；计划中标记 `skip-existing`。这适用于渲染输出中已有文件的消费者编辑。
+  - `--force` 显式覆盖渲染输出中的已存在文件（`overwrite`）；仍不触碰非渲染输出文件、消费者自定义文档、ADR 正文。
+  - 对 `docs/agents/rules/packs/` 下不再激活的包文件：默认不删除并报告 `stale` 警告；`--force` 仅删除带 kit 所有权头且属于已知包名的包文件，其他文件不删除。
+  - 新文件标记 `create`。
+  - `--dry-run`：完整校验与计算渲染结果，输出动作计划，不写文件、不改元数据（包括 preset opt-in 写入）。`--json` 输出计划而非文档内容。
+- 原子性：渲染先在内存生成全部目标内容；写盘前快照受影响文件；写盘或元数据更新失败恢复快照与新建文件。
+- 人类输出列出 `ACTION`（create/overwrite/skip-existing/stale）与路径、激活包、警告；`--json` 对象：
+
+```json
+{
+  "ok": true,
+  "project": {"dir": "/abs/path", "name": "xianke"},
+  "preset": {"name": "default", "source": {"kind": "builtin", "value": "default"}},
+  "packs": ["service-data", "messaging", "interface-client", "api-policies"],
+  "blueprint": "blueprint.toml",
+  "files": [
+    {"path": "AGENTS.md", "action": "create"},
+    {"path": "docs/spec/architecture.md", "action": "skip-existing"}
+  ],
+  "stale": [],
+  "warnings": []
+}
+```
+
+- `--dry-run --json` 的 `files` 动作中 `--force` 生效后的覆盖显示 `overwrite`；未给 `--force` 显示 `skip-existing`。失败输出统一错误对象（见 [skill-agent.md](skill-agent.md)），非零退出且无任何写入。
+
+## ADR 格式与 `docs check --adr`
+
+ADR 由消费者或 agent 编写，kit 不生成 ADR 正文（仅初始渲染 README 与 `_template.md`）。正式 ADR 文件命名 `docs/adr/<4 位数字>-<slug>.md`，正文为自由 Markdown；需要被 `docs check --adr` 识别时在首行加最小 YAML frontmatter：
+
+```markdown
+---
+id: "0003"
+title: "项目元数据与组件模型"
+status: accepted
+scope: ["metadata", "components"]
+supersedes: []
+---
+
+正文……
+```
+
+字段规则：
+
+- 必须字段：`id`（4 位数字字符串，与文件名前缀一致）、`title`（非空字符串）、`status`（`proposed` / `accepted` / `superseded` / `deprecated`）、`scope`（非空字符串数组，元素为非空标识）。
+- 可选：`supersedes`（4 位数字 ID 数组；禁止自引用；每个被取代 ID 必须存在对应 ADR 文件）。未知字段报错；frontmatter 必须在文件第 1 行以 `---` 开始并有闭合 `---`，YAML 非法或字段错误报错。
+- 没有 frontmatter 的文件（自由格式文档、README、`_template.md`、自定义 spec）**跳过，不报错**；文件名不符合 ADR 命名且带 frontmatter 的也不在检查范围内或被忽略。检查只读取 frontmatter，不校验正文。
+- 多个 ADR 的 `id` 重复报错；`id` 与文件名前缀不一致报错。
+
+命令：
+
+```text
+kratos-kit docs check --adr [--adr-dir <dir>] [--json]
+```
+
+- 显式、只读、opt-in；不要求 `--adr` 以外的检查（无 `--adr` 时报用法错误或帮助）。默认目录 `<项目根>/docs/adr`（项目根按 `kratos-kit.toml` 或当前目录；无 `--adr-dir` 且找不到项目元数据时报 `metadata_missing`；给出 `--adr-dir` 时不要求项目元数据）；目录不存在视为检查成功（0 个文件）。
+- 成功人类输出摘要 `checked N, skipped M`；失败逐条列出文件、字段与原因并非零退出。`--json`：
+
+```json
+{
+  "ok": true,
+  "checked": 3,
+  "skipped": 2,
+  "errors": []
+}
+```
+
+失败时 `ok: false`，`errors` 元素 `{"file":"docs/adr/0003-...md","field":"status","message":"..."}`。
+
+## 与生成命令的隔离
+
+- `app new`、`app component add`、`gen data`、`gen proto`、`gen api` 无论成功/失败都不写、不重新渲染、不检查 `docs/`；其 golden 与行为测试需断言调用前后 `docs/` 逐字节不变。
+- `app list --check` 范围不变（只查元数据 ↔ 应用/组件文件系统结构），不检查文档；任何消费者自定义文档（如 `docs/spec/data-model.md`）不影响任何 kit 命令。
+- 初始 `project new` 渲染：对全新生成的文件正常渲染；目标目录预置的消费者输入（`blueprint.toml`、`docs/adr/*.md`）不被覆盖，且其余渲染输出按初始创建写入（详见 [project.md](project.md)）。
+- 重新渲染后消费者对受管文档的编辑会被 `--force` 覆盖；不使用 `--force` 时只补缺失文件，消费者控制权优先。
