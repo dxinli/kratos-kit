@@ -84,6 +84,9 @@ func runList(opts listOptions, catalog component.Catalog, stdout, stderr io.Writ
 	}
 
 	if opts.check {
+		if opts.jsonOutput {
+			return checkRegistryJSON(rec, root, catalog, stdout)
+		}
 		return checkRegistry(rec, root, catalog, stderr)
 	}
 
@@ -167,10 +170,79 @@ func (d drift) String() string {
 	return fmt.Sprintf("app %q: %s", d.app, d.note)
 }
 
+// checkResultJSON is the stable --check --json result object.
+type checkResultJSON struct {
+	OK     bool        `json:"ok"`
+	Root   string      `json:"root"`
+	Drifts []driftJSON `json:"drifts"`
+	Error  *checkError `json:"error,omitempty"`
+}
+
+type driftJSON struct {
+	App     string `json:"app,omitempty"`
+	Message string `json:"message"`
+}
+
+type checkError struct {
+	Code    string        `json:"code"`
+	Message string        `json:"message"`
+	Details []checkDetail `json:"details,omitempty"`
+}
+
+type checkDetail struct {
+	Code    string `json:"code"`
+	Message string `json:"message"`
+}
+
 // checkRegistry validates the registry against the file system and the
 // component catalog. It collects every drift and reports them all, so one
 // run explains the whole state instead of one error at a time.
 func checkRegistry(rec meta.Record, root string, catalog component.Catalog, stderr io.Writer) error {
+	drifts := collectDrifts(rec, root, catalog)
+	if len(drifts) > 0 {
+		_, _ = fmt.Fprintf(stderr, "%s: registry and file system disagree:\n", meta.FileName)
+		for _, d := range drifts {
+			_, _ = fmt.Fprintf(stderr, "  drift: %s\n", d.String())
+		}
+		return fmt.Errorf("%d registry drift(s)", len(drifts))
+	}
+	_, _ = fmt.Fprintf(stderr, "%s: registry and file system agree\n", meta.FileName)
+	return nil
+}
+
+// checkRegistryJSON writes the stable check result object. Failures include
+// the unified error object and still exit non-zero.
+func checkRegistryJSON(rec meta.Record, root string, catalog component.Catalog, stdout io.Writer) error {
+	drifts := collectDrifts(rec, root, catalog)
+	out := checkResultJSON{OK: len(drifts) == 0, Root: root, Drifts: make([]driftJSON, 0, len(drifts))}
+	for _, d := range drifts {
+		out.Drifts = append(out.Drifts, driftJSON{App: d.app, Message: d.note})
+	}
+	if len(drifts) > 0 {
+		details := make([]checkDetail, 0, len(drifts))
+		for _, d := range drifts {
+			details = append(details, checkDetail{Code: "registry_drift", Message: d.String()})
+		}
+		out.Error = &checkError{
+			Code:    "registry_drift",
+			Message: fmt.Sprintf("%d registry drift(s)", len(drifts)),
+			Details: details,
+		}
+	}
+	enc := json.NewEncoder(stdout)
+	enc.SetIndent("", "  ")
+	if err := enc.Encode(out); err != nil {
+		return fmt.Errorf("encode app list check: %w", err)
+	}
+	if out.Error != nil {
+		return fmt.Errorf("%s", out.Error.Message)
+	}
+	return nil
+}
+
+// collectDrifts validates the registry against the file system and the
+// component catalog, returning every drift in stable sorted order.
+func collectDrifts(rec meta.Record, root string, catalog component.Catalog) []drift {
 	var drifts []drift
 
 	// A nil catalog (a zero-value Deps) knows no component, so every
@@ -253,16 +325,8 @@ func checkRegistry(rec meta.Record, root string, catalog component.Catalog, stde
 		}
 	}
 
-	if len(drifts) > 0 {
-		sort.SliceStable(drifts, func(i, j int) bool { return drifts[i].String() < drifts[j].String() })
-		_, _ = fmt.Fprintf(stderr, "%s: registry and file system disagree:\n", meta.FileName)
-		for _, d := range drifts {
-			_, _ = fmt.Fprintf(stderr, "  drift: %s\n", d.String())
-		}
-		return fmt.Errorf("%d registry drift(s)", len(drifts))
-	}
-	_, _ = fmt.Fprintf(stderr, "%s: registry and file system agree\n", meta.FileName)
-	return nil
+	sort.SliceStable(drifts, func(i, j int) bool { return drifts[i].String() < drifts[j].String() })
+	return drifts
 }
 
 // missingComponentFiles lists the files and assembly seams a recorded
