@@ -4,9 +4,9 @@
 
 | 模块 | 拥有的文件 | 命令 |
 | --- | --- | --- |
-| layout（kit 侧源；项目骨架） | 工程骨架文件（Makefile、脚本、buf 配置、CI、工具配置、dev compose、目录 README）、核心文档与核心规则源、ADR README/模板源、通用术语、`AGENTS.md` 核心路由源；`go.mod` / `go.sum` 的 toolchain 与 `tool` 指令基线，`mise.toml` 工程级工具 | `project new` 复制/改写骨架并作为文档渲染核心源 |
+| layout（kit 侧源；项目骨架） | 工程骨架文件（Makefile、脚本、buf 配置、CI、工具配置、dev compose、目录 README）、核心文档与核心规则源、ADR README/模板源、通用术语、静态 `AGENTS.md` 核心路由源；`go.mod` / `go.sum` 的 toolchain 与 `tool` 指令基线，`mise.toml` 工程级工具 | `project new` 复制/改写骨架并作为文档渲染核心源 |
 | preset / 规则包（kit 侧源；不进入项目） | 内建/外部 preset 目录（`preset.toml`、文档模板）、内建能力规则包源；只读解析，不复制到消费者项目 | `preset list/show`、`project new`、`docs render` |
-| 项目文档（初始创建后归消费者） | 受管渲染输出：`docs/spec/architecture.md`、`docs/spec/project-management.md`、`README.md`、`AGENTS.md`、核心规则、激活规则包 `docs/agents/rules/packs/<pack>.md`、`docs/adr/README.md`、`docs/adr/_template.md`、`GLOSSARY.md`、`docs/spec/README.md`、`CLAUDE.md`；均带所有权头 | 仅在 `project new` 初始创建与显式 `docs render` 写入（默认跳过已存在，`--force` 覆盖） |
+| 项目文档（初始创建后归消费者） | 受管渲染输出：`docs/spec/architecture.md`、`docs/spec/project-management.md`、`README.md`、`AGENTS.md`、规则索引 `docs/agents/rules/README.md`、核心规则、激活规则包 `docs/agents/rules/packs/<pack>.md`、`docs/adr/README.md`、`docs/adr/_template.md`、`GLOSSARY.md`、`docs/spec/README.md`、`CLAUDE.md`；均带所有权头 | 仅在 `project new` 初始创建与显式 `docs render` 写入（默认跳过已存在，`--force` 覆盖） |
 | 消费者文档 | `blueprint.toml`、`docs/adr/<NNNN>-*.md`、任何自写 `docs/**`（如数据模型 spec）；kit 只读蓝图与 ADR frontmatter（显式 `docs check --adr`/渲染索引），不生成、不编辑、不覆盖、不删除 | 消费者/agent 维护 |
 | app new | 核心骨架、`deploy/compose/services/<name>.yml`、`deploy/docker/<name>.Dockerfile`、项目 `go.mod` 的骨架运行库基线 `require` 条目、元数据 app 条目、初始编译产物 | `app new` |
 | 组件 | `internal/data/<component>.go`、`internal/server/<component>.go`、`internal/observability/<component>.go`、`internal/conf/conf_<component>.proto`（含 `conf_grpc_client.proto` 的 Clients 壳）、`conf.proto` 的 import/字段（含按需创建的 `Data` 消息、`Clients` / `Auth` / `Tracing` 字段）、`config.yaml` 的 data / clients / auth / tracing 段、`internal/data/data.go` / `wire.go` / `main.go` / server 装配缝（`server-params`、`server-providers`、`middleware-*`；MQ 另有 `app-params` / `app-servers` 与只写一次的 `internal/data/rocketmq_handlers.go` 用户桩）、组件声明的 `go.mod` / `mise.toml` 条目 | `app component add` |

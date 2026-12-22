@@ -337,6 +337,7 @@ func expectedManagedDocs(packs []string) []string {
 		"README.md",
 		"docs/adr/README.md",
 		"docs/adr/_template.md",
+		"docs/agents/rules/README.md",
 		"docs/agents/rules/adr.md",
 		"docs/agents/rules/coding.md",
 		"docs/agents/rules/engineering.md",

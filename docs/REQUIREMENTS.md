@@ -101,7 +101,7 @@ kratos-kit gen api <app> \
 15. `app component add <app> rocketmq`（service / admin）：自动通过 `Data` 字段 3 创建/追加 `RocketMQ` 配置（`data.rocketmq`，endpoint/access_key/access_secret 必填），安装 `internal/data/rocketmq.go` 与只写一次的 `internal/data/rocketmq_handlers.go` 桩，经 `app-params` / `app-servers` 把消费者挂进 `newApp`；interface 加 `rocketmq` 报错；缺少 `data.rocketmq` 或空凭据时 `Bootstrap.Validate()` 启动失败；重复执行幂等且不覆盖已编辑的订阅桩。
 16. `preset list/show [--json]`（内建 default/minimal 与外部本地路径/git URL、`extends` 继承、校验与只读）；`blueprint validate/plan [--json]` 在任何写入前报告 schema/名称/层/组件/依赖环/端口冲突/悬空 ADR 引用并在合法时给出确定性步骤计划。
 17. `project new --preset default --blueprint blueprint.toml`（service/admin/interface、依赖、组件、前端、外部系统、数据所有权）生成骨架、应用、组件、元数据与完成态文档（Mermaid 架构图）；`--dry-run` 不写；`minimal` 只生成骨架与核心规则；失败按步骤回滚并可 `--resume`。
-18. 生成项目文档不含 preset/规则包源、模板槽位、条件规则原文、未激活规则包或生产视角内容；`AGENTS.md` 只路由核心规则与当前激活规则包（组件/层/preset extra_packs 激活）。
+18. 生成项目文档不含 preset/规则包源、模板槽位、条件规则原文、未激活规则包或生产视角内容；`AGENTS.md` 只路由核心规则并静态指向规则索引，`docs/agents/rules/README.md` 只列当前激活规则包与任务路由（组件/层/preset extra_packs 激活）。
 19. `docs render` 默认不覆盖已有文档，`--force` 才覆盖受管渲染输出；`app new` / `component add` / `gen *` 不触碰 `docs/`；消费者自写文档不影响任何 kit 命令；`docs check --adr` 只检查带 frontmatter 的 ADR 并跳过自由格式文档。
 20. `skills install` 支持 global/workspace 与 claude/agents 目标，只更新清单内 kit 资产；skill 流程通过非交互 JSON 命令完成访谈→ADR→blueprint→dry-run→生成→校验，不直接写元数据或生成结构。
 21. 旧 `schema = 1` 项目（无 preset、外部 `--layout`）升级 kit 后所有既有命令与元数据解析不变；显式 `docs render --preset` 才记录 preset 来源并渲染文档。

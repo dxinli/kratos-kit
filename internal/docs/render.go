@@ -295,9 +295,15 @@ func Render(input Input) ([]RenderedFile, error) {
 		}
 		switch rel {
 		case "AGENTS.md":
-			body, err := renderAgentsDocument(sources, activePacks)
+			body, err := renderAgentsDocument(sources)
 			if err != nil {
 				return nil, &RenderError{Code: "render_failed", Message: fmt.Sprintf("render AGENTS.md: %v", err), Err: err}
+			}
+			contents[rel] = body
+		case "docs/agents/rules/README.md":
+			body, err := renderRulesReadme(activePacks)
+			if err != nil {
+				return nil, &RenderError{Code: "render_failed", Message: fmt.Sprintf("render rules README: %v", err), Err: err}
 			}
 			contents[rel] = body
 		case "docs/agents/rules/coding.md":
@@ -400,54 +406,53 @@ func (s *layoutSources) readOptional(rel string) (string, bool, error) {
 }
 
 const (
-	rulePackIndexMarker  = "<!-- kratos-kit:rule-packs-index -->"
-	rulePackRoutesMarker = "<!-- kratos-kit:rule-pack-routes -->"
+	legacyRulePackIndexMarker  = "<!-- kratos-kit:rule-packs-index -->"
+	legacyRulePackRoutesMarker = "<!-- kratos-kit:rule-pack-routes -->"
 )
 
-// renderAgentsDocument renders the core AGENTS.md routing source and replaces
-// its rule pack insertion markers with only the active capability packs. A
-// layout source without markers (older external layouts) falls back to the
-// embedded core routing template.
-func renderAgentsDocument(sources *layoutSources, packs []string) (string, error) {
+// renderAgentsDocument returns the static core AGENTS.md routing source. The
+// capability rule pack index lives in docs/agents/rules/README.md, so AGENTS.md
+// itself never receives pack rows or slot markers. Layouts that are missing the
+// source, still carry the legacy insertion markers or lack the static rules
+// index pointer fall back to the embedded static template.
+func renderAgentsDocument(sources *layoutSources) (string, error) {
 	source, ok, err := sources.readOptional("AGENTS.md")
 	if err != nil {
 		return "", err
 	}
-	if !ok || !strings.Contains(source, rulePackIndexMarker) || !strings.Contains(source, rulePackRoutesMarker) {
+	legacy := strings.Contains(source, legacyRulePackIndexMarker) || strings.Contains(source, legacyRulePackRoutesMarker)
+	if !ok || legacy || !strings.Contains(source, "docs/agents/rules/README.md") {
 		data, err := fs.ReadFile(templateFS, "templates/agents.md.tmpl")
 		if err != nil {
 			return "", err
 		}
 		source = string(data)
 	}
-	if !strings.Contains(source, rulePackIndexMarker) || !strings.Contains(source, rulePackRoutesMarker) {
-		return "", fmt.Errorf("AGENTS.md source is missing rule pack insertion markers")
+	return source, nil
+}
+
+// renderRulesReadme renders the managed rules directory index: core rules stay
+// in AGENTS.md, while this file lists only the active capability rule packs
+// and their task routing.
+func renderRulesReadme(packs []string) (string, error) {
+	var b strings.Builder
+	b.WriteString("# 规则索引\n\n")
+	b.WriteString("本目录核心规则始终生效，路由见 [`AGENTS.md`](../../../AGENTS.md)。\n\n")
+	b.WriteString("## 生效的能力规则包\n\n")
+	if len(packs) == 0 {
+		b.WriteString("当前没有激活的能力规则包。\n")
+		return b.String(), nil
 	}
-	indexLines := make([]string, 0, len(packs))
-	routeLines := make([]string, 0, len(packs))
+	b.WriteString("| 任务 | 规则包 | 文件 |\n")
+	b.WriteString("| --- | --- | --- |\n")
 	for _, pack := range packs {
 		meta, ok := rulepack.Meta(pack)
 		if !ok {
 			return "", fmt.Errorf("unknown capability rule pack %q", pack)
 		}
-		indexLines = append(indexLines, fmt.Sprintf("- %s：@docs/agents/rules/packs/%s.md", meta.Task, pack))
-		routeLines = append(routeLines, fmt.Sprintf("| %s | `%s` |", meta.Task, pack))
+		fmt.Fprintf(&b, "| %s | `%s` | [`packs/%s.md`](./packs/%s.md) |\n", meta.Task, pack, pack, pack)
 	}
-	source = strings.ReplaceAll(source, "\r\n", "\n")
-	source = strings.ReplaceAll(source, "\r", "\n")
-	lines := strings.Split(source, "\n")
-	out := make([]string, 0, len(lines)+len(indexLines)+len(routeLines))
-	for _, line := range lines {
-		switch strings.TrimSpace(line) {
-		case rulePackIndexMarker:
-			out = append(out, indexLines...)
-		case rulePackRoutesMarker:
-			out = append(out, routeLines...)
-		default:
-			out = append(out, line)
-		}
-	}
-	return strings.Join(out, "\n"), nil
+	return b.String(), nil
 }
 
 func renderEmbeddedTemplate(name string, model TemplateModel) (string, error) {

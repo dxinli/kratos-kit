@@ -16,8 +16,9 @@ import (
 
 // TestFinalGeneratedProjectConsistencyAndAbsence is the final acceptance guard
 // for generated consumer projects: managed outputs carry ownership headers,
-// AGENTS.md routes exactly the core rules plus active packs with the task
-// map, GLOSSARY carries the consumer terms, the architecture references real
+// AGENTS.md routes exactly the static core rules and links the rules index,
+// docs/agents/rules/README.md indexes the active packs with the task map,
+// GLOSSARY carries the consumer terms, the architecture references real
 // ADRs/frontends/TODOs, and no producer input (preset source, templates, slot
 // markers, conditional rules, inactive packs, kit-division prose) leaks.
 func TestFinalGeneratedProjectConsistencyAndAbsence(t *testing.T) {
@@ -38,8 +39,11 @@ func TestFinalGeneratedProjectConsistencyAndAbsence(t *testing.T) {
 		assertNoDocLeaks(t, target, managed, forbidden...)
 		assertActivePacksRendered(t, target, activePacks)
 		assertAgentsCoreRoutes(t, target)
-		if got := referencedPacks(readMainFile(t, filepath.Join(target, "AGENTS.md"))); !reflect.DeepEqual(got, activePacks) {
-			t.Errorf("AGENTS.md references packs %v, want %v", got, activePacks)
+		if got := referencedPacks(readMainFile(t, filepath.Join(target, "AGENTS.md"))); len(got) != 0 {
+			t.Errorf("AGENTS.md references packs %v, want none", got)
+		}
+		if got := referencedPacks(readMainFile(t, filepath.Join(target, "docs/agents/rules/README.md"))); !reflect.DeepEqual(got, activePacks) {
+			t.Errorf("rules README references packs %v, want %v", got, activePacks)
 		}
 
 		glossary := readMainFile(t, filepath.Join(target, "GLOSSARY.md"))
@@ -104,8 +108,11 @@ components = []
 		assertNoGeneratedProducerInputs(t, target)
 		assertActivePacksRendered(t, target, active)
 		assertAgentsCoreRoutes(t, target)
-		if got := referencedPacks(readMainFile(t, filepath.Join(target, "AGENTS.md"))); !reflect.DeepEqual(got, active) {
-			t.Errorf("AGENTS.md references packs %v, want %v", got, active)
+		if got := referencedPacks(readMainFile(t, filepath.Join(target, "AGENTS.md"))); len(got) != 0 {
+			t.Errorf("AGENTS.md references packs %v, want none", got)
+		}
+		if got := referencedPacks(readMainFile(t, filepath.Join(target, "docs/agents/rules/README.md"))); !reflect.DeepEqual(got, active) {
+			t.Errorf("rules README references packs %v, want %v", got, active)
 		}
 		assertNoDocLeaks(t, target, managed,
 			"messaging", "api-policies", "RocketMQ", "outbox", "POLICY-", "MQ-", "{{policy:",
@@ -157,6 +164,7 @@ func assertAgentsCoreRoutes(t *testing.T, root string) {
 		"| 应用/组件/协议/配置/测试/错误模型/命名/依赖方向 | 核心 `coding.md` |",
 		"| 构建/工具链/CI/环境/协作 | 核心 `engineering.md` |",
 		"| 决策记录、ADR 触发与格式 | 核心 `adr.md` |",
+		"docs/agents/rules/README.md",
 	} {
 		if !strings.Contains(agents, want) {
 			t.Errorf("AGENTS.md lacks core routing %q", want)
@@ -164,10 +172,10 @@ func assertAgentsCoreRoutes(t *testing.T, root string) {
 	}
 }
 
-func referencedPacks(agents string) []string {
+func referencedPacks(text string) []string {
 	out := []string{}
 	for _, pack := range rulepack.All() {
-		if strings.Contains(agents, docs.PackPath(pack)) || strings.Contains(agents, "`"+pack+"`") {
+		if strings.Contains(text, docs.PackPath(pack)) || strings.Contains(text, "packs/"+pack+".md") || strings.Contains(text, "`"+pack+"`") {
 			out = append(out, pack)
 		}
 	}
@@ -489,9 +497,10 @@ func TestFinalLegacyAndOldMetadataCompatibility(t *testing.T) {
 	}
 
 	// Explicit opt-in records the preset source and adds only active outputs.
-	// Existing managed docs are skipped by default, so the old AGENTS.md is
-	// preserved until the consumer explicitly requests --force.
+	// Existing managed docs are skipped by default, so the old AGENTS.md and
+	// rules index are preserved until the consumer explicitly requests --force.
 	agentsBefore := readMainFile(t, filepath.Join(target, "AGENTS.md"))
+	rulesIndexBefore := readMainFile(t, filepath.Join(target, "docs/agents/rules/README.md"))
 	out := decodeDocsRender(t, mustRunDocsRender(t, "--preset", "default", "--json"))
 	if !reflect.DeepEqual(out.Packs, []string{"api-policies"}) {
 		t.Errorf("opt-in packs = %v, want [api-policies]", out.Packs)
@@ -516,10 +525,13 @@ func TestFinalLegacyAndOldMetadataCompatibility(t *testing.T) {
 	if got := readMainFile(t, filepath.Join(target, "AGENTS.md")); got != agentsBefore {
 		t.Errorf("default opt-in overwrote existing AGENTS.md")
 	}
-	if !strings.Contains(readMainFile(t, filepath.Join(target, "AGENTS.md")), "docs/agents/rules/packs/api-policies.md") {
+	if got := readMainFile(t, filepath.Join(target, "docs/agents/rules/README.md")); got != rulesIndexBefore {
+		t.Errorf("default opt-in overwrote existing rules README")
+	}
+	if !strings.Contains(readMainFile(t, filepath.Join(target, "docs/agents/rules/README.md")), "`packs/api-policies.md`") {
 		decodeDocsRender(t, mustRunDocsRender(t, "--force", "--json"))
-		if !strings.Contains(readMainFile(t, filepath.Join(target, "AGENTS.md")), "docs/agents/rules/packs/api-policies.md") {
-			t.Errorf("--force render did not route api-policies in AGENTS.md")
+		if !strings.Contains(readMainFile(t, filepath.Join(target, "docs/agents/rules/README.md")), "`packs/api-policies.md`") {
+			t.Errorf("--force render did not route api-policies in rules README")
 		}
 		projecttestMustFile(t, target, "docs/spec/data-model.md", "# consumer data model\n")
 		projecttestMustFile(t, target, "docs/adr/9999-free.md", "# free-form ADR without frontmatter\n")

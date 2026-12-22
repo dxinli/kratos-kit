@@ -24,7 +24,7 @@ func TestNewCopiesTrackedLocalLayout(t *testing.T) {
 	for _, rel := range []string{
 		"CLAUDE.md", "GLOSSARY.md",
 		"docs/spec/architecture.md", "docs/spec/project-management.md", "docs/spec/README.md",
-		"docs/agents/rules/coding.md", "docs/agents/rules/engineering.md", "docs/agents/rules/adr.md",
+		"docs/agents/rules/README.md", "docs/agents/rules/coding.md", "docs/agents/rules/engineering.md", "docs/agents/rules/adr.md",
 		"docs/adr/README.md", "docs/adr/_template.md",
 	} {
 		if _, err := os.Stat(filepath.Join(target, filepath.FromSlash(rel))); err != nil {

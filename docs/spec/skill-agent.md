@@ -28,7 +28,7 @@ kratos-kit skills install [--scope global|workspace] [--agent claude|agents|all]
   - `<root>`：global 为 `$HOME`；workspace 为项目根或 `--dir`。
 - 安装目录内维护 kit 清单（如 `.kratos-kit-manifest.json`），记录 kit 拥有的相对路径与内容哈希；重装/升级只更新清单内文件并清理清单中已移除的旧文件，不触碰同目录其他用户文件。目标文件存在但不在清单中且非空时，报 `install_conflict` 并停止（询问后再用 `--force`），不覆盖消费者文件。
 - 安装是幂等的；`--dry-run` 列出 `create`/`update`/`remove`/`unchanged` 动作与目标路径，不写文件。`--json` 输出 `{ok, scope, agent, roots, files:[{path, action}], manifest}`。
-- 安装的 skill 是 kit 拥有的资产，不是消费者文档；`skills install` 不修改 `kratos-kit.toml`、`docs/` 或 `AGENTS.md`。不支持的 agent 通过下一节回退流程发现同一入口；已渲染项目的 `AGENTS.md` 核心路由包含指向 `kratos-kit --help`、JSON 命令与 `.agents/skills/init-project/SKILL.md`（存在时）的通用说明，不依赖特定 agent 产品。
+- 安装的 skill 是 kit 拥有的资产，不是消费者文档；`skills install` 不修改 `kratos-kit.toml`、`docs/` 或 `AGENTS.md`。不支持的 agent 通过下一节回退流程发现同一入口；已渲染项目的 `AGENTS.md` 核心路由包含指向 `kratos-kit --help`、JSON 命令与 `.agents/skills/init-project/SKILL.md`（存在时）的通用说明，并静态指向规则索引 `docs/agents/rules/README.md`，不依赖特定 agent 产品。
 
 ## Init-project 流程
 
@@ -66,7 +66,7 @@ kratos-kit skills install [--scope global|workspace] [--agent claude|agents|all]
 
 - JSON 输出到 stdout 为单个对象/数组，失败时也输出单个对象并以非零退出；诊断细节只写 stderr（人类 mode）。错误码稳定且可分支（不少于各 spec 列出的 code）；错误 message 包含可执行提示（如缺失元数据提示 `project init`、缺失组件提示确切 `app component add` 命令）。
 - `--dry-run` 与 `--check` 只读且不写文件/元数据；写命令的 dry-run 输出完整计划与校验结果。所有新命令 `--help` 与 `Long`/`Example` 说明契约与示例；`--json` 对只读命令可用，对写命令与 `--dry-run` 组合可用。
-- 跨 agent 回退：没有 skill 支持的 agent 读取 `AGENTS.md` 核心路由即可发现流程入口，按 `preset list/show --json` → `blueprint validate/plan --json` → `project new --preset --blueprint --dry-run` → 执行 → `app list --check` → `docs render`（需要时）顺序调用；不依赖 Claude 专属格式。`skills install` 的 `.agents/skills` 安装与 CLI 输出提供同一份指南。
+- 跨 agent 回退：没有 skill 支持的 agent 读取 `AGENTS.md` 核心路由与规则索引即可发现流程入口，按 `preset list/show --json` → `blueprint validate/plan --json` → `project new --preset --blueprint --dry-run` → 执行 → `app list --check` → `docs render`（需要时）顺序调用；不依赖 Claude 专属格式。`skills install` 的 `.agents/skills` 安装与 CLI 输出提供同一份指南。
 
 ## 边界与禁止项
 

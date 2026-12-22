@@ -8,10 +8,10 @@
 - MQ 组件：`Envelope` 编解码（protobuf 与 JSON，payload 在 JSON 中均为 base64）、订阅校验与按 group 聚合、消费者 `Start` 失败传播、生产者惰性构造/启动与失败重试、`app-params` / `app-servers` 装配缝插入与订阅桩不覆盖。
 - preset：manifest schema/默认值/未知 key/名称/路径逃逸/策略键类型、`extends` 合并（profile 覆盖、空列表清空、策略合并、extra_packs 并集、apps 替换）、循环/深度限制、内建 default/minimal 内容、组件层限制、`preset list/show` 输出与 JSON 形状、外部本地路径/git URL 解析（临时目录清理、不写项目）。
 - blueprint：schema/未知 key/默认值、全局名称唯一、端口范围与冲突、组件存在/层限制/DAG 闭包、依赖方向与环、悬空 app/external/frontend/ADR 引用、数据所有权、策略覆盖类型、`blueprint validate` 错误集合/排序与 JSON、`blueprint plan` 步骤顺序与状态、缺省 vs 显式 `[]` 的未知语义。
-- 规则包：组件目录 `rule_packs` 合法性、激活集合（组件映射 + interface 层 + preset extra_packs）与规范顺序、孤儿包/路由一致性、规则 ID 前缀与唯一性、策略占位符替换与缺失报错、AGENTS 任务→包路由只含激活包、大小预算。
+- 规则包：组件目录 `rule_packs` 合法性、激活集合（组件映射 + interface 层 + preset extra_packs）与规范顺序、孤儿包/路由一致性、规则 ID 前缀与唯一性、策略占位符替换与缺失报错、AGENTS 静态核心路由不含包名/标记、规则索引任务→包路由只含激活包与无包空态、大小预算。
 - 文档渲染：模板渲染确定性与排序、无时间戳/版本、所有权头、Mermaid 节点/边/转义/未知注释规则、TODO 标记、配置段推导、ADR 索引、跳过已存在/`--force`/stale 包处理、`docs render --preset` opt-in 写元数据与回滚、`docs check --adr`（frontmatter 校验、缺 frontmatter 跳过、重复 id、id/文件名不一致、supersedes 悬空/自引用、未知字段、目录缺失）、消费者文件不触碰。
 - skill 安装：global/workspace 目标路径、`--agent` 映射、manifest 清单、幂等重装、仅更新清单文件、未知文件冲突与 `--force`、dry-run/json、不修改元数据与文档。
-- 最终验收一致性：生成项目（内建 layout + default/partial preset）的 AGENTS 路由（核心规则 + 当前激活包 + 任务→包表，无未激活包）、GLOSSARY 术语、架构图/ADR 链接/TODO 标记与生成物 absence；kit 文档相对链接可解析、`docs/spec/*.md` 全部列入 `docs/agents/domain.md`、`docs/REQUIREMENTS.md` 命令语法中的命令与 flag 均存在于根命令树、受管输出与规则包文档齐全、迁移指南存在并被链接、无 ticket 编号中间说明残留。
+- 最终验收一致性：生成项目（内建 layout + default/partial preset）的核心路由（AGENTS 静态核心规则与规则索引指针，规则索引仅当前激活包 + 任务→包表，无未激活包）、GLOSSARY 术语、架构图/ADR 链接/TODO 标记与生成物 absence；kit 文档相对链接可解析、`docs/spec/*.md` 全部列入 `docs/agents/domain.md`、`docs/REQUIREMENTS.md` 命令语法中的命令与 flag 均存在于根命令树、受管输出与规则包文档齐全、迁移指南存在并被链接、无 ticket 编号中间说明残留。
 - 旧项目兼容：外部 `--layout` + 旧 `schema = 1` 无 preset 元数据项目走旧流程；`app new` 与 `docs check --adr` 不改文档；`docs render` 无 preset 报 `invalid_preset` 且零写入；显式 `docs render --preset` opt-in 写元数据并保留消费者文档，默认跳过已有受管文件、`--force` 才刷新；冲突 preset 零写入；已完成的 preset 项目 `--resume` 为无操作。
 
 ## golden 测试
@@ -34,7 +34,7 @@ golden 清单在比较完整内容之外，必须对渲染后的项目树与文�
 
 - 不包含 preset 源文件/preset 目录/规则包源模板/组件模板。
 - 不包含模板槽位标记（如 `kratos-kit:` 槽位、规则包插入点）或条件规则原文（“若安装……”“尚未生成的部分……”、模板/kit 分工段落）。
-- 不包含未激活规则包的文件名、标题、规则 ID 前缀或 `AGENTS.md` 引用。
+- 不包含未激活规则包的文件名、标题、规则 ID 前缀，或 `AGENTS.md`/规则索引中的引用；`AGENTS.md` 不出现规则包名与插入标记。
 - 不包含时间戳、kit 版本、git commit 或随机值导致的不稳定内容。
 - `app new` / `app component add` / `gen *` 执行前后 `docs/`（含消费者自定义文档）逐字节不变。
 

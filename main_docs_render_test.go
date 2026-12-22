@@ -311,21 +311,21 @@ func TestProjectNewOrchestratedDocsConcreteAndClean(t *testing.T) {
 	agents := readMainFile(t, filepath.Join(target, "AGENTS.md"))
 	for _, want := range []string{
 		"@docs/agents/rules/coding.md", "@docs/agents/rules/engineering.md", "@docs/agents/rules/adr.md",
-		"kratos-kit.toml", "TOOL-07", "GLOSSARY.md", "docs/adr/", "docs/spec/README.md",
-		"任务 → 规则路由", "`.agents/skills/init-project/SKILL.md`", "kratos-kit --help",
+		"docs/agents/rules/README.md", "kratos-kit.toml", "TOOL-07", "GLOSSARY.md", "docs/adr/",
+		"docs/spec/README.md", "任务 → 规则路由", "`.agents/skills/init-project/SKILL.md`", "kratos-kit --help",
 	} {
 		if !strings.Contains(agents, want) {
 			t.Errorf("AGENTS.md missing %q", want)
 		}
 	}
 	activePacks := []string{"service-data", "messaging", "interface-client", "api-policies"}
+	rulesIndex := readMainFile(t, filepath.Join(target, "docs/agents/rules/README.md"))
 	for _, pack := range activePacks {
-		path := docs.PackPath(pack)
-		if !strings.Contains(agents, "@"+path) {
-			t.Errorf("AGENTS.md missing active pack path %s", path)
+		if !strings.Contains(rulesIndex, "`"+pack+"`") {
+			t.Errorf("rules README missing active pack %s", pack)
 		}
-		if !strings.Contains(agents, "`"+pack+"`") {
-			t.Errorf("AGENTS.md missing task routing row for %s", pack)
+		if !strings.Contains(rulesIndex, "[`packs/"+pack+".md`](./packs/"+pack+".md)") {
+			t.Errorf("rules README missing active pack link %s", pack)
 		}
 	}
 	if strings.Contains(agents, "kratos-kit:") {
@@ -916,6 +916,7 @@ func TestDocsRenderMinimalProjectHasNoInactivePackContent(t *testing.T) {
 	if _, err := os.Stat(filepath.Join(target, "docs/agents/rules/packs")); !os.IsNotExist(err) {
 		t.Errorf("minimal project has pack directory: %v", err)
 	}
+	assertActivePacksRendered(t, target, nil)
 }
 
 func TestLegacyProjectNewRendersInitialDocs(t *testing.T) {
@@ -945,6 +946,7 @@ func TestLegacyProjectNewRendersInitialDocs(t *testing.T) {
 		"sqlc", "postgres", "redis", "rocketmq", "grpc-client", "outbox",
 		"docs/agents/rules/packs/", "DATA-", "MQ-", "IFACE-", "POLICY-",
 	)
+	assertActivePacksRendered(t, target, nil)
 }
 
 func TestProjectNewResumeRendersFinishedDocsAfterSkeleton(t *testing.T) {
@@ -1027,6 +1029,9 @@ func assertNoOwnershipHeaders(t *testing.T, root string, paths []string) {
 	for _, rel := range paths {
 		data, err := os.ReadFile(filepath.Join(root, filepath.FromSlash(rel)))
 		if err != nil {
+			if os.IsNotExist(err) {
+				continue
+			}
 			t.Fatalf("read %s: %v", rel, err)
 		}
 		line, _, _ := strings.Cut(string(data), "\n")
@@ -1037,8 +1042,9 @@ func assertNoOwnershipHeaders(t *testing.T, root string, paths []string) {
 }
 
 // assertActivePacksRendered asserts the project carries exactly the active
-// capability pack files, each with the ownership header, and AGENTS.md routes
-// every active pack without mentioning inactive known packs.
+// capability pack files, each with the ownership header, that AGENTS.md stays
+// a static core-rules router pointing at the rules index, and that the rules
+// README indexes exactly the active packs without mentioning inactive ones.
 func assertActivePacksRendered(t *testing.T, root string, active []string) {
 	t.Helper()
 	activeSet := map[string]bool{}
@@ -1078,13 +1084,38 @@ func assertActivePacksRendered(t *testing.T, root string, active []string) {
 	if strings.Contains(agents, "kratos-kit:") {
 		t.Errorf("AGENTS.md contains a slot marker")
 	}
+	if !strings.Contains(agents, "docs/agents/rules/README.md") {
+		t.Errorf("AGENTS.md does not point at the rules index")
+	}
 	for _, pack := range []string{"service-data", "messaging", "interface-client", "api-policies"} {
 		mentioned := strings.Contains(agents, docs.PackPath(pack)) || strings.Contains(agents, "`"+pack+"`")
+		if mentioned {
+			t.Errorf("AGENTS.md mentions capability pack %s", pack)
+		}
+	}
+	rulesIndexData, err := os.ReadFile(filepath.Join(root, "docs", "agents", "rules", "README.md"))
+	if err != nil {
+		t.Fatalf("read rules README: %v", err)
+	}
+	if !docs.HasOwnershipHeader(rulesIndexData) {
+		t.Errorf("rules README lacks ownership header")
+	}
+	rulesIndex := string(rulesIndexData)
+	if strings.Contains(rulesIndex, "kratos-kit:") {
+		t.Errorf("rules README contains a slot marker")
+	}
+	for _, pack := range []string{"service-data", "messaging", "interface-client", "api-policies"} {
+		mentioned := strings.Contains(rulesIndex, docs.PackPath(pack)) || strings.Contains(rulesIndex, "`"+pack+"`")
 		if activeSet[pack] && !mentioned {
-			t.Errorf("AGENTS.md does not route active pack %s", pack)
+			t.Errorf("rules README does not route active pack %s", pack)
 		}
 		if !activeSet[pack] && mentioned {
-			t.Errorf("AGENTS.md mentions inactive pack %s", pack)
+			t.Errorf("rules README mentions inactive pack %s", pack)
+		}
+	}
+	if len(active) == 0 {
+		if !strings.Contains(rulesIndex, "当前没有激活的能力规则包。") {
+			t.Errorf("rules README lacks the empty-state wording:\n%s", rulesIndex)
 		}
 	}
 	for _, pack := range active {
@@ -1092,11 +1123,9 @@ func assertActivePacksRendered(t *testing.T, root string, active []string) {
 		if !ok {
 			t.Fatalf("unknown active pack %s", pack)
 		}
-		if !strings.Contains(agents, "| "+meta.Task+" | `"+pack+"` |") {
-			t.Errorf("AGENTS.md task route table missing row for %s", pack)
-		}
-		if !strings.Contains(agents, meta.Task+"：@"+docs.PackPath(pack)) {
-			t.Errorf("AGENTS.md pack index missing entry for %s", pack)
+		want := "| " + meta.Task + " | `" + pack + "` | [`packs/" + pack + ".md`](./packs/" + pack + ".md) |"
+		if !strings.Contains(rulesIndex, want) {
+			t.Errorf("rules README missing routing row for %s (want %q)", pack, want)
 		}
 	}
 }
@@ -1144,11 +1173,17 @@ components = []
 		"api.page.default_size", "idempotency_key", "幂等快照", "X-Request-Id", "{{policy:", "kratos-kit:",
 	)
 	agents := readMainFile(t, filepath.Join(target, "AGENTS.md"))
-	if strings.Contains(agents, "api-policies") || strings.Contains(agents, "messaging") {
-		t.Errorf("AGENTS.md mentions inactive packs:\n%s", agents)
+	for _, pack := range []string{"service-data", "messaging", "interface-client", "api-policies"} {
+		if strings.Contains(agents, "`"+pack+"`") || strings.Contains(agents, docs.PackPath(pack)) {
+			t.Errorf("AGENTS.md mentions capability pack %s:\n%s", pack, agents)
+		}
 	}
-	if strings.Contains(agents, "POLICY-") || strings.Contains(agents, "MQ-") {
-		t.Errorf("AGENTS.md leaks inactive pack rules:\n%s", agents)
+	rulesIndex := readMainFile(t, filepath.Join(target, "docs/agents/rules/README.md"))
+	if strings.Contains(rulesIndex, "api-policies") || strings.Contains(rulesIndex, "messaging") {
+		t.Errorf("rules README mentions inactive packs:\n%s", rulesIndex)
+	}
+	if strings.Contains(rulesIndex, "POLICY-") || strings.Contains(rulesIndex, "MQ-") {
+		t.Errorf("rules README leaks inactive pack rules:\n%s", rulesIndex)
 	}
 	architecture := readMainFile(t, filepath.Join(target, "docs/spec/architecture.md"))
 	if !strings.Contains(architecture, "`service-data`, `interface-client`") {
@@ -1235,6 +1270,7 @@ func TestRenderedRuleBudgets(t *testing.T) {
 	}
 	budgets := map[string]int{
 		"AGENTS.md":                                   12 * 1024,
+		"docs/agents/rules/README.md":                 4 * 1024,
 		"docs/agents/rules/coding.md":                 12 * 1024,
 		"docs/agents/rules/engineering.md":            8 * 1024,
 		"docs/agents/rules/adr.md":                    4 * 1024,
@@ -1249,7 +1285,7 @@ func TestRenderedRuleBudgets(t *testing.T) {
 		if size > budget {
 			t.Errorf("%s is %d bytes, want <= %d", rel, size, budget)
 		}
-		if strings.HasPrefix(rel, "docs/agents/rules/") && !strings.Contains(rel, "/packs/") {
+		if strings.HasPrefix(rel, "docs/agents/rules/") && !strings.Contains(rel, "/packs/") && rel != "docs/agents/rules/README.md" {
 			coreTotal += size
 		}
 	}

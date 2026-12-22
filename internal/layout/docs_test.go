@@ -54,9 +54,12 @@ func TestLayoutCoreDocsArePresetAndComponentIndependent(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, marker := range []string{"<!-- kratos-kit:rule-packs-index -->", "<!-- kratos-kit:rule-pack-routes -->"} {
-		if !strings.Contains(string(agents), marker) {
-			t.Errorf("layout AGENTS.md lacks insertion marker %s", marker)
+		if strings.Contains(string(agents), marker) {
+			t.Errorf("layout AGENTS.md still contains insertion marker %s", marker)
 		}
+	}
+	if !strings.Contains(string(agents), "docs/agents/rules/README.md") {
+		t.Errorf("layout AGENTS.md lacks static pointer to the rules index")
 	}
 	for _, pack := range []string{"service-data", "messaging", "interface-client", "api-policies"} {
 		if strings.Contains(string(agents), pack) {

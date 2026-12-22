@@ -90,14 +90,15 @@ blueprint 是消费者拥有的可选声明文件，默认位于项目根 `bluep
 
 ## 5. 规则包激活与文档刷新
 
-- **核心规则始终生效**：`docs/agents/rules/coding.md`、`engineering.md`、`adr.md` 总是渲染并出现在 `AGENTS.md` 路由中。
-- **能力规则包按需激活**：`service-data`、`messaging`、`interface-client`、`api-policies` 只在激活时写入 `docs/agents/rules/packs/<pack>.md`，`AGENTS.md` 也只路由当前激活包并给出任务 → 规则包路由表：
+- **核心规则始终生效**：`docs/agents/rules/coding.md`、`engineering.md`、`adr.md` 总是渲染并出现在 `AGENTS.md` 路由中；`AGENTS.md` 保持纯静态，不列任何规则包名或插入标记。
+- **能力规则包按需激活**：`service-data`、`messaging`、`interface-client`、`api-policies` 只在激活时写入 `docs/agents/rules/packs/<pack>.md`；`docs/agents/rules/README.md` 是规则索引，只列当前激活包（任务 → 规则包路由表），无激活包时输出固定空态文案：
   - 已安装组件映射：`postgres` / `sqlc` / `redis` → `service-data`；`rocketmq` → `messaging`；`grpc-client` → `interface-client`；
   - 存在任意 `interface` 应用 → `interface-client`；
   - preset 的 `extra_packs`（内建 `default` 声明 `api-policies`）。
-- **激活变化只经显式渲染生效**：通过 `app component add` 安装/切换组件或启用不同 preset 后，kit 不会自动更新 `docs/`；只有显式 `docs render` 才会刷新规则包与 `AGENTS.md` 路由。默认跳过已有文件；需要重写现有 `AGENTS.md` / 规则文件时必须显式 `--force`。新激活但文件缺失的规则包会在默认模式下创建。
+- **激活变化只经显式渲染生效**：通过 `app component add` 安装/切换组件或启用不同 preset 后，kit 不会自动更新 `docs/`；只有显式 `docs render` 才会刷新规则包、规则索引与 `AGENTS.md` 路由。默认跳过已有文件；需要重写现有规则索引 / 规则文件时必须显式 `--force`。新激活但文件缺失的规则包会在默认模式下创建。
+- **规则索引迁移**：旧版本把激活规则包直接写进 `AGENTS.md`；新版本把索引与任务路由放到 `docs/agents/rules/README.md`。旧项目中已有 `AGENTS.md` 与规则索引默认按 `skip-existing` 保留，确认预览后用 `docs render --force` 刷新为静态核心路由并重建规则索引。
 - **策略值**：preset 的 `policies` 默认值可被蓝图 `[policies]` 覆盖，仅用于文档渲染与规则包取值（例如分页默认值/上限），不修改运行时配置文件，也不改变代码生成行为；引用缺失策略键时渲染在写盘前失败。
-- **未激活包不出现**：未激活规则包的文件名、任务路由、规则 ID 与内容不会出现在消费者项目文档或 `AGENTS.md` 中；切换 preset/组件后残留的旧规则包文件默认仅作为 `stale` 警告保留，`--force` 只清理带 kit 所有权头的已知包文件。
+- **未激活包不出现**：未激活规则包的文件名、任务路由、规则 ID 与内容不会出现在消费者项目文档、`AGENTS.md` 或规则索引中；切换 preset/组件后残留的旧规则包文件默认仅作为 `stale` 警告保留，`--force` 只清理带 kit 所有权头的已知包文件。
 
 规则与激活规则详见 [rule-packs.md](spec/rule-packs.md)、[docs-render.md](spec/docs-render.md)。
 
@@ -120,13 +121,13 @@ blueprint 是消费者拥有的可选声明文件，默认位于项目根 `bluep
 
 - 安装随 kit 发布的 skill 资产：`kratos-kit skills install [--scope global|workspace] [--agent claude|agents|all] --json`（可加 `--dry-run`）；安装只写清单拥有的 `.claude/` / `.agents/` 资产，不修改 `kratos-kit.toml`、`docs/` 或 `AGENTS.md`。
 - 支持 skill 的宿主可用 `/init-project` 或自然语言触发完整流程：查询选项 → 分轮访谈 → 确认 ADR → 组装并校验蓝图 → dry-run 确认 → 执行生成 → 校验交付。
-- 没有 skill 宿主的 agent 直接读取渲染后的 `AGENTS.md` 路由与 `kratos-kit --help` / 各命令 `--json` 输出走同一流程；`kratos-kit project new --help`、`preset`、`blueprint`、`docs`、`skills` 命令的 `--help` 给出完整参数与示例。
+- 没有 skill 宿主的 agent 直接读取渲染后的 `AGENTS.md` 核心路由、规则索引 `docs/agents/rules/README.md` 与 `kratos-kit --help` / 各命令 `--json` 输出走同一流程；`kratos-kit project new --help`、`preset`、`blueprint`、`docs`、`skills` 命令的 `--help` 给出完整参数与示例。
 - skill/agent 不直接写 `kratos-kit.toml`、应用目录、组件装配、生成代码或受管文档；所有结构写入都经 kit 命令。
 
 ## 9. 常见问题
 
 - **`docs render` 报 `invalid_preset`（metadata has no preset）**：旧项目尚未 opt-in。加 `--preset <ref>` 显式启用，或保持旧模式不渲染。
-- **首次 opt-in 后 `AGENTS.md` 没变**：默认 `skip-existing` 保留已有文件，只会创建缺失文件（如新规则包）。确认预览后用 `docs render --force` 刷新受管输出。
+- **首次 opt-in 后 `AGENTS.md` / 规则索引没变**：默认 `skip-existing` 保留已有文件，只会创建缺失文件（如新规则包）。确认预览后用 `docs render --force` 刷新受管输出。
 - **`docs render` 报 `invalid_blueprint`（`metadata_mismatch`）**：蓝图声明的 app 未登记或 layer/port 与 `kratos-kit.toml` 不一致。先修正蓝图，或确认应用确由 kit 注册（不要手改元数据）。
 - **旧项目还能继续用 `--layout` 吗？** 可以。外部 layout、旧元数据与旧命令行为不变；新文档渲染是独立显式步骤。
 - **`kratos-kit.toml` 需要手工改吗？** 不需要；kit 是唯一写入者。元数据只在对应命令成功后更新，失败回滚。

@@ -159,7 +159,7 @@ kratos-kit blueprint plan [<path>] [--preset <ref>] [--preset-ref <ref>] [--adr-
 - 已知 preset 解析错误（`preset_not_found` / `invalid_preset`）按字段路径 `preset`（`preset_ref` 参数错误按 `preset_ref`）汇总进蓝图错误列表。
 - 蓝图未声明任何 `[[app]]` 时，沿用解析后的 preset `apps` 作为有效应用清单（应用层、端口、组件、`depends_on` 已按 preset profile 解析）；蓝图一旦声明 `[[app]]`，其应用清单完全替换 preset `apps`。`data_ownership.owner` 等引用都针对有效应用清单。
 - 应用的 `components` 校验与输出：缺省取 preset profile 的组件列表，显式 `[]` 表示不装；`blueprint validate` 的 `apps[].components` 与 `plan` 的 `app_new` 步骤显示解析后的组件声明列表（按声明/profile 顺序），`component_add` 步骤的 `components` 是组件目录 DAG 闭包的稳定拓扑序。闭包为空的 app 不生成 `component_add` 步骤。
-- `blueprint plan` 步骤顺序固定为：先全部 `app_new` 步骤（`service` → `admin` → `interface`，同层按名称），再按相同应用顺序输出 `component_add` 步骤，最后 `docs:render`。`docs_render.files` 使用 `internal/docs.ManagedPaths`（[docs-render.md](docs-render.md) 的受管输出集合，含当前计划激活规则包的 `docs/agents/rules/packs/<pack>.md`，按路径排序）。
+- `blueprint plan` 步骤顺序固定为：先全部 `app_new` 步骤（`service` → `admin` → `interface`，同层按名称），再按相同应用顺序输出 `component_add` 步骤，最后 `docs:render`。`docs_render.files` 使用 `internal/docs.ManagedPaths`（[docs-render.md](docs-render.md) 的受管输出集合，含规则索引 `docs/agents/rules/README.md` 与当前计划激活规则包的 `docs/agents/rules/packs/<pack>.md`，按路径排序）。
 - 项目上下文：显式 `--project <dir>` 只看 `<dir>/kratos-kit.toml`；否则从 cwd 向上查找最近 `kratos-kit.toml`。文件存在（`project.exists = true`）才读取元数据；缺失或没有上下文时 `project.exists = false`（无 `--project` 时 `dir = "."`）且所有步骤 `pending`，包括显式 `--project` 指向尚未创建元数据的新项目目录。
 - 步骤状态判定（仅读取元数据与文件存在性，不检查应用目录内部文件）：`app_new` 在该 name/layer/port 与元数据 app 完全一致时 `satisfied`；`component_add` 在元数据该 app 的已登记组件包含闭包全部组件名时 `satisfied`；`docs_render` 在元数据存在且受管输出文件全部存在时 `satisfied`。
 - ADR 目录缺省选择：`--adr-dir` 优先；否则若发现项目根（`kratos-kit.toml`），优先使用存在的 `<project root>/docs/adr`，不存在时回退到存在的 `<blueprint dir>/docs/adr`；无项目根时使用 `<blueprint dir>/docs/adr`。ADR 引用格式非法报 `invalid_adr_reference`，格式合法但目录/文件缺失报 `dangling_reference`。
@@ -167,5 +167,5 @@ kratos-kit blueprint plan [<path>] [--preset <ref>] [--preset-ref <ref>] [--adr-
 
 ## 文档渲染上下文校验
 
-- `docs_render.files` 使用 `internal/docs.ManagedPaths`，包含固定基础受管输出与当前计划激活规则包的 `docs/agents/rules/packs/<pack>.md` 路径（按路径排序；激活包源与渲染规则见 [rule-packs.md](rule-packs.md) 与本文件计划激活集合）。
+- `docs_render.files` 使用 `internal/docs.ManagedPaths`，包含固定基础受管输出（含 `docs/agents/rules/README.md`）与当前计划激活规则包的 `docs/agents/rules/packs/<pack>.md` 路径（按路径排序；激活包源与渲染规则见 [rule-packs.md](rule-packs.md) 与本文件计划激活集合）。
 - `docs render` 的目标上下文校验：蓝图应用未在元数据登记或 `layer` / `port` 与元数据不一致时在任何写入前失败，错误码 `invalid_blueprint`，`details[].code = metadata_mismatch`；元数据中多出但蓝图未声明的应用仍渲染并以固定 TODO 标记缺失信息；组件始终以元数据已安装记录为准。

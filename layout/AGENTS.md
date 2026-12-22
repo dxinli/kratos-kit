@@ -29,7 +29,7 @@ Kratos 把应用分为五种 layer，应用按 `app/<layer>/<name>` 组织；项
 - 架构、目录与代码组织、kratos-kit 应用/组件/生成约束、API 契约、配置、测试约束：@docs/agents/rules/coding.md
 - Makefile、工具链、CI 门禁、环境文件与协作约束：@docs/agents/rules/engineering.md
 - 决策记录、ADR 触发条件、格式与状态：@docs/agents/rules/adr.md
-<!-- kratos-kit:rule-packs-index -->
+- 能力规则包：按项目能力激活，生效包索引与任务路由见 `docs/agents/rules/README.md`
 
 **设计与现状**
 
@@ -48,7 +48,6 @@ Kratos 把应用分为五种 layer，应用按 `app/<layer>/<name>` 组织；项
 | 应用/组件/协议/配置/测试/错误模型/命名/依赖方向 | 核心 `coding.md` |
 | 构建/工具链/CI/环境/协作 | 核心 `engineering.md` |
 | 决策记录、ADR 触发与格式 | 核心 `adr.md` |
-<!-- kratos-kit:rule-pack-routes -->
 
 ## 常用命令
 

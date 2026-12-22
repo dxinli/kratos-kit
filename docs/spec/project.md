@@ -4,7 +4,7 @@
 
 - 位于 kratos-kit 仓库根 `layout/`，保留自己的 `go.mod` 作为独立嵌套 module。
 - kit 把它的快照通过 `go:embed` 编进二进制（`internal/layout/builtin.tar.gz`）；`layout/` 变更后运行 `go generate ./internal/layout` 更新快照。
-- 内建 layout 只保留**项目骨架与核心文档/核心规则**：工程骨架（Makefile、脚本、buf 配置、CI、工具配置、目录 README、dev compose 等）与核心文档/规则（`docs/spec/architecture.md`、`docs/spec/project-management.md`、核心规则 `coding.md`/`engineering.md`/`adr.md`、ADR README/模板、`GLOSSARY.md`、带规则包插入点的 `AGENTS.md` 核心路由）。
+- 内建 layout 只保留**项目骨架与核心文档/核心规则**：工程骨架（Makefile、脚本、buf 配置、CI、工具配置、目录 README、dev compose 等）与核心文档/规则（`docs/spec/architecture.md`、`docs/spec/project-management.md`、核心规则 `coding.md`/`engineering.md`/`adr.md`、ADR README/模板、`GLOSSARY.md`、静态 `AGENTS.md` 核心路由（指向规则索引 `docs/agents/rules/README.md`））。
 - layout 不携带 preset、能力规则包源、组件目录/组件工具、应用骨架模板、参考应用、`api/` 契约或生成 TS；不包含默认 PG/Redis/MQ 拓扑图、条件数据/下游/鉴权/追踪描述、sqlc/迁移条件描述、模板/kit 分工叙述或组件专属术语。能力规则与规则包源位于 kit 侧内嵌资源，不进入 `layout/`。
 - 项目输出中 `api/`、`app/` 只保留 README 目录说明，`deploy/compose/services/` 为空目录；dev compose 等骨架基础设施保留（本地 RocketMQ 等设施见 ADR-0010）。
 - 核心文档/规则的源在 layout；`project new` 的初始文档渲染产出完成态消费者文档，最终项目不保留模板槽位标记（见 [docs-render.md](docs-render.md)）。
@@ -40,7 +40,7 @@ kratos-kit project new <dir>
 - 排除：`.git`、`_output`、`.tmp`；`app/**`、`api/**`（保留 `README.md` 目录说明，其余排除；无文件时生成空目录）；`deploy/compose/services/**`（生成空目录）；`tools/kratos-kit/templates/**`；layout 自带的 `kratos-kit.toml`；`*.pb.go`、`clients/packages/types/src/gen/**`、`docs/openapi/openapi.yaml`。
 - layout 路径记录规则：内建写 `layout = "builtin"` 且不写 `ref` / `commit`；外部本地路径存相对项目根、正斜杠；git URL 存 URL + `ref` + 解析后的 `commit`。
 - preset 来源记录：解析并校验根预设；`--preset`/蓝图 preset 的内建名称、本地路径或 git URL + `preset_ref`/`preset_commit` 按 [metadata.md](metadata.md) 写入项目元数据（仅当使用了 preset 时写入；无 preset 不写字段）。外部 preset 源码不进入项目。
-- 初始文档渲染：创建阶段最后调用与 `docs render` 相同的渲染器（初始创建模式）：受管渲染输出写入完成态文档（含所有权头、激活规则包、`AGENTS.md` 路由、Mermaid 架构图），不留槽位标记；目标目录预置的 `blueprint.toml`、`docs/adr/*.md` 与其它消费者文件不被覆盖/删除（若预置了 `docs/adr/README.md` 等冲突文件，默认跳过并保留）。无 preset 时激活规则仅核心规则，文档按骨架事实渲染（无应用/关系为 TODO/空）；有 preset 时按 preset + 元数据 + 蓝图/预设应用渲染（无蓝图时 preset 应用的职责与已声明 `depends_on` 作为关系意图渲染）。文档所有权与缺省语义见 [docs-render.md](docs-render.md)。
+- 初始文档渲染：创建阶段最后调用与 `docs render` 相同的渲染器（初始创建模式）：受管渲染输出写入完成态文档（含所有权头、激活规则包、规则索引、`AGENTS.md` 核心路由、Mermaid 架构图），不留槽位标记；目标目录预置的 `blueprint.toml`、`docs/adr/*.md` 与其它消费者文件不被覆盖/删除（若预置了 `docs/adr/README.md` 等冲突文件，默认跳过并保留）。无 preset 时激活规则仅核心规则，文档按骨架事实渲染（无应用/关系为 TODO/空）；有 preset 时按 preset + 元数据 + 蓝图/预设应用渲染（无蓝图时 preset 应用的职责与已声明 `depends_on` 作为关系意图渲染）。文档所有权与缺省语义见 [docs-render.md](docs-render.md)。
 
 ### 编排步骤（有 preset/blueprint 时展开）
 

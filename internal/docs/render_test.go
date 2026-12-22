@@ -2,6 +2,8 @@ package docs_test
 
 import (
 	"errors"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -91,5 +93,65 @@ func TestRenderAllowsDocumentedTemplateModelFields(t *testing.T) {
 	}
 	if arch := architectureFile(t, files); !strings.Contains(arch, "demo example.com/demo false") {
 		t.Errorf("architecture content = %q", arch)
+	}
+}
+
+func renderFile(t *testing.T, files []docs.RenderedFile, path string) string {
+	t.Helper()
+	for _, file := range files {
+		if file.Path == path {
+			return string(file.Content)
+		}
+	}
+	t.Fatalf("%s was not rendered", path)
+	return ""
+}
+
+func TestRenderAgentsStaticSourceAndLegacyMarkerFallback(t *testing.T) {
+	layoutDir := t.TempDir()
+	legacy := "# Legacy agents\n- core coding\n<!-- kratos-kit:rule-packs-index -->\n<!-- kratos-kit:rule-pack-routes -->\n"
+	if err := os.WriteFile(filepath.Join(layoutDir, "AGENTS.md"), []byte(legacy), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	files, err := docs.Render(docs.Input{
+		ProjectRoot: t.TempDir(),
+		Module:      "example.com/demo",
+		Project:     meta.Project{Name: "demo"},
+		LayoutRoot:  layoutDir,
+	})
+	if err != nil {
+		t.Fatalf("Render legacy layout: %v", err)
+	}
+	agents := renderFile(t, files, "AGENTS.md")
+	for _, forbidden := range []string{"kratos-kit:", "<!-- kratos-kit:", "service-data", "messaging", "interface-client", "api-policies", "Legacy agents"} {
+		if strings.Contains(agents, forbidden) {
+			t.Errorf("legacy layout AGENTS.md contains %q:\n%s", forbidden, agents)
+		}
+	}
+	if !strings.Contains(agents, "docs/agents/rules/README.md") {
+		t.Errorf("legacy layout AGENTS.md lacks static rules index pointer:\n%s", agents)
+	}
+	rulesIndex := renderFile(t, files, "docs/agents/rules/README.md")
+	if !strings.Contains(rulesIndex, "当前没有激活的能力规则包。") {
+		t.Errorf("empty rules index lacks fixed empty-state text:\n%s", rulesIndex)
+	}
+
+	// A static external layout AGENTS.md that already points at the rules
+	// index is preserved instead of being replaced by the embedded template.
+	static := "# Custom agents\n- rules index: docs/agents/rules/README.md\n"
+	if err := os.WriteFile(filepath.Join(layoutDir, "AGENTS.md"), []byte(static), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	files, err = docs.Render(docs.Input{
+		ProjectRoot: t.TempDir(),
+		Module:      "example.com/demo",
+		Project:     meta.Project{Name: "demo"},
+		LayoutRoot:  layoutDir,
+	})
+	if err != nil {
+		t.Fatalf("Render static layout: %v", err)
+	}
+	if agents := renderFile(t, files, "AGENTS.md"); !strings.Contains(agents, "# Custom agents") {
+		t.Errorf("static external AGENTS.md was not preserved:\n%s", agents)
 	}
 }
