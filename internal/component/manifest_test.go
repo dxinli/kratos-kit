@@ -501,3 +501,40 @@ commit = "abc123"
 		t.Errorf("manifest = %#v, want source/ref/commit preserved", withReserved)
 	}
 }
+
+// TestManifestRulePacks pins the component-to-rule-pack mapping declaration:
+// known capability packs are accepted, unknown names (including core) and
+// duplicate entries are rejected.
+func TestManifestRulePacks(t *testing.T) {
+	valid := validManifest("postgres") + `rule_packs = ["service-data", "messaging"]
+`
+	m, err := ParseManifest([]byte(valid))
+	if err != nil {
+		t.Fatalf("parse manifest: %v", err)
+	}
+	if err := m.Validate("postgres"); err != nil {
+		t.Fatalf("validate manifest: %v", err)
+	}
+	if len(m.RulePacks) != 2 || m.RulePacks[0] != "service-data" || m.RulePacks[1] != "messaging" {
+		t.Errorf("rule_packs = %v, want [service-data messaging]", m.RulePacks)
+	}
+
+	for _, tc := range []struct {
+		name string
+		line string
+	}{
+		{"unknown pack", `rule_packs = ["bogus"]`},
+		{"core rejected", `rule_packs = ["core"]`},
+		{"duplicate pack", `rule_packs = ["service-data", "service-data"]`},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			m, err := ParseManifest([]byte(validManifest("postgres") + tc.line + "\n"))
+			if err != nil {
+				t.Fatalf("parse manifest: %v", err)
+			}
+			if err := m.Validate("postgres"); err == nil {
+				t.Fatal("manifest with invalid rule_packs validated, want error")
+			}
+		})
+	}
+}

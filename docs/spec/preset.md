@@ -56,7 +56,7 @@ responsibility = "履约与库存"     # 可选
 - `schema = 1` 是唯一支持版本；未知顶层/表内 key、未知值类型一律报错。
 - `profiles` 只允许 `service`、`admin`、`interface` 三个键（与 `app new` 当前支持层一致）；未知层报错。`port` 范围为 `1..65535`。`components` 中的名字必须在**组件目录**中存在且允许该层；不要求 preset 重复写传递依赖（`requires` 的 DAG 解析由组件目录/`app component add` 负责）。
 - `extra_packs` 取值必须是已知能力规则包名（`service-data`、`messaging`、`interface-client`、`api-policies`）；不允许 `core`；重复项报错。
-- `policies` 键格式 `"<domain>.<snake_case>"`（`^[a-z][a-z0-9-]*\.[a-z][a-z0-9_]*$`，允许多段点分但每段合法）；值只能是字符串、整数或布尔值，不允许嵌套表/数组。`policies` 是文档渲染与规则包引用的默认值，不写入项目配置文件、不改变代码生成行为；蓝图的 `[policies]` 可覆盖预设已有 key。
+- `policies` 键格式 `"<domain>.<snake_case>"`（`^[a-z][a-z0-9-]*(\.[a-z][a-z0-9_]*)+$`，首段可含连字符，后续段用下划线，允许多段点分但至少两段）；值只能是字符串、整数或布尔值，不允许嵌套表/数组。`policies` 是文档渲染与规则包引用的默认值，不写入项目配置文件、不改变代码生成行为；蓝图的 `[policies]` 可覆盖预设已有 key。
 - `apps` 条目：`name` 不可与 profile 键冲突，符合应用名规则 `^[a-z][a-z0-9-]*$`；`layer` 必须是三层之一；`components` 按层校验；`depends_on` 引用同一 preset `apps` 中的应用名（蓝图中应用清单完全替换 preset `apps`）。preset `apps` 不包含 `adrs`、`external_deps` 等消费者专有字段。
 - `doc_template` 必须是预设目录内的常规文件（不得 `..` 逃逸或符号链接逃逸），否则报错；缺省使用 kit 内置的架构文档模板。模板只能使用渲染数据模型中的白名单变量，不能读取预设源路径或环境。
 - `extends` 解析规则见下；循环继承、未知父预设、父预设校验失败都报错。
@@ -83,7 +83,7 @@ responsibility = "履约与库存"     # 可选
 4. `policies`：按 key 覆盖；不同 key 保留父值；类型以子为准，若覆盖值与父类型不同报错。
 5. `extra_packs`：父子并集，去重；输出按规则包规范顺序（`service-data`、`messaging`、`interface-client`、`api-policies`）排序。
 6. `apps`：子声明非空 `apps` 时整体替换父；否则继承父。`name` 以最终引用名称为准（内建名称必须等于 manifest `name`；外部路径/git URL 使用 manifest `name`，但引用保留其来源）。父子 `name` 不必相同；重名校验以最终解析结果内部进行。
-7. 继承解析结果在 `preset show --json` 中给出规范化的合并后 manifest 与 `extends_chain`；`extends` 字段保留直接父引用。
+7. 继承解析结果在 `preset show --json` 中给出规范化的合并后 manifest 与 `extends_chain`；`extends` 字段保留直接父引用；`extends_chain` 为从直接父预设到根父预设的已解析预设名称列表（无继承时为 `[]`）。`extends` 的本地相对路径相对当前预设目录解析且不得逃逸；与内建名称同形（无分隔符、不以 `.` 开头、非绝对路径）时先按内建名称解析，内建不存在时再按目录内相对路径查找（如 `./base` 或 `base`）。
 
 ## 校验
 
@@ -109,7 +109,7 @@ kratos-kit preset show <ref> [--preset-ref <ref>] [--json]
 
 - `<ref>` 可为内建名称、外部本地目录路径或 git URL；`--preset-ref` 仅 git URL 合法。
 - 解析 `extends` 并合并；输出合并后的完整预设与来源信息。
-- 人类输出按节打印：`Name`、`Source`、`Extends`、`Profiles`（每层端口与组件）、`Extra packs`、`Policies`、`Apps`、`Doc template`。
+- 人类输出按节打印：`Name`、`Description`、`Source`、`Extends`（及存在继承时的 `Extends chain`）、`Profiles`（每层端口与组件）、`Extra packs`、`Packs`、`Policies`、`Apps`、`Doc template`。
 - `--json` 输出对象：
 
 ```json
@@ -132,8 +132,8 @@ kratos-kit preset show <ref> [--preset-ref <ref>] [--json]
 }
 ```
 
-- 其中 `packs` 为按 profile 组件与层推导的潜在激活规则包与 `extra_packs` 的并集，按规范顺序排序，供 agent 查询选项；实际项目激活仍以已安装组件/应用层与 preset 的 `extra_packs` 为准（见 [rule-packs.md](rule-packs.md)）。
-- 外部本地路径的 `source` 为 `{"kind":"path","value":"<路径>"}`；git URL 为 `{"kind":"git","value":"<url>","ref":"<ref>","commit":"<commit>"}`。
+- 其中 `packs` 为按 profile 组件与层推导的潜在激活规则包与 `extra_packs` 的并集，按规范顺序排序，供 agent 查询选项；实际项目激活仍以已安装组件/应用层与 preset 的 `extra_packs` 为准（见 [rule-packs.md](rule-packs.md)）。潜在层取自声明了非空 `components` 的 profile 层与 preset `apps` 的层，因此仅空组件的 `minimal` 预设 `packs` 为空。
+- 外部本地路径的 `source` 为 `{"kind":"path","value":"<路径>"}`，`value` 为按当前工作目录解析后的绝对路径；git URL 为 `{"kind":"git","value":"<url>","ref":"<ref>","commit":"<commit>"}`，`ref` 为传入的 `--preset-ref`（未指定时为空字符串），`commit` 为解析后的提交。
 - 失败时非零退出；`--json` 输出错误对象（统一契约见 [skill-agent.md](skill-agent.md)），不创建任何文件。
 
 ## 与项目元数据的关系

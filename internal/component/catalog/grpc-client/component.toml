@@ -6,6 +6,7 @@ category = "client"
 layers = ["interface"]
 requires = []
 description = "Downstream gRPC clients: typed Clients config and generated clients for gen data --downstream."
+rule_packs = ["interface-client"]
 generator = ""
 modules = [
   { path = "google.golang.org/grpc", default = "v1.69.2", min = "v1.60.0" },

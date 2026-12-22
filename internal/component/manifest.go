@@ -9,6 +9,8 @@ import (
 	"strings"
 
 	"github.com/BurntSushi/toml"
+
+	"github.com/dxinli/kratos-kit/internal/rulepack"
 )
 
 // Schema is the component.toml format version; Parse rejects anything else.
@@ -102,6 +104,7 @@ type Manifest struct {
 	Requires    []string
 	Description string
 	Generator   string
+	RulePacks   []string `toml:"rule_packs"`
 	Modules     []Module
 	Tools       []Tool
 	Files       []File
@@ -131,6 +134,7 @@ func ParseManifest(data []byte) (Manifest, error) {
 		m.Source = "embedded"
 	}
 	m.Requires = normalizeNil(m.Requires)
+	m.RulePacks = normalizeNil(m.RulePacks)
 	m.Files = normalizeNil(m.Files)
 	m.ProtoFiles = normalizeNil(m.ProtoFiles)
 	m.ProtoFields = normalizeNil(m.ProtoFields)
@@ -188,6 +192,9 @@ func (m Manifest) validateShape() error {
 	if m.Generator != "" && m.Generator != "data" {
 		return fmt.Errorf("component %q has invalid generator %q, want empty or %q", m.Name, m.Generator, "data")
 	}
+	if err := m.validateRulePacks(); err != nil {
+		return err
+	}
 	if err := m.validateTools(); err != nil {
 		return err
 	}
@@ -195,6 +202,22 @@ func (m Manifest) validateShape() error {
 		return err
 	}
 	return m.validateProtoFields()
+}
+
+// validateRulePacks checks that every declared rule pack is a known capability
+// pack and appears at most once.
+func (m Manifest) validateRulePacks() error {
+	seen := make(map[string]struct{}, len(m.RulePacks))
+	for _, pack := range m.RulePacks {
+		if !rulepack.Known(pack) {
+			return fmt.Errorf("component %q declares unknown capability rule pack %q", m.Name, pack)
+		}
+		if _, dup := seen[pack]; dup {
+			return fmt.Errorf("component %q declares duplicate capability rule pack %q", m.Name, pack)
+		}
+		seen[pack] = struct{}{}
+	}
+	return nil
 }
 
 // validateTools pins the tool declaration contract: Go tools are package

@@ -1,37 +1,19 @@
 package layout
 
-import (
-	"bytes"
-	"fmt"
-	"os/exec"
-	"path/filepath"
-	"strings"
-)
+import "github.com/dxinli/kratos-kit/internal/gitsource"
 
 // gitOutput runs git, optionally in dir, and folds stderr into the returned
 // error so failures carry git's own message.
 func gitOutput(dir string, args ...string) ([]byte, error) {
-	gitArgs := args
-	if dir != "" {
-		gitArgs = append([]string{"-C", dir}, args...)
-	}
-	cmd := exec.Command("git", gitArgs...)
-	var stderr bytes.Buffer
-	cmd.Stderr = &stderr
-	out, err := cmd.Output()
-	if err != nil {
-		message := strings.TrimSpace(stderr.String())
-		if message == "" {
-			return nil, err
-		}
-		return nil, fmt.Errorf("%v: %s", err, message)
-	}
-	return out, nil
+	return gitsource.GitOutput(dir, args...)
 }
 
 func canonicalPath(path string) string {
-	if resolved, err := filepath.EvalSymlinks(path); err == nil {
-		return resolved
-	}
-	return filepath.Clean(path)
+	return gitsource.CanonicalPath(path)
+}
+
+// RequireGit fails early with an actionable error when the git executable is
+// missing, before any target directory is created.
+func RequireGit() error {
+	return gitsource.RequireGit()
 }

@@ -1,0 +1,15 @@
+schema = 1
+name = "minimal"
+description = "仅骨架"
+
+[profiles.service]
+port = 9000
+components = []
+
+[profiles.admin]
+port = 9000
+components = []
+
+[profiles.interface]
+port = 8080
+components = []

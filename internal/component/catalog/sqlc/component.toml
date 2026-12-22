@@ -9,6 +9,7 @@ category = "codegen"
 layers = ["service", "admin"]
 requires = ["postgres"]
 description = "sqlc data backend: migrations, queries and generated models for gen data."
+rule_packs = ["service-data"]
 generator = "data"
 modules = [
   { path = "github.com/sqlc-dev/sqlc", default = "v1.31.1", min = "v1.27.0", tools = ["github.com/sqlc-dev/sqlc/cmd/sqlc"] },
