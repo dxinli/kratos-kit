@@ -11,6 +11,8 @@
 - 规则包：组件目录 `rule_packs` 合法性、激活集合（组件映射 + interface 层 + preset extra_packs）与规范顺序、孤儿包/路由一致性、规则 ID 前缀与唯一性、策略占位符替换与缺失报错、AGENTS 任务→包路由只含激活包、大小预算。
 - 文档渲染：模板渲染确定性与排序、无时间戳/版本、所有权头、Mermaid 节点/边/转义/未知注释规则、TODO 标记、配置段推导、ADR 索引、跳过已存在/`--force`/stale 包处理、`docs render --preset` opt-in 写元数据与回滚、`docs check --adr`（frontmatter 校验、缺 frontmatter 跳过、重复 id、id/文件名不一致、supersedes 悬空/自引用、未知字段、目录缺失）、消费者文件不触碰。
 - skill 安装：global/workspace 目标路径、`--agent` 映射、manifest 清单、幂等重装、仅更新清单文件、未知文件冲突与 `--force`、dry-run/json、不修改元数据与文档。
+- 最终验收一致性：生成项目（内建 layout + default/partial preset）的 AGENTS 路由（核心规则 + 当前激活包 + 任务→包表，无未激活包）、GLOSSARY 术语、架构图/ADR 链接/TODO 标记与生成物 absence；kit 文档相对链接可解析、`docs/spec/*.md` 全部列入 `docs/agents/domain.md`、`docs/REQUIREMENTS.md` 命令语法中的命令与 flag 均存在于根命令树、受管输出与规则包文档齐全、迁移指南存在并被链接、无 ticket 编号中间说明残留。
+- 旧项目兼容：外部 `--layout` + 旧 `schema = 1` 无 preset 元数据项目走旧流程；`app new` 与 `docs check --adr` 不改文档；`docs render` 无 preset 报 `invalid_preset` 且零写入；显式 `docs render --preset` opt-in 写元数据并保留消费者文档，默认跳过已有受管文件、`--force` 才刷新；冲突 preset 零写入；已完成的 preset 项目 `--resume` 为无操作。
 
 ## golden 测试
 
@@ -49,7 +51,9 @@ golden 清单在比较完整内容之外，必须对渲染后的项目树与文�
 - preset/blueprint 编排：蓝图校验失败在任何写入前失败；编排步骤中途失败（模拟组件安装/buf/wire 失败）后已完成步骤与元数据一致、失败步骤回滚、`--resume` 续跑剩余步骤；`docs render` 不覆盖消费者文档、`--force` 才覆盖。
 - 消费者自写文档（如 `docs/spec/data-model.md`）存在时，`app list --check` 与 `gen *`/`component add` 不受影响；`docs check --adr` 只检查带 frontmatter 的 ADR 并跳过自由格式文档与 `_template.md`。
 - 元数据兼容：无 preset 的旧 `schema = 1` 项目所有既有命令通过；preset 来源 round-trip；`project new --preset --blueprint` 的 preset 来源写入元数据且外部源文件未进入项目。
+- 真实端到端验收（不伪造工具）：使用真实内建 layout + default preset + 多应用蓝图（service/admin/interface、依赖、postgres/sqlc/rocketmq/redis/grpc-client、前端、外部系统、数据所有权、ADR 引用）生成项目，按约定流程执行 `go mod download`、`go build ./...`、`go vet ./...`、`go test ./...` / `make build` / `make test`、`app list --check --json`、`docs check --adr --json`、`docs render --dry-run --json` 与 `--force` 确定性、`skills install --scope workspace --dry-run --json`；`make gen`/`make lint` 在工具链/客户端依赖可用时执行并如实记录环境限制。
 - skill 安装：global/workspace 安装写 kit 资产、重装只更新清单内文件、不触碰项目文档与元数据。
 - 单一最高测试接缝：复用根命令执行接缝（`executeWith`，注入 fake ToolRunner/Catalog）在临时目录驱动各命令；不新增 preset/blueprint/docgen 包级测试接缝，行为通过命令输出与生成树断言。
 - sqlc 依赖：单元测试用 fixture `models.go`；需要 sqlc 的集成测试在 sqlc 缺失时跳过。
 - 本仓库用 `go build ./...` / `go test ./...`；不接 CI；提交前按仓库根 `CLAUDE.md` 的诊断（gofmt/vet/gopls/golangci-lint/race）执行。
+- 消费者迁移说明维护在 `docs/migration.md`，与 `docs/spec/metadata.md`、`docs/spec/docs-render.md`、`docs/REQUIREMENTS.md` 与 `CLAUDE.md` 互相链接；行为变更时同步更新迁移步骤。

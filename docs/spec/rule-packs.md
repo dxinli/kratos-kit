@@ -36,7 +36,7 @@
 | `service-data` | `DATA-` | postgres/sqlc 使用、migrations（goose 单文件）、`gen data`、事务与 `Tx`、仓储形态、PG 集成测试、数据层错误与适配 |
 | `messaging` | `MQ-` | rocketmq 组件、消息信封、PG outbox 与至少一次投递、生产者/消费者生命周期与启动契约、订阅桩、重试与幂等 |
 | `interface-client` | `IFACE-` | BFF 职责、grpc-client 壳与强类型下游适配器、每适配器独占连接、OpenAPI/TS 生成、下游错误透传与传输失败 |
-| `api-policies` | `POLICY-` | 鉴权与请求头（`POLICY-auth-*`）、幂等与重试（`POLICY-idem-*`）、分页/过滤/导出/上传（`POLICY-page-*`）、限流（`POLICY-lim-*`）、开放接口（`POLICY-open-*`）、回调（`POLICY-cb-*`） |
+| `api-policies` | `POLICY-` | 鉴权与请求头（`POLICY-auth-*`）、幂等与重试（`POLICY-idem-*`）、分页/过滤/导出/上传（`POLICY-page-*`）、限流与服务间调用（`POLICY-lim-*`、`POLICY-in-*`）、开放接口（`POLICY-open-*`）、回调（`POLICY-cb-*`）、技术栈边界（`POLICY-stack-*`） |
 
 规则包内容要求：
 
@@ -102,7 +102,8 @@
 | 当前激活规则合计（核心 + 所有激活包） | ≤ 48 KiB |
 
 超过预算时先删除重复内容或把跨任务通用约束提升/归纳到核心；不得通过压扁格式规避。预算调整需改动本 spec 与对应测试。
-## 实现澄清（#74）
+
+## 实现细节
 
 - 能力规则包源位于 `internal/rulepack/packs/<pack>.md` 并通过 `//go:embed` 内嵌；`rulepack.Read(name)` 返回原始包源，`rulepack.Render(name, policies)` 替换 `{{policy:"<key>"}}` 并在缺少 key 或存在非法占位符时报错（不输出占位符）；`rulepack.Meta/AllMeta` 提供包前缀与 `AGENTS.md` 任务路由文本，`All/Sort/Derive` 保持规范顺序与校验。存储包正文只允许 `{{policy:"<key>"}}` 形式的占位符。
 - 核心规则源为 `layout/docs/agents/rules/{coding,engineering,adr}.md`；渲染直接读取 layout 源（缺失时回退内建 layout）并加所有权头，不再按规则前缀或已安装组件过滤。核心规则保留原前缀（`ARCH-`、`API-def/err/ver`、`CFG-`、`TEST-`、`MAKE-`、`TOOL-`、`CI-`、`ENV-`、`COLLAB-`、`ADR-`）；迁移到能力包的规则使用 `DATA-`、`MQ-`、`IFACE-`、`POLICY-` 前缀。

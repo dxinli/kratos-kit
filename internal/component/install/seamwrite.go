@@ -152,7 +152,19 @@ func renderSeams(target string, content string, changes []change, legacy bool) (
 			applied = append(applied, entry)
 			continue
 		}
-		lines = insertAfter(lines, index, entry.Fragment)
+		if entry.SeamMarker == "conf-helpers" {
+			// A top-level method inserted right below the marker would merge
+			// the marker comment into the method's doc comment (revive flags
+			// "comment on exported method ..."). Keep a blank line so the doc
+			// comment starts at the method name.
+			parts := fragmentBodyLines(entry.Fragment)
+			if len(parts) > 0 {
+				parts = append([]string{""}, parts...)
+			}
+			lines = insertLinesAfter(lines, index, parts)
+		} else {
+			lines = insertAfter(lines, index, entry.Fragment)
+		}
 		applied = append(applied, entry)
 	}
 	if strings.HasSuffix(target, ".go") {

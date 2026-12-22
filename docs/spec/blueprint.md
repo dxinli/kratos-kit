@@ -153,7 +153,7 @@ kratos-kit blueprint plan [<path>] [--preset <ref>] [--preset-ref <ref>] [--adr-
 - `docs render`：以元数据作为已生成结构的事实的权威（应用/层/端口/已安装组件）；蓝图提供关系、职责、前端、外部系统、数据归属、策略覆盖与 ADR 引用。蓝图中的 app 若与元数据不一致（缺登记、层或端口不同）报错；元数据中的 app 未出现在蓝图时仍渲染，缺失信息用 `TODO` 标记。详见 [docs-render.md](docs-render.md)。
 - 本轮不生成前端代码；蓝图中的 `frontend` 只参与文档、架构图与契约消费关系。
 
-## 实现澄清（#70）
+## 校验与计划细节
 
 - `preset` 在 schema 中是必填字段，但命令允许用 `--preset` 在蓝图未写（或省略）`preset` 时提供预设。蓝图与命令同时给出 preset 时必须解析到同一来源（builtin 名称、本地目录 canonical 路径或 git URL + ref + commit 一致），否则报 `invalid_preset`；两者都缺失报 `schema_invalid`（path `preset`）。显式 `preset = ""` 且无 `--preset` 同样报错；`--preset-ref` 与蓝图 `preset_ref` 冲突时也报 `invalid_preset`。
 - 已知 preset 解析错误（`preset_not_found` / `invalid_preset`）按字段路径 `preset`（`preset_ref` 参数错误按 `preset_ref`）汇总进蓝图错误列表。
@@ -165,7 +165,7 @@ kratos-kit blueprint plan [<path>] [--preset <ref>] [--preset-ref <ref>] [--adr-
 - ADR 目录缺省选择：`--adr-dir` 优先；否则若发现项目根（`kratos-kit.toml`），优先使用存在的 `<project root>/docs/adr`，不存在时回退到存在的 `<blueprint dir>/docs/adr`；无项目根时使用 `<blueprint dir>/docs/adr`。ADR 引用格式非法报 `invalid_adr_reference`，格式合法但目录/文件缺失报 `dangling_reference`。
 - `blueprint plan` 失败时与 `validate` 使用相同错误对象（顶层 `ok: false`、`path`、`errors`），不输出部分计划；所有命令只读，不写文件或元数据。
 
-## 实现澄清（#72）
+## 文档渲染上下文校验
 
 - `docs_render.files` 使用 `internal/docs.ManagedPaths`，包含固定基础受管输出与当前计划激活规则包的 `docs/agents/rules/packs/<pack>.md` 路径（按路径排序；激活包源与渲染规则见 [rule-packs.md](rule-packs.md) 与本文件计划激活集合）。
 - `docs render` 的目标上下文校验：蓝图应用未在元数据登记或 `layer` / `port` 与元数据不一致时在任何写入前失败，错误码 `invalid_blueprint`，`details[].code = metadata_mismatch`；元数据中多出但蓝图未声明的应用仍渲染并以固定 TODO 标记缺失信息；组件始终以元数据已安装记录为准。

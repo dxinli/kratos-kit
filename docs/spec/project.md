@@ -83,11 +83,11 @@ kratos-kit project new <dir>
 - `--resume`：使用与首次相同的 `<dir>`、`--module`、`--preset`、`--blueprint` 等输入；校验目标已有 `kratos-kit.toml` 且 project（name/module 由 go.mod 校验）与请求一致；重新解析蓝图/preset 并生成计划，已完成步骤标记 `satisfied` 并跳过（应用目录与元数据条目已存在且层/端口一致；组件已登记/安装齐全按幂等规则；文档已存在默认跳过并报告），只执行剩余步骤；每步仍原子并成功后写元数据。`--resume` 与 `--dry-run` 可组合以预览剩余步骤；与普通新建目标状态检查不同。无法匹配或存在结构冲突时失败并要求用户先修正，不自动删除文件。
 - `--dry-run` 不做任何写入（包括不改变目标目录、不创建元数据）；外部预设/git 拉取仅使用临时目录并在结束清理。
 
-### 实现澄清（#71）
+### 预检、续跑与错误细节
 
 - 预检失败在任何写入前返回；`--json` 失败对象 `error.code` 稳定区分：参数/布局输入 `invalid_input`、目标类型/位置 `invalid_target`、目标非空 `project_not_empty`、蓝图校验 `invalid_blueprint`（`error.details` 保留 `blueprint.ValidationError` 的 path/code/message）、预设解析/冲突 `invalid_preset` / `preset_not_found`、工具预检 `tool_preflight_failed`、续跑元数据缺失/损坏 `metadata_missing` / `metadata_invalid`、续跑结构冲突 `resume_conflict`、原子步骤失败 `step_failed`（`details[].path` 为失败步骤 ID，message 同时包含原因与可执行 `--resume` 命令）。
 - 编排工具预检：新建项目在写盘前以 layout 源根（其 `go.mod`）执行一次 `ToolRunner.Preflight`；`--resume` 使用目标根；没有任何待执行的 app/component 步骤（如 `minimal` 仅骨架）时不调用工具预检。随后每个 app/component 原子步骤仍各自执行其原有预检。
-- 初始文档计划的 `docs` 动作在骨架写入前计算：目标预置的受管路径（如 `docs/adr/README.md`）标记 `skip-existing` 且永不覆盖；其余标记 `create`，初始渲染器（#72）负责用完成态文档替换骨架中的 layout 文档副本。`--resume` 时 `docs:render` 仅在全部 `internal/docs.ManagedPaths` 已存在时为 `satisfied`，否则按已存在文件 `skip-existing`、缺失文件 `create` 预览并执行。
+- 初始文档计划的 `docs` 动作在骨架写入前计算：目标预置的受管路径（如 `docs/adr/README.md`）标记 `skip-existing` 且永不覆盖；其余标记 `create`，初始渲染器负责用完成态文档替换骨架中的 layout 文档副本。`--resume` 时按下方“初始文档渲染细节”的完成态判定计算 `docs:render` 与各文件动作。
 - 续跑状态：`skeleton` 在元数据与项目输入匹配时 `satisfied`；`app_new` 要求元数据条目 name/layer/port 一致且应用目录存在；`component_add` 要求元数据登记齐闭包组件且组件文件、装配缝与 `go.mod` 依赖条目齐全（缺项且已登记时保持 `pending` 走幂等补齐；未登记但文件已存在时报 `resume_conflict` 并提示 `--adopt`，不自动删除）。元数据中多出的 app、层/端口不一致或布局/预设来源不一致均报 `resume_conflict`。
 - 元数据 preset 来源：解析器只校验值形状与 ref/commit 合法性，不访问网络或外部路径；内建/本地不写 `preset_ref`/`preset_commit`，git URL 写 URL 与解析后的 `preset_ref`（传入时）/`preset_commit`。`--resume` 比较布局与预设来源的规范化记录。
 - 骨架步骤失败回滚同样保留目标中预置的 `blueprint.toml` 与 `docs/adr/*.md`。
@@ -111,6 +111,7 @@ kratos-kit project new <dir>
 - 组件先留空；用户之后用 `app component add --adopt` 登记已有安装。
 - 元数据已存在时报错。
 - `--reconcile`：仅用于元数据已存在的项目，补扫 `app/<layer>/*` 并追加缺失的 app 条目；保留 project 条目和已有 app/组件条目（含可选 preset 字段），不更新端口/image，不猜组件，不删除条目；与 `--layout` / `--ref` 互斥；没有缺失条目时不写文件；app 同名但层不同时报错。
-### 实现澄清（#72）
+### 初始文档渲染细节
 
 - 初始文档渲染由共享 `internal/docs` 渲染器完成，与 `docs render` 共用内容合成：`project new`（含无 preset/blueprint 的 legacy 流程）在骨架/应用/组件之后写入完成态受管文档并替换骨架中的 layout 文档副本；目标预置的 `blueprint.toml`、`docs/adr/*.md` 与已存在受管路径按 `skip-existing` 保留（例如预置的 `docs/adr/README.md`）。legacy 流程保持原命令行参数与摘要输出语义，执行 Skeleton + 初始文档渲染（核心规则、无应用、TODO/空文档）。文档步骤先在内存完成全部渲染，写盘前快照受影响的文档路径，失败回滚且保留已完成的前述步骤。`docs` 计划动作与 `--resume` 判定使用 `internal/docs.ManagedPaths`（包含当前激活规则包路径）：`--resume` 时仅当全部受管文件存在且为完成态（首行带所有权头，或预置消费者 `docs/adr/*.md` 与 layout 源不同）才标记 `docs:render` 为 satisfied；骨架里的 layout 副本没有所有权头，视为未完成并标记 `create` 以由初始渲染器替换，缺失文件 `create`，已完成的消费者编辑文件 `skip-existing`。
+- 旧项目显式启用 preset 与文档渲染的 opt-in 迁移步骤见 [migration.md](../migration.md)。

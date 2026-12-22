@@ -82,6 +82,6 @@
 - v1 项目兼容：`conf.proto` 没有任何 `kratos-kit:` 标记的应用视为 v1 项目（`--adopt` 登记），`--check` 不检查其组件文件与装配缝，只检查 app 目录与组件名是否仍存在。
 - 范围不变：`--check` 只检查元数据与结构/组件文件，不检查也不修改文档；消费者自定义 `docs/**`（如数据模型 spec）不影响本命令。ADR 格式检查是独立、显式、opt-in 的 `kratos-kit docs check --adr`，与 `app list --check` 无关联。
 
-### 实现澄清（#75）
+### `app list --check --json`
 
 - `app list --check --json` 输出稳定 JSON 对象：无漂移时 `{"ok":true,"root":"<项目根绝对路径>","drifts":[]}`；有漂移时 `ok:false`、`drifts:[{"app":"<应用名，可省略>","message":"..."}]` 与 `error:{"code":"registry_drift","message":"N registry drift(s)","details":[{"code":"registry_drift","message":"..."}]}`，并以非零退出；人类模式（不带 `--json`）行为不变，仍把状态与漂移写 stderr。无 `--check` 时 `--json` 仍输出应用数组。
