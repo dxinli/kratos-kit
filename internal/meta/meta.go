@@ -7,12 +7,14 @@
 package meta
 
 import (
+	"bytes"
 	"errors"
 	"fmt"
 	"io/fs"
 	"os"
 	"path/filepath"
-	"sort"
+	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/BurntSushi/toml"
@@ -111,7 +113,7 @@ func appEqual(a, b App) bool {
 // formed.
 func ParseBytes(data []byte) (Record, error) {
 	var rec Record
-	md, err := toml.Decode(string(data), &rec)
+	md, err := toml.NewDecoder(bytes.NewReader(data)).Decode(&rec)
 	if err != nil {
 		return Record{}, fmt.Errorf("parse kratos-kit.toml: %w", err)
 	}
@@ -131,7 +133,7 @@ func undecodedKeys(md toml.MetaData) []string {
 	for _, k := range md.Undecoded() {
 		keys = append(keys, k.String())
 	}
-	sort.Strings(keys)
+	slices.Sort(keys)
 	return keys
 }
 
@@ -144,7 +146,7 @@ func (r Record) validate() error {
 	if strings.TrimSpace(r.Project.Name) == "" {
 		return fmt.Errorf("metadata project has no name")
 	}
-	seen := make(map[string]bool, len(r.Apps))
+	seen := make(map[string]struct{}, len(r.Apps))
 	for i, app := range r.Apps {
 		if app.Name == "" {
 			return fmt.Errorf("metadata app %d has no name", i+1)
@@ -158,10 +160,10 @@ func (r Record) validate() error {
 		if app.Image == "" {
 			return fmt.Errorf("app %q has no image", app.Name)
 		}
-		if seen[app.Name] {
+		if _, dup := seen[app.Name]; dup {
 			return fmt.Errorf("app %q is recorded twice", app.Name)
 		}
-		seen[app.Name] = true
+		seen[app.Name] = struct{}{}
 		for j, c := range app.Components {
 			if c.Name == "" {
 				return fmt.Errorf("app %q component %d has no name", app.Name, j+1)
@@ -192,45 +194,55 @@ func Marshal(rec Record) ([]byte, error) {
 		rec.Schema = Schema
 	}
 	var b strings.Builder
+	b.Grow(len(fileHeader) + 128 + len(rec.Apps)*96)
 	b.WriteString(fileHeader)
-	fmt.Fprintf(&b, "schema = %d\n", rec.Schema)
-	fmt.Fprintf(&b, "\n[project]\nname = %s\n", tomlString(rec.Project.Name))
+	b.WriteString("schema = ")
+	b.WriteString(strconv.Itoa(rec.Schema))
+	b.WriteString("\n\n[project]\n")
+	writeStringField(&b, "name", rec.Project.Name)
 	if rec.Project.Layout != "" {
-		fmt.Fprintf(&b, "layout = %s\n", tomlString(rec.Project.Layout))
+		writeStringField(&b, "layout", rec.Project.Layout)
 	}
 	if rec.Project.Ref != "" {
-		fmt.Fprintf(&b, "ref = %s\n", tomlString(rec.Project.Ref))
+		writeStringField(&b, "ref", rec.Project.Ref)
 	}
 	if rec.Project.Commit != "" {
-		fmt.Fprintf(&b, "commit = %s\n", tomlString(rec.Project.Commit))
+		writeStringField(&b, "commit", rec.Project.Commit)
 	}
 
-	sorted := make([]App, len(rec.Apps))
-	copy(sorted, rec.Apps)
-	sort.SliceStable(sorted, func(i, j int) bool { return sorted[i].Name < sorted[j].Name })
+	sorted := slices.Clone(rec.Apps)
+	slices.SortStableFunc(sorted, func(a, b App) int { return strings.Compare(a.Name, b.Name) })
 	for _, app := range sorted {
-		fmt.Fprintf(&b, "\n[[app]]\nname = %s\nlayer = %s\nport = %d\nimage = %s\n",
-			tomlString(app.Name), tomlString(app.Layer), app.Port, tomlString(app.Image))
-		comps := make([]Component, len(app.Components))
-		copy(comps, app.Components)
-		sort.SliceStable(comps, func(i, j int) bool { return comps[i].Name < comps[j].Name })
+		b.WriteString("\n[[app]]\n")
+		writeStringField(&b, "name", app.Name)
+		writeStringField(&b, "layer", app.Layer)
+		b.WriteString("port = ")
+		b.WriteString(strconv.Itoa(app.Port))
+		b.WriteByte('\n')
+		writeStringField(&b, "image", app.Image)
+		comps := slices.Clone(app.Components)
+		slices.SortStableFunc(comps, func(a, b Component) int { return strings.Compare(a.Name, b.Name) })
 		for _, c := range comps {
-			fmt.Fprintf(&b, "\n[[app.component]]\nname = %s\nsource = %s\n",
-				tomlString(c.Name), tomlString(c.Source))
+			b.WriteString("\n[[app.component]]\n")
+			writeStringField(&b, "name", c.Name)
+			writeStringField(&b, "source", c.Source)
 			if c.Ref != "" {
-				fmt.Fprintf(&b, "ref = %s\n", tomlString(c.Ref))
+				writeStringField(&b, "ref", c.Ref)
 			}
 			if c.Commit != "" {
-				fmt.Fprintf(&b, "commit = %s\n", tomlString(c.Commit))
+				writeStringField(&b, "commit", c.Commit)
 			}
 		}
 	}
 	return []byte(b.String()), nil
 }
 
-// tomlString quotes a string the way the format renders it.
-func tomlString(s string) string {
-	return fmt.Sprintf("%q", s)
+// writeStringField renders one TOML string key/value line.
+func writeStringField(b *strings.Builder, key, value string) {
+	b.WriteString(key)
+	b.WriteString(" = ")
+	b.WriteString(strconv.Quote(value))
+	b.WriteByte('\n')
 }
 
 // WriteFile writes the record at path, creating parent directories.

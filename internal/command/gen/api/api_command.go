@@ -3,10 +3,11 @@ package api
 import (
 	"fmt"
 	"io"
+	"maps"
 	"os"
 	"path/filepath"
 	"regexp"
-	"sort"
+	"slices"
 	"strings"
 
 	"github.com/spf13/cobra"
@@ -257,12 +258,7 @@ func (r *apiRun) plan() error {
 		}
 	}
 
-	names := make([]string, 0, len(plans))
-	for name := range plans {
-		names = append(names, name)
-	}
-	sort.Strings(names)
-	for _, name := range names {
+	for _, name := range slices.Sorted(maps.Keys(plans)) {
 		plan := plans[name]
 		r.planned = append(r.planned, plan)
 		if err := r.planService(plan); err != nil {
@@ -309,6 +305,8 @@ func (r *apiRun) planService(s apiServicePlan) error {
 	bizPath := filepath.ToSlash(filepath.Join(r.appDir, "internal", "biz", naming.LowerFirst(s.Base)+".go"))
 	servicePath := filepath.ToSlash(filepath.Join(r.appDir, "internal", "service", naming.LowerFirst(s.Base)+".go"))
 
+	bizExists := rewrite.FileExists(r.root, bizPath)
+	serviceExists := rewrite.FileExists(r.root, servicePath)
 	var bizContent, serviceContent string
 	if repo != nil {
 		bizBlocks := renderBizUsecaseMethods(s, *repo)
@@ -316,26 +314,26 @@ func (r *apiRun) planService(s apiServicePlan) error {
 		if err != nil {
 			return err
 		}
-		if rewrite.FileExists(r.root, bizPath) {
-			bizContent, err = appendMethodBlocks(string(mustReadFile(r.root, bizPath)), "uc", bizBlocks)
+		if bizExists {
+			bizContent, err = appendMethodBlocks(string(mustReadFile(r.root, bizPath)), bizBlocks)
 			if err != nil {
 				return fmt.Errorf("append %s: %w", bizPath, err)
 			}
 		} else {
 			bizContent = renderBizUsecaseHeader(s, *repo) + joinMethodBlocks(bizBlocks)
 		}
-		if rewrite.FileExists(r.root, servicePath) {
-			serviceContent, err = appendMethodBlocks(string(mustReadFile(r.root, servicePath)), "s", serviceBlocks)
+		if serviceExists {
+			serviceContent, err = appendMethodBlocks(string(mustReadFile(r.root, servicePath)), serviceBlocks)
 			if err != nil {
 				return fmt.Errorf("append %s: %w", servicePath, err)
 			}
 		} else {
-			serviceContent = renderServiceHeader(s, *repo) + joinMethodBlocks(serviceBlocks)
+			serviceContent = renderServiceHeader(s) + joinMethodBlocks(serviceBlocks)
 		}
-	} else if !rewrite.FileExists(r.root, bizPath) {
+	} else if !bizExists {
 		bizContent = mustRenderSkeletonBiz(s)
 	}
-	if !rewrite.FileExists(r.root, servicePath) && serviceContent == "" {
+	if !serviceExists && serviceContent == "" {
 		serviceContent = mustRenderSkeletonService(s)
 	}
 
@@ -361,25 +359,26 @@ func mustReadFile(root, path string) []byte {
 // appendMethodBlocks appends the missing method blocks of one file: blocks
 // whose method name is not declared yet are appended at EOF, keeping the
 // file's existing content byte-identical.
-func appendMethodBlocks(content, kind string, blocks []string) (string, error) {
+func appendMethodBlocks(content string, blocks []string) (string, error) {
 	if len(blocks) == 0 {
 		return content, nil
 	}
-	present := map[string]bool{}
-	for _, match := range methodDeclRe.FindAllStringSubmatch(content, -1) {
-		present[match[2]] = true
+	present := make(map[string]struct{}, len(blocks))
+	for _, match := range methodDeclRe.FindAllStringSubmatchIndex(content, -1) {
+		present[content[match[4]:match[5]]] = struct{}{}
 	}
-	for _, match := range plainFuncRe.FindAllStringSubmatch(content, -1) {
-		present[match[1]] = true
+	for _, match := range plainFuncRe.FindAllStringSubmatchIndex(content, -1) {
+		present[content[match[2]:match[3]]] = struct{}{}
 	}
 	var b strings.Builder
+	b.Grow(len(content) + 256)
 	b.WriteString(content)
-	if !strings.HasSuffix(b.String(), "\n") {
+	if !strings.HasSuffix(content, "\n") {
 		b.WriteString("\n")
 	}
 	for _, block := range blocks {
 		name := methodBlockName(block)
-		if present[name] {
+		if _, ok := present[name]; ok {
 			continue
 		}
 		b.WriteString("\n")
@@ -400,11 +399,11 @@ var plainFuncRe = regexp.MustCompile(`(?m)^\s*func (\w+)\(`)
 // methodBlockName extracts one block's declaration name: methods keep their
 // method name, plain functions (the entity converters) theirs.
 func methodBlockName(block string) string {
-	if match := methodDeclRe.FindStringSubmatch(block); match != nil {
-		return match[2]
+	if match := methodDeclRe.FindStringSubmatchIndex(block); match != nil {
+		return block[match[4]:match[5]]
 	}
-	if match := plainFuncRe.FindStringSubmatch(block); match != nil {
-		return match[1]
+	if match := plainFuncRe.FindStringSubmatchIndex(block); match != nil {
+		return block[match[2]:match[3]]
 	}
 	return ""
 }
@@ -651,7 +650,7 @@ func appendProviderSet(content, entry string) (string, error) {
 	entries := strings.TrimSuffix(strings.TrimPrefix(call, "var ProviderSet = wire.NewSet("), ")")
 	parts := rewrite.SplitTopLevelArgs(entries)
 	parts = append(parts, entry)
-	sort.Strings(parts)
+	slices.Sort(parts)
 	patched := "var ProviderSet = wire.NewSet(" + strings.Join(parts, ", ") + ")"
 	return content[:idx] + patched + content[end+1:], nil
 }
@@ -804,7 +803,7 @@ func selectAPIProtos(protosDir string, paths []string) ([]string, error) {
 		seen[rel] = true
 		selected = append(selected, rel)
 	}
-	sort.Strings(selected)
+	slices.Sort(selected)
 	if len(selected) == 0 {
 		return nil, fmt.Errorf("gen api needs --all or --proto <path>")
 	}
@@ -847,14 +846,14 @@ func scanAPIServices(content string, app meta.App, module string, repos []bizrep
 		inService bool
 		service   apiServicePlan
 		repoName  string
-		pending   []string // comment lines above the current rpc
+		pending   string // last // repo: annotation above the current rpc
 	)
 	appName := app.Name
-	for _, raw := range strings.Split(content, "\n") {
+	for raw := range strings.SplitSeq(content, "\n") {
 		line := strings.TrimSpace(raw)
 		switch {
 		case strings.HasPrefix(line, "// repo:"):
-			pending = append(pending, strings.TrimSpace(strings.TrimPrefix(line, "// repo:")))
+			pending = strings.TrimSpace(strings.TrimPrefix(line, "// repo:"))
 			continue
 		case strings.HasPrefix(line, "service "):
 			name := strings.TrimSuffix(strings.TrimPrefix(line, "service "), "{")
@@ -866,17 +865,14 @@ func scanAPIServices(content string, app meta.App, module string, repos []bizrep
 				Module:   module,
 				Messages: messages,
 			}
-			pending = nil
+			pending = ""
 			continue
 		case inService && strings.HasPrefix(line, "rpc "):
 			rpc, ok := proto.ParseRPC(line)
 			if !ok {
 				continue
 			}
-			plan := apiRPCPlan{Name: rpc.Name, Request: rpc.Request, Response: rpc.Response}
-			if len(pending) > 0 {
-				plan.Annotation = pending[len(pending)-1]
-			}
+			plan := apiRPCPlan{Name: rpc.Name, Request: rpc.Request, Response: rpc.Response, Annotation: pending}
 			if plan.Annotation != "" {
 				if _, ok := repoMethod(repos, plan.Annotation); !ok {
 					return nil, fmt.Errorf("annotation target %s not found in biz/repo.go (rpc %s)", plan.Annotation, plan.Name)
@@ -887,7 +883,7 @@ func scanAPIServices(content string, app meta.App, module string, repos []bizrep
 			}
 			service.RepoName = repoName
 			service.RPCs = append(service.RPCs, plan)
-			pending = nil
+			pending = ""
 			continue
 		case inService && line == "}":
 			service.Base = strings.TrimSuffix(service.Service, "Service")
@@ -895,7 +891,7 @@ func scanAPIServices(content string, app meta.App, module string, repos []bizrep
 			inService = false
 			continue
 		case line != "" && !strings.HasPrefix(line, "//"):
-			pending = nil
+			pending = ""
 		}
 	}
 	return plans, nil
@@ -913,16 +909,16 @@ func scanFileMessagesContent(content string, into map[string][]proto.Field) erro
 
 // repoMethod resolves one "Repo.Method" annotation against the parsed repos.
 func repoMethod(repos []bizrepo.Interface, target string) (bizrepo.Method, bool) {
-	parts := strings.Split(target, ".")
-	if len(parts) != 2 {
+	repoName, methodName, ok := strings.Cut(target, ".")
+	if !ok || strings.Contains(methodName, ".") {
 		return bizrepo.Method{}, false
 	}
 	for _, repo := range repos {
-		if repo.Name != parts[0] {
+		if repo.Name != repoName {
 			continue
 		}
 		for _, method := range repo.Methods {
-			if method.Name == parts[1] {
+			if method.Name == methodName {
 				return method, true
 			}
 		}

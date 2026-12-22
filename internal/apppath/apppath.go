@@ -27,8 +27,11 @@ const (
 	Interface = "interface"
 )
 
+// layers is the fixed display order of application layers.
+var layers = [...]string{Service, Admin, Interface}
+
 // Layers lists the application layers kit manages in display order.
-func Layers() []string { return []string{Service, Admin, Interface} }
+func Layers() []string { return layers[:] }
 
 // AppPaths derives an application's output paths and transport facts from its
 // layer and name.
@@ -123,8 +126,8 @@ func CheckAvailable(root, name string) error {
 
 // OutputRoots lists every path that must be absent before generating name.
 func OutputRoots(name string) []string {
-	roots := make([]string, 0, len(Layers())+3)
-	for _, layer := range Layers() {
+	roots := make([]string, 0, len(layers)+3)
+	for _, layer := range layers {
 		roots = append(roots, NewAppPaths(Layer(layer), name).AppDir())
 	}
 	base := NewAppPaths(Service, name)

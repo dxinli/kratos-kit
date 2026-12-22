@@ -198,7 +198,7 @@ func countNormalized(content, want string) int {
 // normalizeContent trims and collapses the whitespace of every line.
 func normalizeContent(content string) string {
 	var lines []string
-	for _, line := range strings.Split(content, "\n") {
+	for line := range strings.SplitSeq(content, "\n") {
 		lines = append(lines, normalizeLine(line))
 	}
 	return strings.Join(lines, "\n")

@@ -4,8 +4,9 @@
 package naming
 
 import (
-	"regexp"
 	"strings"
+	"unicode"
+	"unicode/utf8"
 )
 
 const (
@@ -17,20 +18,35 @@ const (
 	EnvPrefixPattern = `^[A-Z][A-Z0-9_]*$`
 )
 
-var (
-	nameRE      = regexp.MustCompile(NamePattern)
-	envPrefixRE = regexp.MustCompile(EnvPrefixPattern)
-)
-
 // ValidName reports whether name is a well-formed project or application name.
 func ValidName(name string) bool {
-	return nameRE.MatchString(name)
+	if len(name) == 0 || name[0] < 'a' || name[0] > 'z' {
+		return false
+	}
+	for i := 1; i < len(name); i++ {
+		c := name[i]
+		if (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '-' {
+			continue
+		}
+		return false
+	}
+	return true
 }
 
 // ValidEnvPrefix reports whether prefix is a well-formed environment variable
 // prefix: it must match EnvPrefixPattern and must not end with '_'.
 func ValidEnvPrefix(prefix string) bool {
-	return envPrefixRE.MatchString(prefix) && !strings.HasSuffix(prefix, "_")
+	if len(prefix) == 0 || prefix[0] < 'A' || prefix[0] > 'Z' {
+		return false
+	}
+	for i := 1; i < len(prefix); i++ {
+		c := prefix[i]
+		if (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '_' {
+			continue
+		}
+		return false
+	}
+	return prefix[len(prefix)-1] != '_'
 }
 
 // EnvPrefixFromName uppercases a name and replaces every non-alphanumeric
@@ -38,7 +54,32 @@ func ValidEnvPrefix(prefix string) bool {
 // underscores are trimmed so a name such as "trailing-" still derives a prefix
 // accepted by ValidEnvPrefix.
 func EnvPrefixFromName(name string) string {
+	for i := 0; i < len(name); i++ {
+		if name[i] >= utf8.RuneSelf {
+			return envPrefixFromUnicode(name)
+		}
+	}
 	var b strings.Builder
+	b.Grow(len(name))
+	for i := 0; i < len(name); i++ {
+		c := name[i]
+		switch {
+		case c >= 'a' && c <= 'z':
+			b.WriteByte(c - 'a' + 'A')
+		case c >= 'A' && c <= 'Z', c >= '0' && c <= '9':
+			b.WriteByte(c)
+		default:
+			b.WriteByte('_')
+		}
+	}
+	return strings.TrimRight(b.String(), "_")
+}
+
+// envPrefixFromUnicode is the non-ASCII fallback of EnvPrefixFromName; it
+// keeps strings.ToUpper's full Unicode casing.
+func envPrefixFromUnicode(name string) string {
+	var b strings.Builder
+	b.Grow(len(name))
 	for _, r := range strings.ToUpper(name) {
 		switch {
 		case r >= 'A' && r <= 'Z', r >= '0' && r <= '9':
@@ -54,20 +95,38 @@ func EnvPrefixFromName(name string) string {
 // "order-api" -> "OrderApi".
 func PascalName(name string) string {
 	var b strings.Builder
-	for _, part := range strings.Split(name, "-") {
-		if part == "" {
-			continue
+	b.Grow(len(name))
+	start := 0
+	for i := 0; i <= len(name); i++ {
+		if i == len(name) || name[i] == '-' {
+			if i > start {
+				writeUpperFirst(&b, name[start:i])
+			}
+			start = i + 1
 		}
-		b.WriteString(strings.ToUpper(part[:1]))
-		b.WriteString(part[1:])
 	}
 	return b.String()
+}
+
+// writeUpperFirst writes s with its first byte upper-cased; non-ASCII leading
+// bytes go through strings.ToUpper so the conversion stays Unicode-aware.
+func writeUpperFirst(b *strings.Builder, s string) {
+	c := s[0]
+	switch {
+	case c >= 'a' && c <= 'z':
+		b.WriteByte(c - 'a' + 'A')
+	case c >= utf8.RuneSelf:
+		b.WriteString(strings.ToUpper(s[:1]))
+	default:
+		b.WriteByte(c)
+	}
+	b.WriteString(s[1:])
 }
 
 // ProtoPkg converts a hyphen-separated name to a proto package identifier,
 // e.g. "order-api" -> "order_api".
 func ProtoPkg(name string) string {
-	return strings.ReplaceAll(name, "-", "_")
+	return SnakeName(name)
 }
 
 // SnakeName converts a hyphen-separated name to snake_case,
@@ -80,41 +139,69 @@ func SnakeName(name string) string {
 // StoreID -> store_id, CreatedAt -> created_at.
 func ProtoFieldName(goName string) string {
 	var b strings.Builder
-	runes := []rune(goName)
-	for i, r := range runes {
+	b.Grow(len(goName) + 4)
+	prevLower := false
+	for i := 0; i < len(goName); {
+		r, size := utf8.DecodeRuneInString(goName[i:])
 		if r >= 'A' && r <= 'Z' {
-			if i > 0 && (runes[i-1] >= 'a' && runes[i-1] <= 'z' || i+1 < len(runes) && runes[i+1] >= 'a' && runes[i+1] <= 'z') {
+			nextLower := false
+			if j := i + size; j < len(goName) {
+				next, _ := utf8.DecodeRuneInString(goName[j:])
+				nextLower = next >= 'a' && next <= 'z'
+			}
+			if i > 0 && (prevLower || nextLower) {
 				b.WriteByte('_')
 			}
 		}
-		b.WriteRune(r)
+		writeLower(&b, r)
+		prevLower = r >= 'a' && r <= 'z'
+		i += size
 	}
-	return strings.ToLower(b.String())
+	return b.String()
+}
+
+// writeLower writes r lower-cased: ASCII in place, Unicode through
+// unicode.ToLower.
+func writeLower(b *strings.Builder, r rune) {
+	switch {
+	case r >= 'A' && r <= 'Z':
+		b.WriteByte(byte(r - 'A' + 'a'))
+	case r < utf8.RuneSelf:
+		b.WriteByte(byte(r))
+	default:
+		b.WriteRune(unicode.ToLower(r))
+	}
+}
+
+// goInitialisms maps a lower-cased snake_case part to its Go acronym form.
+var goInitialisms = map[string]string{
+	"id":   "ID",
+	"api":  "API",
+	"url":  "URL",
+	"uri":  "URI",
+	"http": "HTTP",
+	"grpc": "GRPC",
 }
 
 // GoFieldName converts one proto field name in snake_case to its Go field
 // name, e.g. "store_id" -> "storeID", "store_name" -> "storeName".
 // Common initialisms keep their acronym: id -> ID, api -> API, url -> URL.
 func GoFieldName(name string) string {
-	upper := map[string]string{
-		"id":   "ID",
-		"api":  "API",
-		"url":  "URL",
-		"uri":  "URI",
-		"http": "HTTP",
-		"grpc": "GRPC",
-	}
 	var b strings.Builder
-	for _, part := range strings.Split(name, "_") {
-		if part == "" {
-			continue
+	b.Grow(len(name) + 4)
+	start := 0
+	for i := 0; i <= len(name); i++ {
+		if i == len(name) || name[i] == '_' {
+			if i > start {
+				part := name[start:i]
+				if acronym, ok := goInitialisms[strings.ToLower(part)]; ok {
+					b.WriteString(acronym)
+				} else {
+					writeUpperFirst(&b, part)
+				}
+			}
+			start = i + 1
 		}
-		if acronym, ok := upper[strings.ToLower(part)]; ok {
-			b.WriteString(acronym)
-			continue
-		}
-		b.WriteString(strings.ToUpper(part[:1]))
-		b.WriteString(part[1:])
 	}
 	return b.String()
 }
@@ -123,14 +210,18 @@ func GoFieldName(name string) string {
 // e.g. "store_id" -> "GetStoreId".
 func GoGetterName(name string) string {
 	var b strings.Builder
-	for _, part := range strings.Split(strings.ReplaceAll(name, "-", "_"), "_") {
-		if part == "" {
-			continue
+	b.Grow(len(name) + 3)
+	b.WriteString("Get")
+	start := 0
+	for i := 0; i <= len(name); i++ {
+		if i == len(name) || name[i] == '_' || name[i] == '-' {
+			if i > start {
+				writeUpperFirst(&b, name[start:i])
+			}
+			start = i + 1
 		}
-		b.WriteString(strings.ToUpper(part[:1]))
-		b.WriteString(part[1:])
 	}
-	return "Get" + b.String()
+	return b.String()
 }
 
 // LowerFirst lower-cases the first rune of a name.
@@ -138,7 +229,14 @@ func LowerFirst(name string) string {
 	if name == "" {
 		return name
 	}
-	r := []rune(name)
-	r[0] = []rune(strings.ToLower(string(r[0])))[0]
-	return string(r)
+	r, size := utf8.DecodeRuneInString(name)
+	lower := unicode.ToLower(r)
+	if lower == r {
+		return name
+	}
+	var b strings.Builder
+	b.Grow(len(name))
+	b.WriteRune(lower)
+	b.WriteString(name[size:])
+	return b.String()
 }

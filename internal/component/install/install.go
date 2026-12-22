@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"io"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/dxinli/kratos-kit/internal/component"
@@ -129,6 +130,8 @@ type run struct {
 	// the shared Data config message, so several data components in one
 	// install create it once.
 	dataMessagePlanned bool
+	// fileExists caches app-relative existence checks made while planning.
+	fileExistsCache map[string]bool
 }
 
 // installData is the template value shared by component-owned templates and
@@ -173,6 +176,7 @@ func newRun(opts Options) (*run, error) {
 // app does not allow, or a dependency cycle.
 func (r *run) resolve() ([]component.Manifest, error) {
 	ordered := make([]string, 0, len(r.opts.Names))
+	byName := make(map[string]component.Manifest, len(r.opts.Names))
 	visiting := map[string]bool{}
 	done := map[string]bool{}
 	var visit func(name string) error
@@ -194,7 +198,7 @@ func (r *run) resolve() ([]component.Manifest, error) {
 		if err != nil {
 			return err
 		}
-		if !contains(manifest.Layers, r.opts.App.Layer) {
+		if !slices.Contains(manifest.Layers, r.opts.App.Layer) {
 			return fmt.Errorf("component %q does not allow the %s layer (allowed layers: %s)", name, r.opts.App.Layer, strings.Join(manifest.Layers, ", "))
 		}
 		visiting[name] = true
@@ -205,6 +209,7 @@ func (r *run) resolve() ([]component.Manifest, error) {
 		}
 		visiting[name] = false
 		done[name] = true
+		byName[name] = manifest
 		ordered = append(ordered, name)
 		return nil
 	}
@@ -215,11 +220,7 @@ func (r *run) resolve() ([]component.Manifest, error) {
 	}
 	manifests := make([]component.Manifest, 0, len(ordered))
 	for _, name := range ordered {
-		manifest, err := r.opts.Catalog.Manifest(name)
-		if err != nil {
-			return nil, err
-		}
-		manifests = append(manifests, manifest)
+		manifests = append(manifests, byName[name])
 	}
 	return manifests, nil
 }
@@ -233,14 +234,4 @@ func (r *run) toolRequest() tool.Request {
 		AppDir:      r.appDir,
 		ConfPath:    r.data.ConfDir,
 	}
-}
-
-// contains reports whether list holds s.
-func contains(list []string, s string) bool {
-	for _, item := range list {
-		if item == s {
-			return true
-		}
-	}
-	return false
 }

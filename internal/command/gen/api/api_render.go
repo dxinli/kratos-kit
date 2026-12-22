@@ -2,7 +2,8 @@ package api
 
 import (
 	"fmt"
-	"sort"
+	"maps"
+	"slices"
 	"strings"
 
 	"github.com/dxinli/kratos-kit/internal/naming"
@@ -56,11 +57,14 @@ func renderBizUsecaseMethods(s apiServicePlan, repo bizrepo.Interface) []string 
 
 // argsDecl renders one method's argument list: ", ID int64, m *Store".
 func argsDecl(method bizrepo.Method) string {
-	args := []string{}
+	var b strings.Builder
 	for _, arg := range method.Args {
-		args = append(args, fmt.Sprintf(", %s %s", arg.Name, arg.Type))
+		b.WriteString(", ")
+		b.WriteString(arg.Name)
+		b.WriteByte(' ')
+		b.WriteString(arg.Type)
 	}
-	return strings.Join(args, "")
+	return b.String()
 }
 
 // trimmedResults strips a trailing brace from one results clause.
@@ -70,12 +74,13 @@ func trimmedResults(method bizrepo.Method) string {
 
 // rpcDoc renders one RPC doc comment.
 func rpcDoc(rpc apiRPCPlan) string {
-	return "调用链到 " + strings.Split(rpc.Annotation, ".")[1] + " 为止；data 的实现归 data 模块。"
+	_, method, _ := strings.Cut(rpc.Annotation, ".")
+	return "调用链到 " + method + " 为止；data 的实现归 data 模块。"
 }
 
 // renderServiceHeader renders the header of one annotated service's service
 // file: package, imports, struct and constructor.
-func renderServiceHeader(s apiServicePlan, repo bizrepo.Interface) string {
+func renderServiceHeader(s apiServicePlan) string {
 	imports := []string{"\"context\""}
 	imports = append(imports, fmt.Sprintf("v1 %q", s.Module+"/api/"+s.AppName+"/v1"))
 	imports = append(imports, fmt.Sprintf("%q", s.Module+"/app/"+s.AppLayer+"/"+s.AppName+"/internal/biz"))
@@ -474,12 +479,7 @@ func verbKind(name string) string {
 
 // sortedKeys returns the sorted keys of one map.
 func sortedKeys(m map[string]struct{}) []string {
-	keys := make([]string, 0, len(m))
-	for key := range m {
-		keys = append(keys, key)
-	}
-	sort.Strings(keys)
-	return keys
+	return slices.Sorted(maps.Keys(m))
 }
 
 // renderBizSkeleton renders the biz usecase file of one unannotated service:

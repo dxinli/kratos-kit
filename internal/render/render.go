@@ -11,17 +11,26 @@ import (
 	"text/template"
 )
 
+// templateFuncs holds the shared name helpers. It is read-only after package
+// initialization, so every template execution shares one map.
+var templateFuncs = template.FuncMap{
+	"lowerFirst": lowerFirst,
+	"upperFirst": upperFirst,
+}
+
 // Text executes one text/template with missingkey=error and the shared name
-// helpers (lowerFirst / upperFirst).
+// helpers (lowerFirst / upperFirst). Text without a template action is
+// returned as-is, skipping template construction and parsing.
 func Text(name, text string, data any) (string, error) {
-	tmpl, err := template.New(name).Funcs(template.FuncMap{
-		"lowerFirst": lowerFirst,
-		"upperFirst": upperFirst,
-	}).Option("missingkey=error").Parse(text)
+	if !strings.Contains(text, "{{") {
+		return text, nil
+	}
+	tmpl, err := template.New(name).Funcs(templateFuncs).Option("missingkey=error").Parse(text)
 	if err != nil {
 		return "", fmt.Errorf("parse template %s: %v", name, err)
 	}
 	var b strings.Builder
+	b.Grow(len(text))
 	if err := tmpl.Execute(&b, data); err != nil {
 		return "", fmt.Errorf("render template %s: %v", name, err)
 	}

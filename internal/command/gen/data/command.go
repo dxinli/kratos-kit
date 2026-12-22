@@ -96,7 +96,7 @@ func runGenData(cmd *cobra.Command, appName string, opts dataOptions, runner too
 		if !hasComponent(app, "grpc-client") {
 			return fmt.Errorf("app %q has no grpc-client component; run `kratos-kit app list --check` to detect an unregistered install, then re-register it with `kratos-kit app component add %s grpc-client --adopt`, or install it with `kratos-kit app component add %s grpc-client`", appName, appName, appName)
 		}
-		return runGenDataDownstream(cmd, root, *app, opts, runner, catalog)
+		return runGenDataDownstream(cmd, root, *app, opts, runner)
 	}
 	if apppath.Layer(app.Layer) != apppath.Service && apppath.Layer(app.Layer) != apppath.Admin {
 		return fmt.Errorf("gen data table mode generates migrations-driven CRUD in service/admin applications; app %q is a %s application", appName, app.Layer)

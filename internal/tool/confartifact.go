@@ -1,6 +1,7 @@
 package tool
 
 import (
+	"bytes"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -53,7 +54,7 @@ func StaleConf(req Request, runner ToolRunner) (bool, error) {
 	if err != nil {
 		return false, fmt.Errorf("read %s: %w", confPB, err)
 	}
-	return string(checkedIn) != string(regenerated), nil
+	return !bytes.Equal(checkedIn, regenerated), nil
 }
 
 // copyTree copies one directory tree; a missing source is not an error.

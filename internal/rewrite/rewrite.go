@@ -6,7 +6,7 @@ package rewrite
 import (
 	"os"
 	"path/filepath"
-	"sort"
+	"slices"
 	"strings"
 )
 
@@ -24,7 +24,7 @@ type Change struct {
 
 // SortChanges orders a plan deterministically for reporting and writing.
 func SortChanges(changes []Change) {
-	sort.SliceStable(changes, func(i, j int) bool { return changes[i].Path < changes[j].Path })
+	slices.SortStableFunc(changes, func(a, b Change) int { return strings.Compare(a.Path, b.Path) })
 }
 
 // FileExists reports whether a project-relative slash path exists.

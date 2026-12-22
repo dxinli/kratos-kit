@@ -110,11 +110,17 @@ func componentsLabel(comps []meta.Component) string {
 	if len(comps) == 0 {
 		return "-"
 	}
-	names := make([]string, 0, len(comps))
-	for _, c := range comps {
-		names = append(names, c.Name)
+	if len(comps) == 1 {
+		return comps[0].Name
 	}
-	return strings.Join(names, ", ")
+	var b strings.Builder
+	for i, c := range comps {
+		if i > 0 {
+			b.WriteString(", ")
+		}
+		b.WriteString(c.Name)
+	}
+	return b.String()
 }
 
 // appPath is the app directory recorded in the registry, app/<layer>/<name>.
@@ -180,9 +186,10 @@ func checkRegistry(rec meta.Record, root string, catalog component.Catalog, stde
 	// A recorded app whose directory is gone, or whose recorded components
 	// are missing their files or assembly seams, drifts.
 	for _, app := range rec.Apps {
-		dir := filepath.Join(root, filepath.FromSlash(appPath(app)))
+		appDir := appPath(app)
+		dir := filepath.Join(root, filepath.FromSlash(appDir))
 		if _, err := os.Stat(dir); err != nil {
-			drifts = append(drifts, drift{app: app.Name, note: fmt.Sprintf("directory %s is missing", appPath(app))})
+			drifts = append(drifts, drift{app: app.Name, note: fmt.Sprintf("directory %s is missing", appDir)})
 			continue
 		}
 		// A pre-component (v1) app has no kratos-kit markers in its shared
@@ -206,7 +213,7 @@ func checkRegistry(rec meta.Record, root string, catalog component.Catalog, stde
 				drifts = append(drifts, drift{app: app.Name, note: fmt.Sprintf("component %q manifest is unavailable: %v", c.Name, err)})
 				continue
 			}
-			missing, err := missingComponentFiles(root, app, manifest, catalog)
+			missing, err := missingComponentFiles(root, dir, app, manifest, catalog)
 			if err != nil {
 				drifts = append(drifts, drift{app: app.Name, note: fmt.Sprintf("component %q seam check failed: %v", c.Name, err)})
 				continue
@@ -219,10 +226,10 @@ func checkRegistry(rec meta.Record, root string, catalog component.Catalog, stde
 		// does not record. Files are evidence of an install, but registering
 		// them stays an explicit --adopt decision, so --check only reports
 		// the drift and the recovery command.
-		for _, name := range unregisteredComponents(root, app, catalog) {
+		for _, name := range unregisteredComponents(dir, app, catalog) {
 			drifts = append(drifts, drift{app: app.Name, note: fmt.Sprintf(
 				"component %q has files under %s but is not recorded in %s; run `kratos-kit app component add %s %s --adopt` to register it",
-				name, appPath(app), meta.FileName, app.Name, name)})
+				name, appDir, meta.FileName, app.Name, name)})
 		}
 	}
 
@@ -264,9 +271,7 @@ func checkRegistry(rec meta.Record, root string, catalog component.Catalog, stde
 // declaration instead of a hardcoded file list. Seam fragments are rendered
 // and compared, so a deleted middleware or field line is drift even while the
 // shared marker line survives.
-func missingComponentFiles(root string, app meta.App, manifest component.Manifest, catalog component.Catalog) ([]string, error) {
-	appDir := apppath.NewAppPaths(apppath.Layer(app.Layer), app.Name).AppDir()
-	dir := filepath.Join(root, filepath.FromSlash(appDir))
+func missingComponentFiles(root, dir string, app meta.App, manifest component.Manifest, catalog component.Catalog) ([]string, error) {
 	var missing []string
 	for _, file := range manifest.Files {
 		path := filepath.ToSlash(filepath.Join(dir, file.Dst))
@@ -293,11 +298,10 @@ func missingComponentFiles(root string, app meta.App, manifest component.Manifes
 // [[app.component]] entry leaves the files in place, so the install still
 // builds while gen data refuses it as missing; --check reports that state and
 // leaves registering it to an explicit --adopt.
-func unregisteredComponents(root string, app meta.App, catalog component.Catalog) []string {
+func unregisteredComponents(dir string, app meta.App, catalog component.Catalog) []string {
 	if catalog == nil {
 		return nil
 	}
-	dir := filepath.Join(root, filepath.FromSlash(appPath(app)))
 	var names []string
 	for _, name := range catalog.Components() {
 		if appHasComponent(app.Components, name) {
@@ -319,15 +323,13 @@ func unregisteredComponents(root string, app meta.App, catalog component.Catalog
 // Any owned file is enough to demand the explicit adopt review; it does not
 // claim the install is complete (missingComponentFiles checks that side).
 func componentFilesPresent(dir string, manifest component.Manifest) bool {
-	files := make([]string, 0, len(manifest.Files)+len(manifest.ProtoFiles))
 	for _, file := range manifest.Files {
-		files = append(files, file.Dst)
+		if _, err := os.Stat(filepath.Join(dir, filepath.FromSlash(file.Dst))); err == nil {
+			return true
+		}
 	}
 	for _, file := range manifest.ProtoFiles {
-		files = append(files, file.Dst)
-	}
-	for _, dst := range files {
-		if _, err := os.Stat(filepath.Join(dir, filepath.FromSlash(dst))); err == nil {
+		if _, err := os.Stat(filepath.Join(dir, filepath.FromSlash(file.Dst))); err == nil {
 			return true
 		}
 	}

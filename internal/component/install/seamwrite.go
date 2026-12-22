@@ -2,8 +2,8 @@ package install
 
 import (
 	"fmt"
-	"sort"
 	"strings"
+	"unicode/utf8"
 )
 
 // seamGroup is one target file's seam changes in write order.
@@ -17,30 +17,19 @@ type seamGroup struct {
 // one target need merging: the writer folds them in one after another and
 // skips any fragment already present.
 func groupSeams(entries []change) []seamGroup {
-	order := []string{}
+	groups := []seamGroup{}
 	index := map[string]int{}
 	for _, entry := range entries {
 		if entry.kind != changeSeam {
 			continue
 		}
-		if _, ok := index[entry.Target]; !ok {
-			index[entry.Target] = len(order)
-			order = append(order, entry.Target)
+		i, ok := index[entry.Target]
+		if !ok {
+			i = len(groups)
+			index[entry.Target] = i
+			groups = append(groups, seamGroup{target: entry.Target})
 		}
-	}
-	groups := make([]seamGroup, len(order))
-	for i, target := range order {
-		groups[i] = seamGroup{target: target}
-	}
-	byTarget := map[string]*seamGroup{}
-	for i := range groups {
-		byTarget[groups[i].target] = &groups[i]
-	}
-	for _, entry := range entries {
-		if entry.kind != changeSeam {
-			continue
-		}
-		byTarget[entry.Target].changes = append(byTarget[entry.Target].changes, entry)
+		groups[i].changes = append(groups[i].changes, entry)
 	}
 	return groups
 }
@@ -88,16 +77,17 @@ func renderSeams(target string, content string, changes []change, legacy bool) (
 			if err != nil {
 				return "", fmt.Errorf("seam %s in %s: %v", marker, target, err)
 			}
+			body := fragmentBodyLines(entry.Fragment)
 			index, rootFound := configDataMarkerIndex(lines, rootKey)
 			if index >= 0 {
-				if len(fragmentBodyLines(entry.Fragment)) > 0 && index == configRootIndex(lines, rootKey) {
+				if len(body) > 0 && index == configRootIndex(lines, rootKey) {
 					// The root key is an inline empty mapping (`clients: {}`)
 					// and a fragment is about to add entries: expand it to a
 					// block so the entries sit inside the root key.
 					lines, index = expandConfigRoot(lines, index, rootKey, "kratos-kit:"+entry.SeamMarker)
 				}
-				if !fragmentApplied(strings.Join(lines, "\n"), entry.Fragment) {
-					lines = insertAfter(lines, index, entry.Fragment)
+				if !fragmentAppliedLines(lines, entry.Fragment) {
+					lines = insertLinesAfter(lines, index, body)
 				}
 				applied = append(applied, entry)
 				continue
@@ -117,14 +107,14 @@ func renderSeams(target string, content string, changes []change, legacy bool) (
 			if len(lines) > 0 {
 				lines = append(lines, "")
 			}
-			if len(fragmentBodyLines(entry.Fragment)) == 0 {
+			if len(body) == 0 {
 				// A body-less root (the grpc-client shell's `clients`) must
 				// be a present empty mapping, not YAML null: a required
 				// Clients message would fail validation on null.
 				lines = append(lines, rootKey+": {}  # "+marker)
 			} else {
 				lines = append(lines, rootKey+":", "  # "+marker)
-				lines = append(lines, fragmentBodyLines(entry.Fragment)...)
+				lines = append(lines, body...)
 			}
 			applied = append(applied, entry)
 			continue
@@ -133,7 +123,7 @@ func renderSeams(target string, content string, changes []change, legacy bool) (
 		if entry.SeamMarker == "conf-messages" {
 			// The message was created above; it is applied iff its body is
 			// in the target now.
-			if fragmentApplied(strings.Join(lines, "\n"), entry.Fragment) {
+			if fragmentAppliedLines(lines, entry.Fragment) {
 				applied = append(applied, entry)
 			}
 			continue
@@ -157,7 +147,7 @@ func renderSeams(target string, content string, changes []change, legacy bool) (
 			}
 			return "", fmt.Errorf("seam %s is absent from %s", marker, target)
 		}
-		if fragmentApplied(strings.Join(lines, "\n"), entry.Fragment) {
+		if fragmentAppliedLines(lines, entry.Fragment) {
 			// Already present: keep its import directives satisfied too.
 			applied = append(applied, entry)
 			continue
@@ -244,7 +234,7 @@ func indexOfMessage(lines []string, name string) int {
 func fragmentImports(changes []change) map[string]bool {
 	imports := map[string]bool{}
 	for _, change := range changes {
-		for _, line := range strings.Split(change.Fragment, "\n") {
+		for line := range strings.SplitSeq(change.Fragment, "\n") {
 			if rest, ok := directiveValue(line, "kratos-kit:import "); ok {
 				imports[rest] = true
 			}
@@ -283,7 +273,11 @@ func indexOfMarker(lines []string, marker string) int {
 
 // insertAfter inserts fragment lines right after the anchor index.
 func insertAfter(lines []string, anchor int, fragment string) []string {
-	parts := fragmentBodyLines(fragment)
+	return insertLinesAfter(lines, anchor, fragmentBodyLines(fragment))
+}
+
+// insertLinesAfter inserts already-split fragment lines right after the anchor.
+func insertLinesAfter(lines []string, anchor int, parts []string) []string {
 	out := make([]string, 0, len(lines)+len(parts))
 	out = append(out, lines[:anchor+1]...)
 	out = append(out, parts...)
@@ -313,9 +307,14 @@ func fragmentBodyLines(fragment string) []string {
 }
 
 // fragmentApplied reports whether every non-directive, non-blank line of a
-// fragment already appears in the target as a contiguous block. Whitespace is
-// normalized so a fragment line matches the gofmt-ed target line.
+// fragment already appears in the target as a contiguous block.
 func fragmentApplied(current, fragment string) bool {
+	return fragmentAppliedLines(strings.Split(current, "\n"), fragment)
+}
+
+// fragmentAppliedLines is fragmentApplied over an already-split target, so a
+// seam pass never joins and re-splits the file between fragments.
+func fragmentAppliedLines(lines []string, fragment string) bool {
 	var want []string
 	for _, line := range fragmentBodyLines(fragment) {
 		if strings.TrimSpace(line) == "" {
@@ -323,20 +322,56 @@ func fragmentApplied(current, fragment string) bool {
 		}
 		want = append(want, normalizeLine(line))
 	}
-	if len(want) == 0 {
+	if len(want) == 0 || len(want) > len(lines) {
 		return false
 	}
-	have := make([]string, 0, len(want))
-	for _, line := range strings.Split(current, "\n") {
-		have = append(have, normalizeLine(line))
+	for start := 0; start+len(want) <= len(lines); start++ {
+		if normalizeLine(lines[start]) != want[0] {
+			continue
+		}
+		matched := true
+		for i := 1; i < len(want); i++ {
+			if normalizeLine(lines[start+i]) != want[i] {
+				matched = false
+				break
+			}
+		}
+		if matched {
+			return true
+		}
 	}
-	return containsSequence(have, want)
+	return false
 }
 
 // normalizeLine trims and collapses the whitespace of one line, so fragment
 // lines and gofmt-ed target lines compare equal regardless of indentation.
 func normalizeLine(line string) string {
+	trimmed := strings.TrimSpace(line)
+	if simpleInternalSpacing(trimmed) {
+		return trimmed
+	}
 	return strings.Join(strings.Fields(line), " ")
+}
+
+// simpleInternalSpacing reports whether trimmed contains no whitespace runs
+// needing collapse; such a line is returned by normalizeLine without copying.
+func simpleInternalSpacing(trimmed string) bool {
+	space := false
+	for i := 0; i < len(trimmed); i++ {
+		c := trimmed[i]
+		switch {
+		case c == ' ':
+			if space {
+				return false
+			}
+			space = true
+		case c == '\t' || c == '\n' || c == '\v' || c == '\f' || c == '\r' || c >= utf8.RuneSelf:
+			return false
+		default:
+			space = false
+		}
+	}
+	return true
 }
 
 // containsSequence reports whether have contains want as a contiguous run.
@@ -364,7 +399,7 @@ func containsSequence(have, want []string) bool {
 // itself (a marker-less config.yaml), the directive names it, defaulting to
 // "data" for fragments that only carry entries for an existing root key.
 func configDataRootKey(fragment string) (string, error) {
-	for _, line := range strings.Split(fragment, "\n") {
+	for line := range strings.SplitSeq(fragment, "\n") {
 		rest, ok := directiveValue(line, "kratos-kit:config-data-root ")
 		if !ok {
 			continue
@@ -435,14 +470,4 @@ func isTopLevelLine(line string) bool {
 		return false
 	}
 	return line == strings.TrimLeft(line, " \t")
-}
-
-// sortedKeys returns the map keys sorted.
-func sortedKeys(m map[string]bool) []string {
-	keys := make([]string, 0, len(m))
-	for k := range m {
-		keys = append(keys, k)
-	}
-	sort.Strings(keys)
-	return keys
 }

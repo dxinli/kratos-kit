@@ -23,7 +23,7 @@ type recordingRunner struct {
 	written bool
 }
 
-func (f *recordingRunner) run(step string, req tool.Request) error {
+func (f *recordingRunner) run(step string, _ tool.Request) error {
 	f.steps = append(f.steps, step)
 	if f.failAt == step {
 		return fmt.Errorf("fake runner failed at %s", step)

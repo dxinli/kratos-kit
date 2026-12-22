@@ -13,11 +13,18 @@ import (
 // them and binary content is copied byte-for-byte.
 func copyEntries(layoutRoot, target string, entries []layout.Entry, rewriter *identityRewriter) (int, error) {
 	rewritten := 0
+	// Most entries share parent directories; create each directory once
+	// instead of issuing a stat/mkdir walk for every file.
+	ensuredDirs := make(map[string]struct{}, 16)
 	for _, entry := range entries {
 		src := filepath.Join(layoutRoot, filepath.FromSlash(entry.Path))
 		dst := filepath.Join(target, filepath.FromSlash(entry.Path))
-		if err := os.MkdirAll(filepath.Dir(dst), 0o755); err != nil {
-			return rewritten, fmt.Errorf("create directory for %s: %v", entry.Path, err)
+		dir := filepath.Dir(dst)
+		if _, ok := ensuredDirs[dir]; !ok {
+			if err := os.MkdirAll(dir, 0o755); err != nil {
+				return rewritten, fmt.Errorf("create directory for %s: %v", entry.Path, err)
+			}
+			ensuredDirs[dir] = struct{}{}
 		}
 		if entry.Kind.Symlink() {
 			linkTarget, err := os.Readlink(src)

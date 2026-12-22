@@ -71,20 +71,36 @@ func parseMigrationsTables(dir string) ([]table, error) {
 // marker (a legacy *.up.sql file) is returned whole; everything before the
 // marker (goose directives and prose) contributes nothing.
 func gooseUpSection(src string) string {
-	lines := strings.Split(src, "\n")
-	start := -1
-	for i, line := range lines {
-		switch strings.TrimSpace(line) {
+	upStart := -1
+	for pos := 0; pos < len(src); {
+		lineEnd := strings.IndexByte(src[pos:], '\n')
+		if lineEnd < 0 {
+			lineEnd = len(src)
+		} else {
+			lineEnd += pos
+		}
+		switch strings.TrimSpace(src[pos:lineEnd]) {
 		case "-- +goose Up":
-			start = i + 1
+			if lineEnd < len(src) {
+				upStart = lineEnd + 1
+			} else {
+				upStart = len(src)
+			}
 		case "-- +goose Down":
-			if start >= 0 {
-				return strings.Join(lines[start:i], "\n")
+			if upStart >= 0 {
+				if pos <= upStart {
+					return ""
+				}
+				return src[upStart : pos-1]
 			}
 		}
+		if lineEnd >= len(src) {
+			break
+		}
+		pos = lineEnd + 1
 	}
-	if start >= 0 {
-		return strings.Join(lines[start:], "\n")
+	if upStart >= 0 {
+		return src[upStart:]
 	}
 	return src
 }
@@ -93,12 +109,13 @@ func gooseUpSection(src string) string {
 // only SQL.
 func stripLineComments(sql string) string {
 	var out strings.Builder
-	for _, line := range strings.Split(sql, "\n") {
+	out.Grow(len(sql) + 1)
+	for line := range strings.SplitSeq(sql, "\n") {
 		if i := strings.Index(line, "--"); i >= 0 {
 			line = line[:i]
 		}
 		out.WriteString(line)
-		out.WriteString("\n")
+		out.WriteByte('\n')
 	}
 	return out.String()
 }
@@ -108,9 +125,8 @@ func stripLineComments(sql string) string {
 // zero, so column lists with nested parens never end it early.
 func createTableStatements(sql string) []string {
 	var out []string
-	upper := strings.ToUpper(sql)
 	for {
-		idx := strings.Index(upper, "CREATE TABLE")
+		idx := indexCreateTable(sql)
 		if idx < 0 {
 			return out
 		}
@@ -134,8 +150,31 @@ func createTableStatements(sql string) []string {
 		}
 		out = append(out, strings.TrimSpace(rest[:end]))
 		sql = rest[end:]
-		upper = strings.ToUpper(sql)
 	}
+}
+
+// createTableKeyword is searched case-insensitively without upper-casing the
+// remaining SQL buffer on every statement.
+const createTableKeyword = "CREATE TABLE"
+
+func indexCreateTable(sql string) int {
+	for i := range len(sql) - len(createTableKeyword) + 1 {
+		matched := true
+		for j := range len(createTableKeyword) {
+			c := sql[i+j]
+			if c >= 'a' && c <= 'z' {
+				c -= 'a' - 'A'
+			}
+			if c != createTableKeyword[j] {
+				matched = false
+				break
+			}
+		}
+		if matched {
+			return i
+		}
+	}
+	return -1
 }
 
 // parseCreateTable parses one CREATE TABLE statement; ok is false for other
@@ -257,7 +296,7 @@ func applyTableConstraint(t *table, entry string) {
 	if open < 0 || close < open {
 		return
 	}
-	for _, part := range strings.Split(trimmed[open+1:close], ",") {
+	for part := range strings.SplitSeq(trimmed[open+1:close], ",") {
 		col := strings.Trim(strings.TrimSpace(part), `"`)
 		if col == "" {
 			continue
@@ -292,7 +331,6 @@ func checkPrimaryKeyConvention(tables []table) error {
 		default:
 			return fmt.Errorf("table %q has a composite primary key (%s); Repo must be hand-written (convention: a single id or %s_id)", t.Name, strings.Join(pks, ", "), singular(t.Name))
 		}
-		t.Primary = pks[0]
 	}
 	return nil
 }

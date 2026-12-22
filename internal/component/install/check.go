@@ -18,17 +18,27 @@ func MissingSeams(root string, app meta.App, manifest component.Manifest, catalo
 	if err != nil {
 		return nil, err
 	}
+	type targetContent struct {
+		content string
+		err     error
+	}
+	targets := map[string]targetContent{}
 	var missing []string
 	for _, seam := range manifest.Seams {
 		if !seam.AppliesTo(app.Layer) {
 			continue
 		}
 		target := filepath.ToSlash(filepath.Join(r.appDir, seam.Target))
-		current, err := r.readTarget(seam.Target)
-		if err != nil {
+		loaded, ok := targets[seam.Target]
+		if !ok {
+			loaded.content, loaded.err = r.readTarget(seam.Target)
+			targets[seam.Target] = loaded
+		}
+		if loaded.err != nil {
 			missing = append(missing, target)
 			continue
 		}
+		current := loaded.content
 		marker := "kratos-kit:" + seam.Marker
 		if !strings.Contains(current, marker) {
 			missing = append(missing, target+" ("+marker+")")

@@ -10,7 +10,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
-	"sort"
+	"slices"
 	"strings"
 )
 
@@ -48,6 +48,23 @@ func extractBuiltin(root string) error {
 	}
 	defer func() { _ = gz.Close() }()
 	tr := tar.NewReader(gz)
+
+	// Archive entries mostly arrive file by file, so remember the directories
+	// already created instead of recreating each parent for every entry.
+	ensuredDirs := map[string]struct{}{root: {}}
+	ensureParent := func(dir, name string) error {
+		if _, ok := ensuredDirs[dir]; ok {
+			return nil
+		}
+		if err := os.MkdirAll(dir, 0o755); err != nil {
+			return fmt.Errorf("create directory for %s: %v", name, err)
+		}
+		ensuredDirs[dir] = struct{}{}
+		return nil
+	}
+	// One copy buffer serves every file, so extraction does not allocate a
+	// fresh 32 KiB buffer per archive entry.
+	buf := make([]byte, 32*1024)
 	for {
 		hdr, err := tr.Next()
 		if err == io.EOF {
@@ -63,19 +80,23 @@ func extractBuiltin(root string) error {
 		dst := filepath.Join(root, rel)
 		switch hdr.Typeflag {
 		case tar.TypeDir:
+			if _, ok := ensuredDirs[dst]; ok {
+				continue
+			}
 			if err := os.MkdirAll(dst, 0o755); err != nil {
 				return fmt.Errorf("create %s: %v", hdr.Name, err)
 			}
+			ensuredDirs[dst] = struct{}{}
 		case tar.TypeSymlink:
-			if err := os.MkdirAll(filepath.Dir(dst), 0o755); err != nil {
-				return fmt.Errorf("create directory for %s: %v", hdr.Name, err)
+			if err := ensureParent(filepath.Dir(dst), hdr.Name); err != nil {
+				return err
 			}
 			if err := os.Symlink(hdr.Linkname, dst); err != nil {
 				return fmt.Errorf("create symlink %s: %v", hdr.Name, err)
 			}
 		case tar.TypeReg:
-			if err := os.MkdirAll(filepath.Dir(dst), 0o755); err != nil {
-				return fmt.Errorf("create directory for %s: %v", hdr.Name, err)
+			if err := ensureParent(filepath.Dir(dst), hdr.Name); err != nil {
+				return err
 			}
 			mode := os.FileMode(hdr.Mode).Perm()
 			if mode == 0 {
@@ -85,7 +106,7 @@ func extractBuiltin(root string) error {
 			if err != nil {
 				return fmt.Errorf("write %s: %v", hdr.Name, err)
 			}
-			if _, err := io.Copy(f, tr); err != nil {
+			if _, err := io.CopyBuffer(f, tr, buf); err != nil {
 				_ = f.Close()
 				return fmt.Errorf("write %s: %v", hdr.Name, err)
 			}
@@ -101,6 +122,7 @@ func extractBuiltin(root string) error {
 // builtinEntries walks an extracted built-in layout tree. Unlike a git work
 // tree, every extracted file is part of the template.
 func (s *Source) builtinEntries(exclude func(string) bool) ([]Entry, []string, error) {
+	prefix := s.root + string(filepath.Separator)
 	var entries []Entry
 	err := filepath.WalkDir(s.root, func(p string, d fs.DirEntry, err error) error {
 		if err != nil {
@@ -109,11 +131,7 @@ func (s *Source) builtinEntries(exclude func(string) bool) ([]Entry, []string, e
 		if d.IsDir() {
 			return nil
 		}
-		rel, err := filepath.Rel(s.root, p)
-		if err != nil {
-			return err
-		}
-		rel = filepath.ToSlash(rel)
+		rel := filepath.ToSlash(strings.TrimPrefix(p, prefix))
 		if exclude != nil && exclude(rel) {
 			return nil
 		}
@@ -134,6 +152,6 @@ func (s *Source) builtinEntries(exclude func(string) bool) ([]Entry, []string, e
 	if err != nil {
 		return nil, nil, fmt.Errorf("walk built-in layout: %v", err)
 	}
-	sort.Slice(entries, func(i, j int) bool { return entries[i].Path < entries[j].Path })
+	slices.SortFunc(entries, func(a, b Entry) int { return strings.Compare(a.Path, b.Path) })
 	return entries, nil, nil
 }

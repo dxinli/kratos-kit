@@ -17,17 +17,7 @@ func isExcluded(path string) bool {
 	if path == "app/README.md" || path == "api/README.md" {
 		return false
 	}
-	for _, prefix := range []string{
-		".git/",
-		"_output/",
-		".tmp/",
-		"app/",
-		"api/",
-		"deploy/compose/services/",
-		"tools/kratos-kit/templates/",
-		"clients/packages/types/src/gen/",
-		meta.FileName,
-	} {
+	for _, prefix := range excludedPrefixes {
 		if strings.HasPrefix(path, prefix) {
 			return true
 		}
@@ -36,4 +26,17 @@ func isExcluded(path string) bool {
 		return true
 	}
 	return path == "docs/openapi/openapi.yaml"
+}
+
+// excludedPrefixes are the layout-relative path prefixes isExcluded drops.
+var excludedPrefixes = [...]string{
+	".git/",
+	"_output/",
+	".tmp/",
+	"app/",
+	"api/",
+	"deploy/compose/services/",
+	"tools/kratos-kit/templates/",
+	"clients/packages/types/src/gen/",
+	meta.FileName,
 }

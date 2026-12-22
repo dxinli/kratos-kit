@@ -2,13 +2,15 @@ package data
 
 import (
 	"fmt"
-	"github.com/dxinli/kratos-kit/internal/naming"
 	"go/format"
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
+
+	"github.com/dxinli/kratos-kit/internal/naming"
 
 	"github.com/dxinli/kratos-kit/internal/component"
 	"github.com/dxinli/kratos-kit/internal/gomod"
@@ -100,6 +102,7 @@ func Run(opts Options) error {
 // that declares generator = "data" (v1: sqlc); zero or more than one errors.
 func findDataGenerator(catalog component.Catalog, app meta.App) (component.Manifest, error) {
 	var found []string
+	var generator component.Manifest
 	for _, c := range app.Components {
 		m, err := catalog.Manifest(c.Name)
 		if err != nil {
@@ -107,6 +110,7 @@ func findDataGenerator(catalog component.Catalog, app meta.App) (component.Manif
 		}
 		if m.Generator == "data" {
 			found = append(found, m.Name)
+			generator = m
 		}
 	}
 	if len(found) == 0 {
@@ -115,7 +119,7 @@ func findDataGenerator(catalog component.Catalog, app meta.App) (component.Manif
 	if len(found) > 1 {
 		return component.Manifest{}, fmt.Errorf("app %q has multiple data generator components (%s); one is expected", app.Name, strings.Join(found, ", "))
 	}
-	return catalog.Manifest(found[0])
+	return generator, nil
 }
 
 // findPostgres proves the generator's requires edge is installed: postgres
@@ -191,10 +195,21 @@ func (r *genRun) planTables(tables []table, phase string) error {
 		byName[m.Name] = m
 	}
 
-	bizPath := filepath.ToSlash(filepath.Join(r.appDir, "internal", "biz", "repo.go"))
-	bizContent := string(r.readFileOrZero(bizPath))
-	dataGoPath := filepath.ToSlash(filepath.Join(r.appDir, "internal", "data", "data.go"))
-	dataGoContent := string(r.readFileOrZero(dataGoPath))
+	var (
+		bizPath, origBiz       string
+		bizContent             string
+		dataGoPath, origDataGo string
+		dataGoContent          string
+		planFiles              = phase == "rest" || phase == "all"
+	)
+	if planFiles {
+		bizPath = filepath.ToSlash(filepath.Join(r.appDir, "internal", "biz", "repo.go"))
+		bizContent = r.readFileOrZero(bizPath)
+		origBiz = bizContent
+		dataGoPath = filepath.ToSlash(filepath.Join(r.appDir, "internal", "data", "data.go"))
+		dataGoContent = r.readFileOrZero(dataGoPath)
+		origDataGo = dataGoContent
+	}
 
 	for _, t := range tables {
 		if !r.tableSelected(t.Name) {
@@ -221,7 +236,7 @@ func (r *genRun) planTables(tables []table, phase string) error {
 				return err
 			}
 		}
-		if phase == "rest" || phase == "all" {
+		if planFiles {
 			bizContent, err = r.planTable(p, bizContent)
 			if err != nil {
 				return err
@@ -233,11 +248,11 @@ func (r *genRun) planTables(tables []table, phase string) error {
 		}
 		r.planned = append(r.planned, p)
 	}
-	if phase == "rest" || phase == "all" {
-		if bizContent != string(r.readFileOrZero(bizPath)) {
+	if planFiles {
+		if bizContent != origBiz {
 			r.addChange(bizPath, bizContent, "biz repo")
 		}
-		if dataGoContent != string(r.readFileOrZero(dataGoPath)) {
+		if dataGoContent != origDataGo {
 			r.addChange(dataGoPath, dataGoContent, "providers")
 		}
 	}
@@ -247,15 +262,7 @@ func (r *genRun) planTables(tables []table, phase string) error {
 
 // tableSelected reports whether a parsed table is in the requested set.
 func (r *genRun) tableSelected(name string) bool {
-	if r.opts.All {
-		return true
-	}
-	for _, want := range r.opts.Tables {
-		if want == name {
-			return true
-		}
-	}
-	return false
+	return r.opts.All || slices.Contains(r.opts.Tables, name)
 }
 
 // planQueries plans one table's sqlc query file: created when absent; an
@@ -293,9 +300,8 @@ func (r *genRun) planTable(p tablePlan, bizContent string) (string, error) {
 
 // implData builds the data implementation render inputs of one table.
 func (r *genRun) implData(p tablePlan) dataImplData {
-	module, _ := gomod.Module(r.root)
 	d := dataImplData{
-		Module:     module,
+		Module:     r.module,
 		AppDir:     r.appDir,
 		Table:      p.td.Table,
 		StructName: p.td.Pascal,
@@ -455,6 +461,7 @@ func (r *genRun) report() error {
 // writing: the data impl, the queries file and the sqlc models must exist.
 func (r *genRun) check() error {
 	drifted := false
+	modelsPath := filepath.ToSlash(filepath.Join(r.appDir, "internal", "data", "sqlcgen", "models.go"))
 	for _, p := range r.planned {
 		for _, rel := range []string{filepath.ToSlash(filepath.Join(r.appDir, dataFileName(p.td))), filepath.ToSlash(filepath.Join(r.appDir, queriesFileName(p.td)))} {
 			if _, err := os.Stat(filepath.Join(r.root, filepath.FromSlash(rel))); err != nil {
@@ -462,7 +469,6 @@ func (r *genRun) check() error {
 				drifted = true
 			}
 		}
-		modelsPath := filepath.ToSlash(filepath.Join(r.appDir, "internal", "data", "sqlcgen", "models.go"))
 		if _, err := os.Stat(filepath.Join(r.root, filepath.FromSlash(modelsPath))); err != nil {
 			_, _ = fmt.Fprintf(r.opts.Stdout, "drift: %s is missing\n", modelsPath)
 			drifted = true

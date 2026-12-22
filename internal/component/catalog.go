@@ -65,15 +65,23 @@ func (c *EmbeddedCatalog) Components() []string {
 	return svc.Components()
 }
 
+// validateComponentName rejects an empty or path-escaping component name.
+func validateComponentName(name string) error {
+	if name == "" {
+		return fmt.Errorf("component name is required")
+	}
+	for part := range strings.SplitSeq(name, "/") {
+		if part == "." || part == ".." || strings.ContainsAny(part, `/\`) {
+			return fmt.Errorf("invalid component name %q", name)
+		}
+	}
+	return nil
+}
+
 // Known reports whether the catalog provides the named component.
 func (c *EmbeddedCatalog) Known(name string) (bool, error) {
-	if name == "" {
-		return false, fmt.Errorf("component name is required")
-	}
-	for _, part := range strings.Split(name, "/") {
-		if part == "." || part == ".." || strings.ContainsAny(part, `/\`) {
-			return false, fmt.Errorf("invalid component name %q", name)
-		}
+	if err := validateComponentName(name); err != nil {
+		return false, err
 	}
 	svc, err := c.service()
 	if err != nil {
@@ -84,13 +92,8 @@ func (c *EmbeddedCatalog) Known(name string) (bool, error) {
 
 // Open returns the embedded filesystem of one component directory.
 func (c *EmbeddedCatalog) Open(name string) (fs.FS, error) {
-	if name == "" {
-		return nil, fmt.Errorf("component name is required")
-	}
-	for _, part := range strings.Split(name, "/") {
-		if part == "." || part == ".." || strings.ContainsAny(part, `/\`) {
-			return nil, fmt.Errorf("invalid component name %q", name)
-		}
+	if err := validateComponentName(name); err != nil {
+		return nil, err
 	}
 	svc, err := c.service()
 	if err != nil {

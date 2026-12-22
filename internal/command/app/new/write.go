@@ -5,6 +5,7 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"slices"
 
 	"github.com/dxinli/kratos-kit/internal/tool"
 )
@@ -16,10 +17,11 @@ type workspaceWriter struct {
 	root         string
 	createdFiles []string
 	createdDirs  []string
+	ensuredDirs  map[string]struct{}
 }
 
 func newWorkspaceWriter(root string) *workspaceWriter {
-	return &workspaceWriter{root: root}
+	return &workspaceWriter{root: root, ensuredDirs: make(map[string]struct{}, 16)}
 }
 
 // writePlan writes the plan's files in sorted order.
@@ -36,6 +38,9 @@ func (w *workspaceWriter) writePlan(plan *outputPlan) error {
 // directories that did not exist before this run.
 func (w *workspaceWriter) ensureDir(rel string) error {
 	target := filepath.Join(w.root, filepath.FromSlash(rel))
+	if _, ok := w.ensuredDirs[target]; ok {
+		return nil
+	}
 
 	var missing []string
 	for dir := target; ; dir = filepath.Dir(dir) {
@@ -52,12 +57,13 @@ func (w *workspaceWriter) ensureDir(rel string) error {
 	// Record before creating so a partially-created directory chain is also
 	// eligible for rollback. missing is deepest-first; record outermost-first so
 	// rollback can reverse it.
-	for i := len(missing) - 1; i >= 0; i-- {
-		w.createdDirs = append(w.createdDirs, missing[i])
+	for _, dir := range slices.Backward(missing) {
+		w.createdDirs = append(w.createdDirs, dir)
 	}
 	if err := os.MkdirAll(target, 0o755); err != nil {
 		return fmt.Errorf("create directory %s: %v", rel, err)
 	}
+	w.ensuredDirs[target] = struct{}{}
 	return nil
 }
 
@@ -103,12 +109,13 @@ func (w *workspaceWriter) removeTree(rel string) {
 // removed first so the recorded directories are empty when removed; a directory
 // that somehow still has content is left alone.
 func (w *workspaceWriter) rollback() {
-	for i := len(w.createdFiles) - 1; i >= 0; i-- {
-		_ = os.Remove(w.createdFiles[i])
+	for _, path := range slices.Backward(w.createdFiles) {
+		_ = os.Remove(path)
 	}
-	for i := len(w.createdDirs) - 1; i >= 0; i-- {
-		_ = os.Remove(w.createdDirs[i])
+	for _, path := range slices.Backward(w.createdDirs) {
+		_ = os.Remove(path)
 	}
 	w.createdFiles = nil
 	w.createdDirs = nil
+	clear(w.ensuredDirs)
 }

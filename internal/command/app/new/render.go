@@ -1,12 +1,13 @@
 package new
 
 import (
+	"bytes"
 	"errors"
 	"fmt"
 	"go/format"
 	"io/fs"
 	"path"
-	"sort"
+	"slices"
 	"strings"
 
 	"github.com/dxinli/kratos-kit/internal/apppath"
@@ -36,15 +37,16 @@ type templateData struct {
 
 // newTemplateData derives the template variables for one application.
 func newTemplateData(name, module string, l layer, imagePrefix string, grpcPort, httpPort int, goVersion string) templateData {
+	identity := appIdentity{
+		Module:     module,
+		Name:       name,
+		PascalName: naming.PascalName(name),
+		ProtoPkg:   naming.ProtoPkg(name),
+		EnvPrefix:  naming.EnvPrefixFromName(name),
+		Layer:      string(l),
+	}
 	return templateData{
-		appIdentity: appIdentity{
-			Module:     module,
-			Name:       name,
-			PascalName: naming.PascalName(name),
-			ProtoPkg:   naming.ProtoPkg(name),
-			EnvPrefix:  naming.EnvPrefixFromName(name),
-			Layer:      string(l),
-		},
+		appIdentity: identity,
 		HTTPPort:    httpPort,
 		GRPCPort:    grpcPort,
 		ImagePrefix: imagePrefix,
@@ -104,7 +106,7 @@ func buildPlan(fsys fs.FS, data templateData) (*outputPlan, error) {
 	files = append(files, apiFiles...)
 	files = append(files, compose)
 	files = append(files, docker)
-	sort.Slice(files, func(i, j int) bool { return files[i].path < files[j].path })
+	slices.SortFunc(files, func(a, b outputFile) int { return strings.Compare(a.path, b.path) })
 
 	return &outputPlan{files: files}, nil
 }
@@ -129,7 +131,7 @@ func renderApp(fsys fs.FS, data templateData) ([]outputFile, error) {
 	for _, file := range overlay {
 		files = append(files, file)
 	}
-	sort.Slice(files, func(i, j int) bool { return files[i].path < files[j].path })
+	slices.SortFunc(files, func(a, b outputFile) int { return strings.Compare(a.path, b.path) })
 	return files, nil
 }
 
@@ -184,9 +186,12 @@ func renderTree(fsys fs.FS, root string, target func(rel string) string, data te
 			return nil
 		}
 		rel := strings.TrimPrefix(entryPath, root+"/")
-		renderedRel, err := render.Text("path "+entryPath, rel, data)
-		if err != nil {
-			return err
+		renderedRel := rel
+		if strings.Contains(rel, "{{") {
+			renderedRel, err = render.Text("path "+entryPath, rel, data)
+			if err != nil {
+				return err
+			}
 		}
 		renderedRel = strings.TrimSuffix(renderedRel, ".tmpl")
 
@@ -194,11 +199,14 @@ func renderTree(fsys fs.FS, root string, target func(rel string) string, data te
 		if err != nil {
 			return fmt.Errorf("read template %s: %v", entryPath, err)
 		}
-		content, err := render.Text("content "+entryPath, string(raw), data)
-		if err != nil {
-			return err
+		out := raw
+		if bytes.Contains(raw, []byte("{{")) {
+			content, err := render.Text("content "+entryPath, string(raw), data)
+			if err != nil {
+				return err
+			}
+			out = []byte(content)
 		}
-		out := []byte(content)
 		if strings.HasSuffix(renderedRel, ".go") {
 			out, err = format.Source(out)
 			if err != nil {

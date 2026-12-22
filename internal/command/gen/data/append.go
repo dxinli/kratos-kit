@@ -25,8 +25,9 @@ func (r *genRun) appendRepo(content string, p tablePlan) (string, error) {
 	listPage := "List" + p.td.Pascal + "Page"
 	repo := p.td.RepoName
 	var b strings.Builder
+	b.Grow(len(content) + 512)
 	b.WriteString(content)
-	if !strings.HasSuffix(b.String(), "\n") {
+	if !strings.HasSuffix(content, "\n") {
 		b.WriteString("\n")
 	}
 	b.WriteString("\n")

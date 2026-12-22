@@ -113,14 +113,14 @@ type dataImplData struct {
 	SqlcHelpers  string
 }
 
+// dataImplTmpl is the parsed data implementation template, shared by every
+// table of a run instead of re-parsed per table.
+var dataImplTmpl = template.Must(template.New("data_impl").Parse(dataImplTemplate))
+
 // renderDataImpl renders and gofmts the data implementation of one table.
 func renderDataImpl(d dataImplData) (string, error) {
-	tmpl, err := template.New("data_impl").Parse(dataImplTemplate)
-	if err != nil {
-		return "", fmt.Errorf("parse data_impl template: %v", err)
-	}
 	var buf bytes.Buffer
-	if err := tmpl.Execute(&buf, d); err != nil {
+	if err := dataImplTmpl.Execute(&buf, d); err != nil {
 		return "", fmt.Errorf("render data_impl: %v", err)
 	}
 	formatted, err := format.Source(buf.Bytes())
@@ -132,24 +132,32 @@ func renderDataImpl(d dataImplData) (string, error) {
 
 // stdImportBlock renders the standard-library imports the helpers pull in.
 func stdImportBlock(p tablePlan) string {
-	lines := []string{"\"context\""}
-	if strings.Contains(p.colsTypes(), "time.Time") || strings.Contains(p.domainTypes(), "*time.Time") {
-		lines = append(lines, "\"time\"")
+	needsTime, needsStrconv := false, isIntPk(p)
+	for _, c := range p.cols {
+		if strings.Contains(c.Type, "time.Time") || strings.Contains(domainColumnType(c), "*time.Time") {
+			needsTime = true
+		}
+		if strings.Contains(c.Type, "pgtype.Numeric") {
+			needsStrconv = true
+		}
 	}
-	if strings.Contains(p.colsTypes(), "pgtype.Numeric") || isIntPk(p) {
-		lines = append(lines, "\"strconv\"")
+	var b strings.Builder
+	b.WriteString("\t\"context\"\n")
+	if needsTime {
+		b.WriteString("\t\"time\"\n")
 	}
-	block := ""
-	for _, l := range lines {
-		block += "\t" + l + "\n"
+	if needsStrconv {
+		b.WriteString("\t\"strconv\"\n")
 	}
-	return block
+	return b.String()
 }
 
 // pgxImportFor renders the pgtype import when any column uses a pgtype type.
 func pgxImportFor(p tablePlan) string {
-	if strings.Contains(p.colsTypes(), "pgtype.") {
-		return "\t\"github.com/jackc/pgx/v5/pgtype\""
+	for _, c := range p.cols {
+		if strings.Contains(c.Type, "pgtype.") {
+			return "\t\"github.com/jackc/pgx/v5/pgtype\""
+		}
 	}
 	return ""
 }
@@ -162,24 +170,6 @@ func isIntPk(p tablePlan) bool {
 		return true
 	}
 	return false
-}
-
-// domainTypes renders the biz domain types of a plan's columns.
-func (p tablePlan) domainTypes() string {
-	types := make([]string, 0, len(p.cols))
-	for _, c := range p.cols {
-		types = append(types, domainColumnType(c))
-	}
-	return strings.Join(types, " ")
-}
-
-// colsTypes renders the column types of a plan.
-func (p tablePlan) colsTypes() string {
-	types := make([]string, 0, len(p.cols))
-	for _, c := range p.cols {
-		types = append(types, c.Type)
-	}
-	return strings.Join(types, " ")
 }
 
 // conversionExpr renders the toBiz expression of one column given its sqlc

@@ -8,6 +8,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -126,18 +127,13 @@ func packageImports(pkg *build.Package) map[string]bool {
 // Go's "internal" visibility segment.
 func hasInternalSegment(rel string) bool {
 	rest := strings.TrimPrefix(rel, "internal/command/")
-	for _, segment := range strings.Split(rest, "/") {
-		if segment == "internal" {
-			return true
-		}
-	}
-	return false
+	return slices.Contains(strings.Split(rest, "/"), "internal")
 }
 
 // isFixture reports whether the path is ignored by the go tool: testdata
 // directories and directories whose name starts with "_" or ".".
 func isFixture(rel string) bool {
-	for _, segment := range strings.Split(rel, "/") {
+	for segment := range strings.SplitSeq(rel, "/") {
 		if segment == "testdata" || strings.HasPrefix(segment, "_") || strings.HasPrefix(segment, ".") {
 			return true
 		}

@@ -4,9 +4,10 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"maps"
 	"os"
 	"path/filepath"
-	"sort"
+	"slices"
 	"strings"
 
 	"github.com/dxinli/kratos-kit/internal/component"
@@ -21,7 +22,7 @@ func (r *run) missingFiles(manifest component.Manifest) []string {
 			missing = append(missing, file.Dst)
 		}
 	}
-	sort.Strings(missing)
+	slices.Sort(missing)
 	return missing
 }
 
@@ -50,7 +51,8 @@ func containsImport(region []string, path string) bool {
 // block: an existing block gains the paths, a single import line becomes a
 // block, and a target without imports gains one at the top.
 func mergeImports(lines []string, imports map[string]bool) []string {
-	var out []string
+	paths := slices.Sorted(maps.Keys(imports))
+	out := make([]string, 0, len(lines)+len(paths))
 	block := -1
 	wrote := false
 	for _, line := range lines {
@@ -60,7 +62,7 @@ func mergeImports(lines []string, imports map[string]bool) []string {
 			block = len(out)
 			out = append(out, line)
 		case block >= 0 && trimmed == ")":
-			for _, path := range sortedKeys(imports) {
+			for _, path := range paths {
 				if !containsImport(out[block+1:], path) {
 					out = append(out, "\t\""+path+"\"")
 				}
@@ -68,8 +70,6 @@ func mergeImports(lines []string, imports map[string]bool) []string {
 			out = append(out, line)
 			wrote = true
 			block = -1
-		case block >= 0:
-			out = append(out, line)
 		default:
 			out = append(out, line)
 		}
@@ -82,13 +82,13 @@ func mergeImports(lines []string, imports map[string]bool) []string {
 				var b strings.Builder
 				b.WriteString("import (")
 				fmt.Fprintf(&b, "\n\t\"%s\"", path)
-				for _, p := range sortedKeys(imports) {
+				for _, p := range paths {
 					if p != path {
 						fmt.Fprintf(&b, "\n\t\"%s\"", p)
 					}
 				}
 				b.WriteString("\n)")
-				out = append(out[:i], append([]string{b.String()}, out[i+1:]...)...)
+				out = slices.Replace(out, i, i+1, b.String())
 				wrote = true
 				break
 			}
@@ -96,7 +96,7 @@ func mergeImports(lines []string, imports map[string]bool) []string {
 		if !wrote {
 			var b strings.Builder
 			b.WriteString("import (")
-			for _, path := range sortedKeys(imports) {
+			for _, path := range paths {
 				fmt.Fprintf(&b, "\n\t\"%s\"", path)
 			}
 			b.WriteString("\n)")
@@ -240,7 +240,7 @@ func (r *run) planDataMessage(manifest component.Manifest, ch *changes) error {
 
 // hasProtoMessage reports whether a proto file declares the named message.
 func hasProtoMessage(content, name string) bool {
-	for _, line := range strings.Split(content, "\n") {
+	for line := range strings.SplitSeq(content, "\n") {
 		fields := strings.Fields(strings.TrimSpace(line))
 		if len(fields) >= 2 && fields[0] == "message" && strings.TrimSuffix(fields[1], "{") == name {
 			return true
@@ -261,8 +261,10 @@ func (r *run) confChanges(manifest component.Manifest, ch *changes) error {
 	if err != nil {
 		return err
 	}
+	registered := r.hasComponent(manifest.Name)
 	for _, protoFile := range manifest.ProtoFiles {
-		if r.hasComponent(manifest.Name) && r.fileExists(protoFile.Dst) {
+		exists := r.fileExists(protoFile.Dst)
+		if registered && exists {
 			continue
 		}
 		// A pre-component (v1) project inlines the message in the shared
@@ -279,7 +281,7 @@ func (r *run) confChanges(manifest component.Manifest, ch *changes) error {
 		if err != nil {
 			return err
 		}
-		ch.addFile(manifest.Name, protoFile.Dst, !r.fileExists(protoFile.Dst), []byte(header+"\n"+body))
+		ch.addFile(manifest.Name, protoFile.Dst, !exists, []byte(header+"\n"+body))
 	}
 
 	for _, seam := range manifest.Seams {
@@ -356,10 +358,10 @@ func (r *run) confProtoHeader() (string, error) {
 
 // protoPackage extracts the package declaration of a proto file.
 func protoPackage(content string) (string, error) {
-	for _, line := range strings.Split(content, "\n") {
+	for line := range strings.SplitSeq(content, "\n") {
 		line = strings.TrimSpace(line)
-		if strings.HasPrefix(line, "package ") {
-			return strings.Trim(strings.TrimPrefix(line, "package "), ";"), nil
+		if rest, ok := strings.CutPrefix(line, "package "); ok {
+			return strings.Trim(rest, ";"), nil
 		}
 	}
 	return "", fmt.Errorf("proto file has no package declaration")
@@ -367,7 +369,7 @@ func protoPackage(content string) (string, error) {
 
 // protoGoPackage extracts the go_package option of a proto file.
 func protoGoPackage(content string) (string, error) {
-	for _, line := range strings.Split(content, "\n") {
+	for line := range strings.SplitSeq(content, "\n") {
 		line = strings.TrimSpace(line)
 		if rest, ok := strings.CutPrefix(line, "option go_package = "); ok {
 			quoted := strings.TrimSuffix(strings.Trim(rest, `"`), `";`)
@@ -405,7 +407,7 @@ func bufModulePrefix(root string) string {
 	if err != nil {
 		return ""
 	}
-	for _, line := range strings.Split(string(data), "\n") {
+	for line := range strings.SplitSeq(string(data), "\n") {
 		line = strings.TrimSpace(line)
 		if rest, ok := strings.CutPrefix(line, "- path:"); ok {
 			path := strings.TrimSpace(rest)

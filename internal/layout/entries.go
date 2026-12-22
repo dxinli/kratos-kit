@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"sort"
+	"slices"
 	"strings"
 )
 
@@ -87,30 +87,30 @@ func (s *Source) TrackedEntries(exclude func(string) bool) ([]Entry, []string, e
 
 func parseIndex(raw []byte) []Entry {
 	var entries []Entry
-	for _, record := range bytes.Split(raw, []byte{0}) {
+	for record := range bytes.SplitSeq(raw, []byte{0}) {
 		if len(record) == 0 {
 			continue
 		}
-		tab := bytes.IndexByte(record, '\t')
-		if tab < 0 {
+		meta, path, ok := bytes.Cut(record, []byte{'\t'})
+		if !ok {
 			continue
 		}
-		fields := strings.Fields(string(record[:tab]))
-		if len(fields) < 3 || fields[2] != "0" {
+		fields := bytes.Fields(meta)
+		if len(fields) < 3 || len(fields[2]) != 1 || fields[2][0] != '0' {
 			continue
 		}
 		entries = append(entries, Entry{
-			Path: string(record[tab+1:]),
+			Path: string(path),
 			Kind: Kind(fields[0]),
 		})
 	}
-	sort.Slice(entries, func(i, j int) bool { return entries[i].Path < entries[j].Path })
+	slices.SortFunc(entries, func(a, b Entry) int { return strings.Compare(a.Path, b.Path) })
 	return entries
 }
 
 func parseNul(raw []byte) []string {
 	var paths []string
-	for _, record := range bytes.Split(raw, []byte{0}) {
+	for record := range bytes.SplitSeq(raw, []byte{0}) {
 		if len(record) != 0 {
 			paths = append(paths, string(record))
 		}

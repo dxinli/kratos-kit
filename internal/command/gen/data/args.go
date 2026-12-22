@@ -70,38 +70,52 @@ func modelTypeFor(m modelTable, column string) string {
 // multi-column inserts, a bare expression when sqlc inlines a single-param
 // query as scalars (sqlc emits one struct only for two or more params).
 func renderCreate(p tablePlan) (args string, call string) {
-	var b strings.Builder
-	exprs := make([]string, 0, len(p.cols))
+	type fieldArg struct{ field, expr string }
+	fields := make([]fieldArg, 0, len(p.cols))
 	for _, c := range p.cols {
 		if c.Name == p.pk && p.pkDBDefault {
 			continue
 		}
-		expr := argExpr(c, "m."+naming.GoFieldName(c.Name))
-		exprs = append(exprs, expr)
-		fmt.Fprintf(&b, "\t\t%s: %s,\n", naming.GoFieldName(c.Name), expr)
+		field := naming.GoFieldName(c.Name)
+		fields = append(fields, fieldArg{field: field, expr: argExpr(c, "m."+field)})
 	}
-	if len(exprs) <= 1 {
-		return "", strings.Join(exprs, ", ")
+	if len(fields) <= 1 {
+		if len(fields) == 0 {
+			return "", ""
+		}
+		return "", fields[0].expr
 	}
-	return b.String(), "sqlcgen.Create" + p.td.Pascal + "Params{\n" + b.String() + "\t}"
+	var b strings.Builder
+	for _, f := range fields {
+		fmt.Fprintf(&b, "\t\t%s: %s,\n", f.field, f.expr)
+	}
+	params := b.String()
+	return params, "sqlcgen.Create" + p.td.Pascal + "Params{\n" + params + "\t}"
 }
 
 // renderUpdate renders the Update call argument the same way Create does.
 func renderUpdate(p tablePlan) (args string, call string) {
-	var b strings.Builder
-	exprs := make([]string, 0, len(p.cols))
+	type fieldArg struct{ field, expr string }
+	fields := make([]fieldArg, 0, len(p.cols))
 	for _, c := range p.cols {
 		if c.Name == p.pk {
 			continue
 		}
-		expr := argExpr(c, "m."+naming.GoFieldName(c.Name))
-		exprs = append(exprs, expr)
-		fmt.Fprintf(&b, "\t\t%s: %s,\n", naming.GoFieldName(c.Name), expr)
+		field := naming.GoFieldName(c.Name)
+		fields = append(fields, fieldArg{field: field, expr: argExpr(c, "m."+field)})
 	}
-	if len(exprs) <= 1 {
-		return "", strings.Join(exprs, ", ")
+	if len(fields) <= 1 {
+		if len(fields) == 0 {
+			return "", ""
+		}
+		return "", fields[0].expr
 	}
-	return b.String(), "sqlcgen.Update" + p.td.Pascal + "Params{\n" + b.String() + "\t}"
+	var b strings.Builder
+	for _, f := range fields {
+		fmt.Fprintf(&b, "\t\t%s: %s,\n", f.field, f.expr)
+	}
+	params := b.String()
+	return params, "sqlcgen.Update" + p.td.Pascal + "Params{\n" + params + "\t}"
 }
 
 // renderBizFields renders the toBiz struct literal: domain types per the
@@ -150,18 +164,15 @@ func encode%sToken(row sqlcgen.%s) string {
 // literals need: nullable text, time, uuid, numeric.
 func renderSqlcHelpers(p tablePlan) string {
 	var b strings.Builder
-	seen := map[string]bool{}
-	add := func(name, body string) {
-		if seen[name] {
-			return
-		}
-		seen[name] = true
-		b.WriteString(body)
-	}
+	var text, timestamptz, uuid, numeric bool
 	for _, c := range p.cols {
 		switch c.Type {
 		case "pgtype.Text":
-			add("toText", `// toText maps a nullable biz string onto sqlc's nullable text.
+			if text {
+				continue
+			}
+			text = true
+			b.WriteString(`// toText maps a nullable biz string onto sqlc's nullable text.
 func toText(s *string) pgtype.Text {
 	if s == nil {
 		return pgtype.Text{}
@@ -170,7 +181,11 @@ func toText(s *string) pgtype.Text {
 }
 `)
 		case "pgtype.Timestamptz":
-			add("toTimestamptz", `// toTimestamptz maps the biz nullable time onto sqlc's timestamptz.
+			if timestamptz {
+				continue
+			}
+			timestamptz = true
+			b.WriteString(`// toTimestamptz maps the biz nullable time onto sqlc's timestamptz.
 func toTimestamptz(t *time.Time) pgtype.Timestamptz {
 	if t == nil {
 		return pgtype.Timestamptz{}
@@ -179,7 +194,11 @@ func toTimestamptz(t *time.Time) pgtype.Timestamptz {
 }
 `)
 		case "pgtype.UUID":
-			add("toUUID", `// toUUID parses a biz string endpoint onto sqlc's uuid.
+			if uuid {
+				continue
+			}
+			uuid = true
+			b.WriteString(`// toUUID parses a biz string endpoint onto sqlc's uuid.
 func toUUID(s string) pgtype.UUID {
 	var u pgtype.UUID
 	_ = u.Scan(s)
@@ -187,7 +206,11 @@ func toUUID(s string) pgtype.UUID {
 }
 `)
 		case "pgtype.Numeric":
-			add("toNumeric", `// toNumeric parses a biz string onto sqlc's numeric.
+			if numeric {
+				continue
+			}
+			numeric = true
+			b.WriteString(`// toNumeric parses a biz string onto sqlc's numeric.
 func toNumeric(s string) pgtype.Numeric {
 	var n pgtype.Numeric
 	_ = n.Scan(s)

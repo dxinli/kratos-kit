@@ -29,9 +29,13 @@ func (r *run) printPlan(changes *changes, manifests []component.Manifest) error 
 		out = io.Discard
 	}
 	_, _ = fmt.Fprintf(out, "dry run for app %s (%s):\n", r.opts.App.Name, r.opts.App.Layer)
+	byComponent := make(map[string][]change, len(manifests))
+	for _, entry := range changes.entries {
+		byComponent[entry.Component] = append(byComponent[entry.Component], entry)
+	}
 	for _, manifest := range manifests {
 		_, _ = fmt.Fprintf(out, "\ncomponent %s\n", manifest.Name)
-		for _, entry := range changes.entriesOf(manifest.Name) {
+		for _, entry := range byComponent[manifest.Name] {
 			switch entry.kind {
 			case changeFile:
 				status := "write"
@@ -208,15 +212,4 @@ func configKeys(fragment string) ([]string, error) {
 		keys = append(keys, root)
 	}
 	return keys, nil
-}
-
-// entriesOf returns the plan entries of one component.
-func (c *changes) entriesOf(componentName string) []change {
-	var entries []change
-	for _, entry := range c.entries {
-		if entry.Component == componentName {
-			entries = append(entries, entry)
-		}
-	}
-	return entries
 }

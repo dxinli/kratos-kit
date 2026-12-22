@@ -5,12 +5,11 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
-	"sort"
+	"slices"
 	"strings"
 
 	"github.com/spf13/cobra"
 
-	"github.com/dxinli/kratos-kit/internal/component"
 	"github.com/dxinli/kratos-kit/internal/gomod"
 	"github.com/dxinli/kratos-kit/internal/meta"
 	"github.com/dxinli/kratos-kit/internal/naming"
@@ -30,7 +29,7 @@ type dataDownstreamEntry struct {
 // runGenDataDownstream generates the adapters of the named downstream
 // services: typed Clients config, endpoint, adapter, Repo, biz view, wire
 // providers, then regenerates conf and wire through the tool runner.
-func runGenDataDownstream(cmd *cobra.Command, root string, app meta.App, opts dataOptions, runner tool.ToolRunner, catalog component.Catalog) error {
+func runGenDataDownstream(cmd *cobra.Command, root string, app meta.App, opts dataOptions, runner tool.ToolRunner) error {
 	entries, err := resolveDownstreams(root, opts.downstreams)
 	if err != nil {
 		return err
@@ -80,6 +79,7 @@ func runGenDataDownstream(cmd *cobra.Command, root string, app meta.App, opts da
 func resolveDownstreams(root string, names []string) ([]dataDownstreamEntry, error) {
 	entries := make([]dataDownstreamEntry, 0, len(names))
 	seen := map[string]bool{}
+	servicesByApp := map[string][]string{}
 	for _, name := range names {
 		appName, serviceName, ok := strings.Cut(name, ".")
 		if !ok {
@@ -88,9 +88,14 @@ func resolveDownstreams(root string, names []string) ([]dataDownstreamEntry, err
 		if !naming.ValidName(appName) {
 			return nil, fmt.Errorf("--downstream app %q is not a valid name", appName)
 		}
-		services, err := scanServices(filepath.Join(root, "api", appName, "v1"))
-		if err != nil {
-			return nil, err
+		services, cached := servicesByApp[appName]
+		if !cached {
+			scanned, err := scanServices(filepath.Join(root, "api", appName, "v1"))
+			if err != nil {
+				return nil, err
+			}
+			services = scanned
+			servicesByApp[appName] = services
 		}
 		found := false
 		for _, service := range services {
@@ -108,11 +113,11 @@ func resolveDownstreams(root string, names []string) ([]dataDownstreamEntry, err
 		seen[key] = true
 		entries = append(entries, dataDownstreamEntry{DownstreamApp: appName, Service: serviceName})
 	}
-	sort.Slice(entries, func(i, j int) bool {
-		if entries[i].DownstreamApp != entries[j].DownstreamApp {
-			return entries[i].DownstreamApp < entries[j].DownstreamApp
+	slices.SortFunc(entries, func(a, b dataDownstreamEntry) int {
+		if c := strings.Compare(a.DownstreamApp, b.DownstreamApp); c != 0 {
+			return c
 		}
-		return entries[i].Service < entries[j].Service
+		return strings.Compare(a.Service, b.Service)
 	})
 	return entries, nil
 }
@@ -134,10 +139,9 @@ func scanServices(dir string) ([]string, error) {
 		if err != nil {
 			return err
 		}
-		for _, line := range strings.Split(string(data), "\n") {
+		for line := range strings.SplitSeq(string(data), "\n") {
 			trimmed := strings.TrimSpace(line)
-			if strings.HasPrefix(trimmed, "service ") {
-				rest := strings.TrimPrefix(trimmed, "service ")
+			if rest, ok := strings.CutPrefix(trimmed, "service "); ok {
 				rest = strings.TrimSuffix(rest, "{")
 				services = append(services, strings.TrimSpace(rest))
 			}
@@ -147,6 +151,6 @@ func scanServices(dir string) ([]string, error) {
 	if err != nil {
 		return nil, err
 	}
-	sort.Strings(services)
+	slices.Sort(services)
 	return services, nil
 }

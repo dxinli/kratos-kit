@@ -11,16 +11,17 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
-	"sort"
+	"slices"
 	"strings"
 )
 
 // Snapshot is a pre-run capture of some directories and named files.
 type Snapshot struct {
-	root    string
-	dirs    []string
-	files   []string
-	entries map[string]entry
+	root       string
+	rootPrefix string
+	dirs       []string
+	files      []string
+	entries    map[string]entry
 }
 
 // entry is one recorded file: its bytes and permission bits, or, for a
@@ -36,10 +37,11 @@ type entry struct {
 // snapshot before creating anything.
 func Take(root string, dirs, files []string) *Snapshot {
 	s := &Snapshot{
-		root:    root,
-		dirs:    append([]string(nil), dirs...),
-		files:   append([]string(nil), files...),
-		entries: map[string]entry{},
+		root:       root,
+		rootPrefix: root + string(filepath.Separator),
+		dirs:       append([]string(nil), dirs...),
+		files:      append([]string(nil), files...),
+		entries:    map[string]entry{},
 	}
 	for _, dir := range dirs {
 		_ = filepath.WalkDir(filepath.Join(root, filepath.FromSlash(dir)), func(path string, d fs.DirEntry, err error) error {
@@ -169,7 +171,7 @@ func (s *Snapshot) restore(rel string, e entry) error {
 // rel turns an absolute path into the project-relative slash path used as the
 // snapshot key.
 func (s *Snapshot) rel(path string) string {
-	return filepath.ToSlash(strings.TrimPrefix(path, s.root+string(filepath.Separator)))
+	return filepath.ToSlash(strings.TrimPrefix(path, s.rootPrefix))
 }
 
 // pruneEmptyDirs removes directories below dir that are now empty, deepest
@@ -183,10 +185,10 @@ func pruneEmptyDirs(dir string) {
 		dirs = append(dirs, path)
 		return nil
 	})
-	sort.Sort(sort.Reverse(sort.StringSlice(dirs)))
-	for _, path := range dirs {
-		if entries, err := os.ReadDir(path); err == nil && len(entries) == 0 {
-			_ = os.Remove(path)
+	slices.Sort(dirs)
+	for _, dir := range slices.Backward(dirs) {
+		if entries, err := os.ReadDir(dir); err == nil && len(entries) == 0 {
+			_ = os.Remove(dir)
 		}
 	}
 }

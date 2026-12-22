@@ -5,6 +5,8 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/dxinli/kratos-kit/internal/meta"
@@ -24,10 +26,7 @@ func (r *genRun) addDownstream(entry dataDownstreamEntry, target string) error {
 	if err != nil {
 		return err
 	}
-	methods, err := proto.ScanMethods(protoDir, entry.Service)
-	if err != nil {
-		return err
-	}
+	methods := service.Methods
 
 	// conf_grpc_client.proto: the typed Clients message + field.
 	confPath := filepath.Join(appDir, "internal", "conf", "conf_grpc_client.proto")
@@ -96,7 +95,7 @@ func (r *genRun) addDownstream(entry dataDownstreamEntry, target string) error {
 	if err != nil {
 		return fmt.Errorf("read %s: %w", dataGoPath, err)
 	}
-	dataGoContent, err := appendDataGo(string(dataGo), target, entry, r.module)
+	dataGoContent, err := appendDataGo(string(dataGo), target, entry)
 	if err != nil {
 		return err
 	}
@@ -125,7 +124,8 @@ func (r *genRun) readTarget(path string) ([]byte, error) {
 // keyed by downstream application (fulfillment); adapters, not config, are
 // named after the RPC service.
 func appendClientsMessage(content, msgName, fieldName string, entry dataDownstreamEntry) (string, error) {
-	index := indexOfMarkerLine(strings.Split(content, "\n"), "clients-fields")
+	lines := strings.Split(content, "\n")
+	index := indexOfMarkerLine(lines, "clients-fields")
 	if index < 0 {
 		return "", fmt.Errorf("clients-fields marker is absent from conf_grpc_client.proto; install the grpc-client component first (kratos-kit app component add <app> grpc-client)")
 	}
@@ -133,7 +133,6 @@ func appendClientsMessage(content, msgName, fieldName string, entry dataDownstre
 		return content, nil
 	}
 
-	lines := strings.Split(content, "\n")
 	fieldNumber := nextClientsFieldNumber(lines, index)
 	field := fmt.Sprintf("  %s %s = %d [(buf.validate.field).required = true];", msgName, fieldName, fieldNumber)
 	newMessage := fmt.Sprintf("message %s {\n  // 由 %s.%s 的 rpc 声明生成；endpoint 由 config.yaml 的 clients.%s.endpoint 提供。\n  string endpoint = 1 [(buf.validate.field).string.min_len = 1];\n}", msgName, entry.DownstreamApp, entry.Service, fieldName)
@@ -162,10 +161,29 @@ func nextClientsFieldNumber(lines []string, markerIndex int) int {
 
 // protoFieldNumber extracts the field number of one proto field line.
 func protoFieldNumber(line string) (int, bool) {
-	var name, typ string
-	var num int
-	n, err := fmt.Sscanf(strings.TrimSpace(line), "%s %s = %d", &name, &typ, &num)
-	return num, n == 3 && err == nil
+	fields := strings.Fields(line)
+	if len(fields) < 4 || fields[2] != "=" {
+		return 0, false
+	}
+	return leadingDecimal(fields[3])
+}
+
+// leadingDecimal parses the leading signed decimal digits of s, so trailing
+// proto syntax such as ";" after a field number is tolerated.
+func leadingDecimal(s string) (int, bool) {
+	i := 0
+	if i < len(s) && (s[i] == '+' || s[i] == '-') {
+		i++
+	}
+	digits := i
+	for i < len(s) && s[i] >= '0' && s[i] <= '9' {
+		i++
+	}
+	if i == digits {
+		return 0, false
+	}
+	n, err := strconv.Atoi(s[:i])
+	return n, err == nil
 }
 
 // appendClientsConfig appends the endpoint of one downstream service under the
@@ -254,7 +272,8 @@ func hasTopLevelYAMLKey(lines []string, key string) bool {
 // isTopLevelYAMLLine reports whether a line starts a top-level YAML key
 // (column zero, not a comment or a blank line).
 func isTopLevelYAMLLine(line string) bool {
-	if strings.TrimSpace(line) == "" || strings.HasPrefix(strings.TrimSpace(line), "#") {
+	trimmed := strings.TrimSpace(line)
+	if trimmed == "" || strings.HasPrefix(trimmed, "#") {
 		return false
 	}
 	return line == strings.TrimLeft(line, " \t")
@@ -286,29 +305,32 @@ func appendDownstreamRepo(content string, service proto.DownstreamService, metho
 	}
 
 	fields := repoStructFields(service)
-	out := content
-	if !strings.HasSuffix(out, "\n") {
-		out += "\n"
+	var b strings.Builder
+	b.Grow(len(content) + 256)
+	b.WriteString(content)
+	if !strings.HasSuffix(content, "\n") {
+		b.WriteByte('\n')
 	}
-	out += "\n"
-	out += fmt.Sprintf("// %s 是 %s.%s 的视图：适配器返回的领域结构。\n", structName, entry.DownstreamApp, entry.Service)
-	out += fmt.Sprintf("type %s struct {\n", structName)
+	b.WriteByte('\n')
+	fmt.Fprintf(&b, "// %s 是 %s.%s 的视图：适配器返回的领域结构。\n", structName, entry.DownstreamApp, entry.Service)
+	fmt.Fprintf(&b, "type %s struct {\n", structName)
 	needsTime := false
 	for _, field := range fields {
 		goType, _ := downstreamViewType(field.Type, service.Enums)
 		if goType == "*time.Time" {
 			needsTime = true
 		}
-		out += fmt.Sprintf("\t%s %s\n", naming.GoFieldName(field.Name), goType)
+		fmt.Fprintf(&b, "\t%s %s\n", naming.GoFieldName(field.Name), goType)
 	}
-	out += "}\n\n"
-	out += fmt.Sprintf("// %s 实现下游 %s.%s 的读端口；由 data 的适配器实现。\n", repoName, entry.DownstreamApp, entry.Service)
-	out += fmt.Sprintf("type %s interface {\n", repoName)
+	b.WriteString("}\n\n")
+	fmt.Fprintf(&b, "// %s 实现下游 %s.%s 的读端口；由 data 的适配器实现。\n", repoName, entry.DownstreamApp, entry.Service)
+	fmt.Fprintf(&b, "type %s interface {\n", repoName)
 	for _, method := range methods {
-		out += fmt.Sprintf("\t// %s 调用下游 %s。\n", method.BizName, method.RPCName)
-		out += fmt.Sprintf("\t%s(ctx context.Context, %s) (*%s, error)\n", method.BizName, method.BizArgs, structName)
+		fmt.Fprintf(&b, "\t// %s 调用下游 %s。\n", method.BizName, method.RPCName)
+		fmt.Fprintf(&b, "\t%s(ctx context.Context, %s) (*%s, error)\n", method.BizName, method.BizArgs, structName)
 	}
-	out += "}\n"
+	b.WriteString("}\n")
+	out := b.String()
 	if needsTime {
 		out = mergeGoImports(out, []string{"time"})
 	}
@@ -409,12 +431,13 @@ func downstreamKey(entry dataDownstreamEntry) string {
 // FulfillmentStore -> fulfillment_store, Store -> store.
 func snakeCamel(name string) string {
 	var b strings.Builder
+	b.Grow(len(name) + 4)
 	for i, r := range name {
 		if r >= 'A' && r <= 'Z' {
 			if i > 0 {
 				b.WriteByte('_')
 			}
-			b.WriteRune(r - 'A' + 'a')
+			b.WriteByte(byte(r - 'A' + 'a'))
 			continue
 		}
 		b.WriteRune(r)
@@ -426,8 +449,8 @@ func snakeCamel(name string) string {
 // entry to data.go, at the component's markers. The adapter type is the
 // service-named <target>Repo (store -> storeRepo, fulfillment_store ->
 // fulfillmentStoreRepo); the Data field keeps the snake target name.
-func appendDataGo(content, target string, entry dataDownstreamEntry, module string) (string, error) {
-	pascal := strings.ReplaceAll(naming.PascalName(strings.ReplaceAll(target, "_", "-")), "-", "")
+func appendDataGo(content, target string, entry dataDownstreamEntry) (string, error) {
+	pascal := pascalTarget(target)
 	provider := pascal + "Repo"
 	repoType := lowerFirst(provider)
 	constructor := "new" + provider
@@ -466,7 +489,7 @@ func appendDataGo(content, target string, entry dataDownstreamEntry, module stri
 
 	if index := indexOfMarkerLine(lines, "providers"); index >= 0 {
 		entryName := "New" + provider
-		if !strings.Contains(strings.Join(lines, "\n"), entryName+",") {
+		if !anyLineContains(lines, entryName+",") {
 			lines = insertAfterLines(lines, index, "\t"+entryName+",")
 		}
 	}
@@ -580,7 +603,8 @@ func adapterMethods(service proto.DownstreamService, methods []proto.DownstreamM
 // message, ignoring the package qualifier (".fulfillment.v1.Store" vs
 // "Store").
 func sameMessageName(a, b string) bool {
-	return messageBaseName(a) == messageBaseName(b) && messageBaseName(a) != ""
+	base := messageBaseName(a)
+	return base != "" && base == messageBaseName(b)
 }
 
 // messageBaseName strips the leading dot and package qualifier from a proto
@@ -600,7 +624,7 @@ var downstreamAdapterTemplate string
 // connection, Repo methods and the toBiz conversions.
 func renderDownstreamAdapter(service proto.DownstreamService, methods []proto.DownstreamMethod, entry dataDownstreamEntry, app meta.App, module, target string) (string, error) {
 	methodViews, converter := adapterMethods(service, methods)
-	pascal := strings.ReplaceAll(naming.PascalName(strings.ReplaceAll(target, "_", "-")), "-", "")
+	pascal := pascalTarget(target)
 	data := downstreamAdapterData{
 		Module:         module,
 		AppName:        app.Name,
@@ -635,13 +659,25 @@ func indexOfMarkerLine(lines []string, marker string) int {
 	return -1
 }
 
-// insertAfterLines inserts lines right after the anchor index.
+// insertAfterLines inserts lines right after the anchor index in place.
 func insertAfterLines(lines []string, anchor int, newLines ...string) []string {
-	out := make([]string, 0, len(lines)+len(newLines))
-	out = append(out, lines[:anchor+1]...)
-	out = append(out, newLines...)
-	out = append(out, lines[anchor+1:]...)
-	return out
+	return slices.Insert(lines, anchor+1, newLines...)
+}
+
+// anyLineContains reports whether any line holds substr.
+func anyLineContains(lines []string, substr string) bool {
+	for _, line := range lines {
+		if strings.Contains(line, substr) {
+			return true
+		}
+	}
+	return false
+}
+
+// pascalTarget derives the PascalCase adapter identifier of one snake target:
+// store -> Store, fulfillment_store -> FulfillmentStore.
+func pascalTarget(target string) string {
+	return naming.PascalName(strings.ReplaceAll(target, "_", "-"))
 }
 
 // mergeGoImports adds paths to the Go file's import block, promoting a single
@@ -715,13 +751,20 @@ func containsAnyImport(lines []string, paths []string) bool {
 // lineWithImports wraps one single import line with the added paths.
 func lineWithImports(line string, paths []string) string {
 	existing := strings.Trim(strings.TrimPrefix(strings.TrimSpace(line), "import "), `"`)
-	block := "import (\n\t\"" + existing + "\""
+	var b strings.Builder
+	b.Grow(len(existing) + len(paths)*24 + 16)
+	b.WriteString("import (\n\t\"")
+	b.WriteString(existing)
+	b.WriteByte('"')
 	for _, p := range paths {
 		if p != existing {
-			block += "\n\t\"" + p + "\""
+			b.WriteString("\n\t\"")
+			b.WriteString(p)
+			b.WriteByte('"')
 		}
 	}
-	return block + "\n)"
+	b.WriteString("\n)")
+	return b.String()
 }
 
 // lowerFirst lower-cases the first byte of a name.

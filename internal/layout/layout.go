@@ -211,8 +211,9 @@ func loadLocalLayout(path string) (*Source, error) {
 		return nil, fmt.Errorf("layout %s is not a git work tree: %v", path, err)
 	}
 	topAbs := strings.TrimSpace(string(top))
-	if canonicalPath(topAbs) != canonicalPath(abs) {
+	canonical := canonicalPath(abs)
+	if canonicalPath(topAbs) != canonical {
 		return nil, fmt.Errorf("layout %s is not a git work tree root (repository root is %s)", path, topAbs)
 	}
-	return &Source{root: canonicalPath(abs)}, nil
+	return &Source{root: canonical}, nil
 }

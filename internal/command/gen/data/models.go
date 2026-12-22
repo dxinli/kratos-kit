@@ -4,6 +4,8 @@ import (
 	"fmt"
 	"os"
 	"strings"
+	"unicode"
+	"unicode/utf8"
 )
 
 // parseSqlcModels reads sqlc's generated models.go: every `type <Name> struct`
@@ -41,7 +43,7 @@ func parseSqlcModels(path string) ([]modelTable, error) {
 // table structs are not enums.
 func enumTypes(src string) map[string]bool {
 	enums := map[string]bool{}
-	for _, line := range strings.Split(src, "\n") {
+	for line := range strings.SplitSeq(src, "\n") {
 		parts := strings.Fields(strings.TrimSpace(line))
 		if len(parts) == 3 && parts[0] == "type" && parts[2] == "string" {
 			enums[parts[1]] = true
@@ -89,12 +91,11 @@ func structBlocks(src string) []structBlock {
 			continue
 		}
 		rest := strings.TrimSpace(strings.TrimPrefix(line, "type "))
-		i := strings.Index(rest, " struct {")
-		if i < 0 {
+		name, _, ok := strings.Cut(rest, " struct {")
+		if !ok {
 			src = src[lineEnd+1:]
 			continue
 		}
-		name := rest[:i]
 		// The body starts after the opening brace of this line and ends at
 		// its matching close.
 		open := strings.Index(src[idx:lineEnd], "{")
@@ -134,7 +135,7 @@ func matchingBrace(src string, openIdx int) int {
 // single identifier line (time.Time, pgtype.Text) is an embedded type.
 func parseFields(body string) []structField {
 	var fields []structField
-	for _, line := range strings.Split(body, "\n") {
+	for line := range strings.SplitSeq(body, "\n") {
 		line = strings.TrimSpace(line)
 		if line == "" || strings.HasPrefix(line, "//") {
 			continue
@@ -156,16 +157,26 @@ func parseFields(body string) []structField {
 // name sqlc derives it from: StoreID -> store_id, ID -> id.
 func snakeName(field string) string {
 	var b strings.Builder
-	for i, r := range field {
+	b.Grow(len(field) + 4)
+	for i := 0; i < len(field); {
+		r, size := utf8.DecodeRuneInString(field[i:])
 		if i > 0 && r >= 'A' && r <= 'Z' {
-			prev := rune(field[i-1])
+			prev := field[i-1]
 			if prev >= 'a' && prev <= 'z' || prev >= '0' && prev <= '9' {
 				b.WriteByte('_')
 			}
 		}
-		b.WriteRune(r)
+		switch {
+		case r >= 'A' && r <= 'Z':
+			b.WriteByte(byte(r - 'A' + 'a'))
+		case r < utf8.RuneSelf:
+			b.WriteByte(byte(r))
+		default:
+			b.WriteRune(unicode.ToLower(r))
+		}
+		i += size
 	}
-	return strings.ToLower(b.String())
+	return b.String()
 }
 
 // pluralize returns the naive plural form mapping a sqlc struct name back to

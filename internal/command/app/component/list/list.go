@@ -35,7 +35,7 @@ components installed into that app (name, source, status).
 			// Runtime errors are single-line; only usage errors print usage.
 			cmd.SilenceUsage = true
 			cmd.Root().SilenceUsage = true
-			return runComponentList(opts, catalog, args, cmd.OutOrStdout(), cmd.ErrOrStderr())
+			return runComponentList(opts, catalog, args, cmd.OutOrStdout())
 		},
 	}
 	cmd.Flags().BoolVar(&opts.jsonOutput, "json", false, "print the components as a JSON array")
@@ -65,11 +65,11 @@ type jsonInstalledComp struct {
 // runComponentList lists available components when no app is named, and the
 // app's installed components when one is. Both read the catalog and — for
 // the app form — the project metadata.
-func runComponentList(opts componentListOptions, catalog component.Catalog, args []string, stdout, stderr io.Writer) error {
+func runComponentList(opts componentListOptions, catalog component.Catalog, args []string, stdout io.Writer) error {
 	if len(args) == 0 {
 		return listAvailable(opts, catalog, stdout)
 	}
-	return listInstalled(opts, catalog, args[0], stdout, stderr)
+	return listInstalled(opts, catalog, args[0], stdout)
 }
 
 // listAvailable lists the components the catalog provides, sorted by name.
@@ -151,7 +151,7 @@ func printAvailableJSON(comps []jsonAvailableComp, w io.Writer) error {
 
 // listInstalled lists the components recorded for one app, and errors when
 // the app or any of its recorded components is unknown to the catalog.
-func listInstalled(opts componentListOptions, catalog component.Catalog, appName string, stdout, stderr io.Writer) error {
+func listInstalled(opts componentListOptions, catalog component.Catalog, appName string, stdout io.Writer) error {
 	if catalog == nil {
 		return fmt.Errorf("component catalog is unavailable")
 	}

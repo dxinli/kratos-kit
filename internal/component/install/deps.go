@@ -4,7 +4,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"sort"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -73,15 +73,18 @@ func (r *run) depChanges(manifests []component.Manifest, ch *changes) error {
 		}
 	}
 
-	for _, tool := range tools {
-		current := readMiseTool(r.root, tool.spec)
-		switch {
-		case current == "":
-			ch.addDep(tool.component, "mise.toml", "mise", tool.spec, "", tool.defaultVer, true)
-		case compareVersions(current, tool.min) < 0:
-			return fmt.Errorf("component %q requires tool %s >= %s but mise.toml records %s; run `mise use -g %s@%s` first", tool.component, tool.spec, tool.min, current, tool.spec, tool.defaultVer)
-		default:
-			ch.addDep(tool.component, "mise.toml", "mise", tool.spec, current, current, false)
+	if len(tools) > 0 {
+		content := readMiseContent(r.root)
+		for _, tool := range tools {
+			current := miseToolVersion(content, tool.spec)
+			switch {
+			case current == "":
+				ch.addDep(tool.component, "mise.toml", "mise", tool.spec, "", tool.defaultVer, true)
+			case compareVersions(current, tool.min) < 0:
+				return fmt.Errorf("component %q requires tool %s >= %s but mise.toml records %s; run `mise use -g %s@%s` first", tool.component, tool.spec, tool.min, current, tool.spec, tool.defaultVer)
+			default:
+				ch.addDep(tool.component, "mise.toml", "mise", tool.spec, current, current, false)
+			}
 		}
 	}
 	return nil
@@ -114,17 +117,17 @@ func mergeModules(manifests []component.Manifest) []moduleDecl {
 				}
 			}
 			for _, tool := range module.Tools {
-				if !contains(decl.tools, tool) {
+				if !slices.Contains(decl.tools, tool) {
 					decl.tools = append(decl.tools, tool)
 				}
 			}
 		}
 	}
-	sort.Strings(order)
+	slices.Sort(order)
 	out := make([]moduleDecl, 0, len(order))
 	for _, path := range order {
 		decl := byPath[path]
-		sort.Strings(decl.tools)
+		slices.Sort(decl.tools)
 		out = append(out, *decl)
 	}
 	return out
@@ -161,7 +164,7 @@ func mergeTools(manifests []component.Manifest) []toolDecl {
 			}
 		}
 	}
-	sort.Strings(order)
+	slices.Sort(order)
 	out := make([]toolDecl, 0, len(order))
 	for _, spec := range order {
 		out = append(out, *bySpec[spec])
@@ -222,14 +225,19 @@ func (r *run) writeGoMod(ch *changes) error {
 	return nil
 }
 
-// readMiseTool reads the recorded mise.toml version of one exact tool key, or
-// "" when the entry is absent.
-func readMiseTool(root, spec string) string {
+// readMiseContent reads the project mise.toml, returning "" when absent.
+func readMiseContent(root string) string {
 	data, err := os.ReadFile(filepath.Join(root, "mise.toml"))
 	if err != nil {
 		return ""
 	}
-	for _, line := range strings.Split(string(data), "\n") {
+	return string(data)
+}
+
+// miseToolVersion reads the recorded version of one exact mise tool key from
+// mise.toml content, or "" when the entry is absent.
+func miseToolVersion(content, spec string) string {
+	for line := range strings.SplitSeq(content, "\n") {
 		if name, version, ok := parseMiseToolLine(line); ok && name == spec {
 			return version
 		}
@@ -252,7 +260,7 @@ func (r *run) writeMiseTools(ch *changes) error {
 	if len(added) == 0 {
 		return nil
 	}
-	sort.Slice(added, func(i, j int) bool { return added[i].Path < added[j].Path })
+	slices.SortFunc(added, func(a, b depChange) int { return strings.Compare(a.Path, b.Path) })
 	path := filepath.Join(r.root, "mise.toml")
 	data, err := os.ReadFile(path)
 	if err != nil && !os.IsNotExist(err) {
@@ -282,7 +290,7 @@ func (r *run) writeMiseTools(ch *changes) error {
 	}
 	entries := make([]string, 0, len(added))
 	for _, dep := range added {
-		entries = append(entries, fmt.Sprintf("%q = %q", dep.Path, dep.To))
+		entries = append(entries, strconv.Quote(dep.Path)+" = "+strconv.Quote(dep.To))
 	}
 	switch {
 	case toolsIndex < 0:
@@ -308,12 +316,12 @@ func (r *run) writeMiseTools(ch *changes) error {
 // parseMiseToolLine parses one mise.toml entry line such as
 // `"sqlc" = "v1.30.0"` (quoted or bare key) into its key and version.
 func parseMiseToolLine(line string) (name, version string, ok bool) {
-	quoted := strings.HasPrefix(strings.TrimSpace(line), `"`)
 	trim := strings.TrimSpace(line)
+	quoted := strings.HasPrefix(trim, `"`)
 	if quoted {
-		trim = strings.TrimPrefix(strings.TrimSpace(line), `"`)
+		trim = trim[1:]
 	}
-	eq := strings.Index(trim, "=")
+	eq := strings.IndexByte(trim, '=')
 	if eq < 0 {
 		return "", "", false
 	}
@@ -340,16 +348,9 @@ func parseMiseToolLine(line string) (name, version string, ok bool) {
 func compareVersions(a, b string) int {
 	as := versionSegments(a)
 	bs := versionSegments(b)
-	for i := 0; i < 3; i++ {
-		x, y := 0, 0
-		if i < len(as) {
-			x = as[i]
-		}
-		if i < len(bs) {
-			y = bs[i]
-		}
-		if x != y {
-			if x < y {
+	for i := range 3 {
+		if as[i] != bs[i] {
+			if as[i] < bs[i] {
 				return -1
 			}
 			return 1
@@ -358,16 +359,21 @@ func compareVersions(a, b string) int {
 	return 0
 }
 
-// versionSegments parses the numeric segments of a version such as "v5.7.1".
-func versionSegments(version string) []int {
+// versionSegments parses the first three numeric segments of a version such as
+// "v5.7.1" without allocating.
+func versionSegments(version string) [3]int {
 	version = strings.TrimPrefix(version, "v")
-	var out []int
-	for _, part := range strings.Split(version, ".") {
+	var out [3]int
+	i := 0
+	for part := range strings.SplitSeq(version, ".") {
 		n, err := strconv.Atoi(part)
 		if err != nil {
 			continue
 		}
-		out = append(out, n)
+		if i < len(out) {
+			out[i] = n
+			i++
+		}
 	}
 	return out
 }

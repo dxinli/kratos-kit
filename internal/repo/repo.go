@@ -46,8 +46,6 @@ func Scan(content string) ([]Interface, error) {
 	if !strings.HasPrefix(strings.TrimSpace(content), "package ") {
 		return nil, fmt.Errorf("biz/repo.go has no package declaration")
 	}
-	lines := strings.Split(content, "\n")
-
 	// First pass: interfaces with methods, structs with fields.
 	var (
 		repos   []Interface
@@ -56,7 +54,7 @@ func Scan(content string) ([]Interface, error) {
 		kind    string
 		name    string
 	)
-	for _, raw := range lines {
+	for raw := range strings.SplitSeq(content, "\n") {
 		line := strings.TrimSpace(raw)
 		if !inBody {
 			if header, ok := parseTypeHeader(line); ok {
@@ -176,6 +174,9 @@ func parseStructFieldLine(line string) (Field, bool) {
 	parts := strings.Fields(line)
 	if len(parts) < 2 {
 		return Field{}, false
+	}
+	if len(parts) == 2 {
+		return Field{Name: parts[0], Type: parts[1]}, true
 	}
 	return Field{Name: parts[0], Type: strings.Join(parts[1:], " ")}, true
 }

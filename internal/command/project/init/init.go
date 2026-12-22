@@ -6,7 +6,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
-	"sort"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -49,7 +49,7 @@ project entry and every existing app and component entry.`,
 			// Runtime errors are single-line; only usage errors print usage.
 			cmd.SilenceUsage = true
 			cmd.Root().SilenceUsage = true
-			return runInit(opts, cmd.OutOrStdout(), cmd.ErrOrStderr())
+			return runInit(opts, cmd.OutOrStdout())
 		},
 	}
 	cmd.Flags().StringVar(&opts.layout, "layout", "", "layout source: local path (relative to project root) or git URL (default: built-in layout)")
@@ -63,7 +63,7 @@ project entry and every existing app and component entry.`,
 // project and app entries from the filesystem, and writes kratos-kit.toml.
 // It refuses when a registry already exists unless --reconcile is set, and
 // never modifies code.
-func runInit(opts initOptions, stdout, stderr io.Writer) error {
+func runInit(opts initOptions, stdout io.Writer) error {
 	root, err := gomod.FindProjectRoot(".")
 	if err != nil {
 		return err
@@ -175,8 +175,8 @@ func initProject(root string, module string, opts initOptions) (meta.Project, er
 
 // projectName derives the project name from the module path's last segment.
 func projectName(module string) string {
-	if i := strings.LastIndex(module, "/"); i >= 0 {
-		return module[i+1:]
+	if _, last, ok := strings.CutLast(module, "/"); ok {
+		return last
 	}
 	return module
 }
@@ -220,7 +220,7 @@ func scanApps(root, module string) ([]meta.App, error) {
 			apps = append(apps, app)
 		}
 	}
-	sort.SliceStable(apps, func(i, j int) bool { return apps[i].Name < apps[j].Name })
+	slices.SortStableFunc(apps, func(a, b meta.App) int { return strings.Compare(a.Name, b.Name) })
 	return apps, nil
 }
 
@@ -252,7 +252,7 @@ func portFromConfig(path, layer string) (int, bool) {
 		section = "http"
 	}
 	inServer, inSection := false, false
-	for _, line := range strings.Split(string(data), "\n") {
+	for line := range strings.SplitSeq(string(data), "\n") {
 		trimmed := strings.TrimSpace(line)
 		switch {
 		case trimmed == "server:":
@@ -297,7 +297,7 @@ func imageFromCompose(path string) (string, bool) {
 	if err != nil {
 		return "", false
 	}
-	for _, line := range strings.Split(string(data), "\n") {
+	for line := range strings.SplitSeq(string(data), "\n") {
 		trimmed := strings.TrimSpace(line)
 		if image, ok := strings.CutPrefix(trimmed, "image:"); ok {
 			if image = strings.TrimSpace(image); image != "" {

@@ -147,8 +147,8 @@ func ScanService(dir, serviceName string) (DownstreamService, error) {
 
 	service.Methods = make([]DownstreamMethod, 0, len(rpcs))
 	for _, rpc := range rpcs {
-		args := scanArgs(messages[rpc.Request])
 		request := messages[rpc.Request]
+		args := scanArgs(request)
 		method := DownstreamMethod{
 			RPCName: rpc.Name,
 			BizName: rpc.Name,
@@ -163,12 +163,13 @@ func ScanService(dir, serviceName string) (DownstreamService, error) {
 			wrapper := messages[method.RespMessage]
 			if wrapper != nil {
 				for _, field := range wrapper.Fields {
+					getter := naming.GoGetterName(field.Name)
 					method.WrapperFields = append(method.WrapperFields, wrapperField{
 						Name:       field.Name,
 						Type:       field.Type,
 						GoName:     naming.GoFieldName(field.Name),
-						GetterName: naming.GoGetterName(field.Name),
-						KeyName:    naming.GoGetterName(field.Name)[3:],
+						GetterName: getter,
+						KeyName:    getter[3:],
 					})
 				}
 			}
@@ -208,7 +209,10 @@ func wrapperMessage(messages map[string]*message, message message) *message {
 
 // trimMessageName reduces a message type reference to its base name.
 func trimMessageName(typ string) string {
-	return strings.Split(typ, ".")[len(strings.Split(typ, "."))-1]
+	if _, base, ok := strings.CutLast(typ, "."); ok {
+		return base
+	}
+	return typ
 }
 
 // ScanMethods derives the generated Repo methods of one service, in proto
@@ -224,18 +228,18 @@ func ScanMethods(dir, serviceName string) ([]DownstreamMethod, error) {
 // scanArgs derives one Repo method's argument list from the request message:
 // one string argument per string field, named by Go field name.
 func scanArgs(request *message) string {
-	args := []string{}
+	var b strings.Builder
 	for _, field := range request.Fields {
 		if field.Type != "string" {
 			continue
 		}
-		goName := naming.GoFieldName(field.Name)
-		args = append(args, strings.ToLower(goName[:1])+goName[1:]+" string")
+		if b.Len() > 0 {
+			b.WriteString(", ")
+		}
+		b.WriteString(naming.LowerFirst(naming.GoFieldName(field.Name)))
+		b.WriteString(" string")
 	}
-	if len(args) == 0 {
-		return ""
-	}
-	return strings.Join(args, ", ")
+	return b.String()
 }
 
 // scanFile walks one proto file and reports messages and rpcs of one named
@@ -245,16 +249,34 @@ func scanFile(path, serviceName string, visit func(kind, name string, fields []F
 	if err != nil {
 		return fmt.Errorf("read %s: %w", path, err)
 	}
-	lines := strings.Split(string(data), "\n")
-
+	content := string(data)
 	var (
 		inBody   bool
 		bodyKind string
 		bodyName string
 		depth    int
 		pending  []Field
+		// lastRPC is the name of the file's last rpc declaration, lazily
+		// resolved like lastRPCName scans for it, but only once per file.
+		lastRPC        string
+		lastRPCSet     bool
+		resolveLastRPC = func() string {
+			if lastRPCSet {
+				return lastRPC
+			}
+			lastRPCSet = true
+			for raw := range strings.SplitSeq(content, "\n") {
+				line := strings.TrimSpace(raw)
+				if strings.HasPrefix(line, "rpc ") {
+					if rpc, ok := ParseRPC(line); ok {
+						lastRPC = rpc.Name
+					}
+				}
+			}
+			return lastRPC
+		}
 	)
-	for _, raw := range lines {
+	for raw := range strings.SplitSeq(content, "\n") {
 		line := strings.TrimSpace(raw)
 		switch {
 		case strings.HasPrefix(line, "message "):
@@ -299,7 +321,7 @@ func scanFile(path, serviceName string, visit func(kind, name string, fields []F
 			case "service":
 				if strings.HasPrefix(line, "option (google.api.http)") {
 					if rule, ok := httpRule(line); ok {
-						visit("rpc", "", nil, RPC{Name: lastRPCName(lines, line), HTTPRule: rule})
+						visit("rpc", "", nil, RPC{Name: resolveLastRPC(), HTTPRule: rule})
 					}
 				}
 			}
@@ -313,24 +335,23 @@ func ParseRPC(line string) (RPC, bool) {
 	rest := strings.TrimSpace(strings.TrimPrefix(strings.TrimSpace(line), "rpc "))
 	rest = strings.TrimSuffix(rest, ";")
 	rest = strings.TrimSuffix(rest, "{")
-	paren := strings.Index(rest, "(")
-	if paren < 0 {
+	namePart, body, ok := strings.Cut(rest, "(")
+	if !ok {
 		return RPC{}, false
 	}
-	name := strings.TrimSpace(rest[:paren])
-	body := rest[paren+1:]
-	reqEnd := strings.Index(body, ")")
-	if reqEnd < 0 {
+	requestPart, after, ok := strings.Cut(body, ")")
+	if !ok {
 		return RPC{}, false
 	}
-	request := strings.TrimSpace(body[:reqEnd])
-	after := body[reqEnd+1:]
-	respStart := strings.Index(after, "(")
-	if respStart < 0 {
+	_, responsePart, ok := strings.Cut(after, "(")
+	if !ok {
 		return RPC{}, false
 	}
-	response := strings.TrimSuffix(strings.TrimSpace(after[respStart+1:]), ")")
-	return RPC{Name: name, Request: request, Response: response}, true
+	return RPC{
+		Name:     strings.TrimSpace(namePart),
+		Request:  strings.TrimSpace(requestPart),
+		Response: strings.TrimSuffix(strings.TrimSpace(responsePart), ")"),
+	}, true
 }
 
 // parseMessageField splits one message body field line into name and type:
@@ -338,45 +359,35 @@ func ParseRPC(line string) (RPC, bool) {
 // their repeated qualifier, oneof members carry no "=" and are skipped.
 func parseMessageField(line string) (name, typ string, ok bool) {
 	trimmed := strings.TrimSpace(line)
-	eq := strings.Index(trimmed, "=")
-	if eq < 0 {
+	head, _, found := strings.Cut(trimmed, "=")
+	if !found {
 		return "", "", false
 	}
-	head := strings.Fields(trimmed[:eq])
-	if len(head) < 2 {
+	fields := strings.Fields(head)
+	if len(fields) < 2 {
 		return "", "", false
 	}
-	typ = strings.Join(head[:len(head)-1], " ")
-	name = head[len(head)-1]
-	return name, typ, true
+	if len(fields) == 2 {
+		return fields[1], fields[0], true
+	}
+	return fields[len(fields)-1], strings.Join(fields[:len(fields)-1], " "), true
 }
 
 // httpRule extracts the HTTP path of one google.api.http option line.
 func httpRule(line string) (string, bool) {
-	quoted := strings.Contains(line, `get: "/`)
-	if !quoted {
+	if !strings.Contains(line, `get: "/`) {
 		return "", false
 	}
 	start := strings.Index(line, `"/`)
-	end := strings.Index(line[start+1:], `"`)
-	if start < 0 || end < 0 {
+	if start < 0 {
 		return "", false
 	}
-	return line[start+1 : start+1+end], true
-}
-
-// lastRPCName finds the rpc name one option line belongs to, by scanning
-// backwards for the rpc declaration.
-func lastRPCName(lines []string, option string) string {
-	for i := len(lines) - 1; i >= 0; i-- {
-		if strings.HasPrefix(strings.TrimSpace(lines[i]), "rpc ") {
-			rpc, ok := ParseRPC(lines[i])
-			if ok {
-				return rpc.Name
-			}
-		}
+	rest := line[start+1:]
+	rule, _, ok := strings.Cut(rest, `"`)
+	if !ok {
+		return "", false
 	}
-	return ""
+	return rule, true
 }
 
 // ProtoFiles lists the *.proto files of one directory, sorted by name.
@@ -433,21 +444,24 @@ func settersFrom(request *message) string {
 	if request == nil {
 		return ""
 	}
-	setters := []string{}
+	var b strings.Builder
 	for _, field := range request.Fields {
 		if field.Type != "string" {
 			continue
 		}
-		argName := strings.ToLower(naming.GoFieldName(field.Name)[:1]) + naming.GoFieldName(field.Name)[1:]
-		setters = append(setters, naming.GoGetterName(field.Name)[3:]+": "+argName)
+		if b.Len() > 0 {
+			b.WriteString(", ")
+		}
+		b.WriteString(naming.GoGetterName(field.Name)[3:])
+		b.WriteString(": ")
+		b.WriteString(naming.LowerFirst(naming.GoFieldName(field.Name)))
 	}
-	return strings.Join(setters, ", ")
+	return b.String()
 }
 
 // ScanFileContent walks one proto file's content and reports its messages and
 // rpcs of every named service to the visitor.
 func ScanFileContent(content string, visit func(kind, name string, fields []Field, rpc RPC)) error {
-	lines := strings.Split(content, "\n")
 	var (
 		inBody   bool
 		bodyKind string
@@ -455,7 +469,7 @@ func ScanFileContent(content string, visit func(kind, name string, fields []Fiel
 		depth    int
 		pending  []Field
 	)
-	for _, raw := range lines {
+	for raw := range strings.SplitSeq(content, "\n") {
 		line := strings.TrimSpace(raw)
 		switch {
 		case strings.HasPrefix(line, "message "):

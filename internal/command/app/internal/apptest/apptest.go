@@ -11,6 +11,7 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -199,12 +200,7 @@ func (FakeAppCatalog) Components() []string {
 }
 
 func (FakeAppCatalog) Known(name string) (bool, error) {
-	for _, c := range fakeComponents {
-		if c == name {
-			return true, nil
-		}
-	}
-	return false, nil
+	return slices.Contains(fakeComponents, name), nil
 }
 
 func (FakeAppCatalog) Open(name string) (fs.FS, error) {

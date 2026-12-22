@@ -149,10 +149,19 @@ func (r *run) hasComponent(name string) bool {
 	return false
 }
 
-// fileExists reports whether the app-relative dst exists.
+// fileExists reports whether the app-relative dst exists, caching the result
+// for the planning phase so shared targets are stat-ed once.
 func (r *run) fileExists(dst string) bool {
+	if exists, ok := r.fileExistsCache[dst]; ok {
+		return exists
+	}
+	if r.fileExistsCache == nil {
+		r.fileExistsCache = make(map[string]bool, 8)
+	}
 	_, err := os.Stat(filepath.Join(r.root, filepath.FromSlash(filepath.Join(r.appDir, dst))))
-	return err == nil
+	exists := err == nil
+	r.fileExistsCache[dst] = exists
+	return exists
 }
 
 // readTarget returns the current bytes of an app-relative target file.

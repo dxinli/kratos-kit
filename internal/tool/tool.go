@@ -11,6 +11,7 @@ import (
 	"os/exec"
 	"path"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/dxinli/kratos-kit/internal/gomod"
@@ -131,7 +132,7 @@ func (r *execRunner) GenerateWire(req Request) error {
 	if err != nil {
 		return err
 	}
-	args := append(append([]string{}, wire[1:]...), "./cmd")
+	args := slices.Concat(wire[1:], []string{"./cmd"})
 	dir := filepath.Join(req.ProjectRoot, filepath.FromSlash(req.AppDir))
 	return r.run(dir, wire[0], args...)
 }
@@ -146,7 +147,7 @@ func (r *execRunner) GenerateSchema(req Request) error {
 	if err != nil {
 		return fmt.Errorf("sqlc is required to generate data code: %v", err)
 	}
-	args := append(append([]string{}, command[1:]...), "generate")
+	args := slices.Concat(command[1:], []string{"generate"})
 	dir := filepath.Join(req.ProjectRoot, filepath.FromSlash(req.AppDir))
 	return r.run(dir, command[0], args...)
 }

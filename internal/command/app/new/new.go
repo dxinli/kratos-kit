@@ -173,10 +173,14 @@ func generateArtifacts(runner tool.ToolRunner, req tool.Request) error {
 
 func selectedLayer(opts newOptions) (layer, error) {
 	selected := 0
-	for _, set := range []bool{opts.service, opts.admin, opts.iface} {
-		if set {
-			selected++
-		}
+	if opts.service {
+		selected++
+	}
+	if opts.admin {
+		selected++
+	}
+	if opts.iface {
+		selected++
 	}
 	if selected > 1 {
 		return "", fmt.Errorf("--service, --admin, and --interface are mutually exclusive")

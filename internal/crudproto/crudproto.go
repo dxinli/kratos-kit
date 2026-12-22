@@ -7,7 +7,7 @@ package crudproto
 import (
 	"fmt"
 	"path/filepath"
-	"sort"
+	"slices"
 	"strings"
 
 	"github.com/dxinli/kratos-kit/internal/naming"
@@ -44,21 +44,31 @@ func Render(appName, module string, repo bizrepo.Interface) (string, error) {
 	sorted := crudFieldOrder(fields)
 	pk := primaryProtoField(sorted)
 	plural := entity + "s"
+	entityLower := naming.LowerFirst(entity)
+	serviceName := ServiceName(entity)
 
 	var b strings.Builder
-	fmt.Fprintf(&b, "syntax = \"proto3\";\n\n")
-	fmt.Fprintf(&b, "package %s.v1;\n\n", naming.ProtoPkg(appName))
+	b.Grow(1024)
+	b.WriteString("syntax = \"proto3\";\n\npackage ")
+	b.WriteString(naming.ProtoPkg(appName))
+	b.WriteString(".v1;\n\n")
 	b.WriteString("import \"buf/validate/validate.proto\";\n")
 	if usesTimestamp(sorted) {
 		b.WriteString("import \"google/protobuf/timestamp.proto\";\n")
 	}
 	b.WriteString("import \"google/protobuf/field_mask.proto\";\n")
-	fmt.Fprintf(&b, "\noption go_package = \"%s/api/%s/v1;v1\";\n\n", module, appName)
+	b.WriteString("\noption go_package = \"")
+	b.WriteString(module)
+	b.WriteString("/api/")
+	b.WriteString(appName)
+	b.WriteString("/v1;v1\";\n\n")
 
 	fmt.Fprintf(&b, "// %s 是 %s 的标准 CRUD 契约：Create / Get / List / Update / Delete，\n", entity, entity)
 	fmt.Fprintf(&b, "// 每条 rpc 的 // repo: 注解指向 biz/repo.go 的 %s.%s，service 层按注解\n", repo.Name, crudRepoMethod(entity))
 	fmt.Fprintf(&b, "// 生成 service → usecase → Repo 调用链。\n")
-	fmt.Fprintf(&b, "service %s {\n", ServiceName(entity))
+	b.WriteString("service ")
+	b.WriteString(serviceName)
+	b.WriteString(" {\n")
 	for _, rpc := range crudRPCs(entity) {
 		fmt.Fprintf(&b, "  // repo: %s.%s\n", repo.Name, rpc.method)
 		fmt.Fprintf(&b, "  rpc %s(%s) returns (%s);\n", rpc.name, rpc.request, rpc.response)
@@ -77,10 +87,10 @@ func Render(appName, module string, repo bizrepo.Interface) (string, error) {
 
 	// Create: the request carries the entity; the response returns it.
 	fmt.Fprintf(&b, "message Create%sRequest {\n", entity)
-	fmt.Fprintf(&b, "  %s %s = 1 [(buf.validate.field).required = true];\n", entity, naming.LowerFirst(entity))
+	fmt.Fprintf(&b, "  %s %s = 1 [(buf.validate.field).required = true];\n", entity, entityLower)
 	b.WriteString("}\n\n")
 	fmt.Fprintf(&b, "message Create%sResponse {\n", entity)
-	fmt.Fprintf(&b, "  %s %s = 1;\n", entity, naming.LowerFirst(entity))
+	fmt.Fprintf(&b, "  %s %s = 1;\n", entity, entityLower)
 	b.WriteString("}\n\n")
 
 	// Get: the request carries the primary key.
@@ -88,7 +98,7 @@ func Render(appName, module string, repo bizrepo.Interface) (string, error) {
 	fmt.Fprintf(&b, "  %s %s = 1 [(buf.validate.field).required = true];\n", pk.Type, pk.Name)
 	b.WriteString("}\n\n")
 	fmt.Fprintf(&b, "message Get%sResponse {\n", entity)
-	fmt.Fprintf(&b, "  %s %s = 1;\n", entity, naming.LowerFirst(entity))
+	fmt.Fprintf(&b, "  %s %s = 1;\n", entity, entityLower)
 	b.WriteString("}\n\n")
 
 	// List: page_size + page_token, keyset by the primary key.
@@ -104,11 +114,11 @@ func Render(appName, module string, repo bizrepo.Interface) (string, error) {
 	// Update: the entity plus an update_mask; the service applies fieldmask
 	// semantics before the Update call.
 	fmt.Fprintf(&b, "message Update%sRequest {\n", entity)
-	fmt.Fprintf(&b, "  %s %s = 1 [(buf.validate.field).required = true];\n", entity, naming.LowerFirst(entity))
+	fmt.Fprintf(&b, "  %s %s = 1 [(buf.validate.field).required = true];\n", entity, entityLower)
 	b.WriteString("  google.protobuf.FieldMask update_mask = 2;\n")
 	b.WriteString("}\n\n")
 	fmt.Fprintf(&b, "message Update%sResponse {\n", entity)
-	fmt.Fprintf(&b, "  %s %s = 1;\n", entity, naming.LowerFirst(entity))
+	fmt.Fprintf(&b, "  %s %s = 1;\n", entity, entityLower)
 	b.WriteString("}\n\n")
 
 	// Delete: the request carries the primary key only.
@@ -137,14 +147,17 @@ func crudRepoMethod(_ string) string { return "FindByID" }
 // crudFieldOrder orders one entity's proto fields: the primary key first
 // (field number 1 by convention), the rest sorted for stable numbers.
 func crudFieldOrder(fields []proto.Field) []proto.Field {
-	out := append([]proto.Field(nil), fields...)
+	out := slices.Clone(fields)
 	pk := primaryProtoField(out)
-	sort.SliceStable(out, func(i, j int) bool { return out[i].Name < out[j].Name })
+	slices.SortStableFunc(out, func(a, b proto.Field) int { return strings.Compare(a.Name, b.Name) })
 	if len(out) > 1 && out[0].Name != pk.Name {
 		for i, field := range out {
 			if field.Name == pk.Name {
-				out = append([]proto.Field{field}, append(out[:i], out[i+1:]...)...)
-				break
+				ordered := make([]proto.Field, 0, len(out))
+				ordered = append(ordered, field)
+				ordered = append(ordered, out[:i]...)
+				ordered = append(ordered, out[i+1:]...)
+				return ordered
 			}
 		}
 	}
@@ -154,9 +167,9 @@ func crudFieldOrder(fields []proto.Field) []proto.Field {
 // entityProtoType maps one biz Go field type to its proto type; ok is false
 // for types kit cannot render into a proto field.
 func entityProtoType(goType string) (string, bool) {
-	switch strings.TrimSpace(goType) {
+	switch typ := strings.TrimSpace(goType); typ {
 	case "string", "int32", "int64", "bool", "uint32", "uint64", "float32", "float64", "int":
-		return strings.TrimSpace(goType), true
+		return typ, true
 	case "*string":
 		return "string", true
 	case "*bool":
@@ -180,8 +193,9 @@ func primaryProtoField(fields []proto.Field) proto.Field {
 			return field
 		}
 	}
+	base := entityBase(fields) + "_id"
 	for _, field := range fields {
-		if field.Name == entityBase(fields)+"_id" {
+		if field.Name == base {
 			return field
 		}
 	}
@@ -194,8 +208,8 @@ func entityBase(fields []proto.Field) string {
 		return ""
 	}
 	name := fields[0].Name
-	if idx := strings.Index(name, "_"); idx >= 0 {
-		return name[:idx]
+	if base, _, ok := strings.Cut(name, "_"); ok {
+		return base
 	}
 	return name
 }

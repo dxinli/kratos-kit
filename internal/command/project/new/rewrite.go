@@ -6,7 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
-	"sort"
+	"slices"
 	"strings"
 	"unicode/utf8"
 
@@ -21,8 +21,6 @@ type projectIdentity struct {
 	name      string
 	envPrefix string
 }
-
-var versionSuffixRE = regexp.MustCompile(`^v[0-9]+$`)
 
 // readSourceIdentity derives the source identity from the layout root go.mod.
 // It runs before any file is written so a missing or unreadable go.mod aborts
@@ -58,12 +56,30 @@ func readSourceIdentity(layoutRoot string) (projectIdentity, error) {
 // sourceProjectName returns the final path element of a module path, skipping a
 // trailing major-version suffix such as /v2.
 func sourceProjectName(modulePath string) string {
-	parts := strings.Split(modulePath, "/")
-	last := parts[len(parts)-1]
-	if len(parts) > 1 && versionSuffixRE.MatchString(last) {
-		last = parts[len(parts)-2]
+	slash := strings.LastIndexByte(modulePath, '/')
+	if slash < 0 {
+		return modulePath
+	}
+	last := modulePath[slash+1:]
+	if isVersionSuffix(last) {
+		prevSlash := strings.LastIndexByte(modulePath[:slash], '/')
+		return modulePath[prevSlash+1 : slash]
 	}
 	return last
+}
+
+// isVersionSuffix reports whether s is a major-version path segment such as
+// "v2".
+func isVersionSuffix(s string) bool {
+	if len(s) < 2 || s[0] != 'v' {
+		return false
+	}
+	for i := 1; i < len(s); i++ {
+		if s[i] < '0' || s[i] > '9' {
+			return false
+		}
+	}
+	return true
 }
 
 type textReplacement struct {
@@ -96,6 +112,9 @@ type identityRewriter struct {
 	sourceName   string
 	targetName   string
 	rewriteBare  bool
+	// starts marks the bytes that can begin a replacement token (or an inline
+	// code span), so ordinary bytes skip the token loop entirely.
+	starts [256]bool
 }
 
 func newIdentityRewriter(source, target projectIdentity) *identityRewriter {
@@ -126,65 +145,91 @@ func newIdentityRewriter(source, target projectIdentity) *identityRewriter {
 	}
 	// Longest token first, so overlapping derived forms match their most
 	// specific spelling (for example "@name/" before "name/").
-	sort.SliceStable(replacements, func(i, j int) bool {
-		return len(replacements[i].old) > len(replacements[j].old)
+	slices.SortStableFunc(replacements, func(a, b textReplacement) int {
+		return len(b.old) - len(a.old)
 	})
-	return &identityRewriter{
+	rewriteBare := source.name != target.name
+	r := &identityRewriter{
 		replacements: replacements,
 		sourceName:   source.name,
 		targetName:   target.name,
-		rewriteBare:  source.name != target.name,
+		rewriteBare:  rewriteBare,
 	}
+	for _, replacement := range replacements {
+		r.starts[replacement.old[0]] = true
+	}
+	if rewriteBare {
+		r.starts['`'] = true
+	}
+	return r
 }
 
-// rewrite returns the rewritten content and whether anything changed.
+// rewrite returns the rewritten content and whether anything changed. The
+// output buffer is allocated only when the first replacement matches, so
+// files with no identity tokens are returned untouched and copied zero times.
 func (r *identityRewriter) rewrite(data []byte) ([]byte, bool) {
 	if len(r.replacements) == 0 && !r.rewriteBare {
 		return data, false
 	}
-	out := make([]byte, 0, len(data))
+	var out []byte
+	last := 0
+	emit := func(at, consumed int, replacement []byte) {
+		if out == nil {
+			out = make([]byte, 0, len(data)+len(replacement)-consumed)
+			out = append(out, data[:at]...)
+		} else {
+			out = append(out, data[last:at]...)
+		}
+		out = append(out, replacement...)
+		last = at + consumed
+	}
 	i := 0
 	lineStart := true
 	for i < len(data) {
-		if lineStart && r.rewriteBare {
+		if lineStart && r.rewriteBare && (data[i] == '#' || data[i] == ' ') {
 			if consumed, replacement, ok := r.matchATXHeading(data, i); ok {
-				out = append(out, replacement...)
+				emit(i, consumed, replacement)
 				i += consumed
 				lineStart = false
 				continue
 			}
-		}
-		if r.rewriteBare && data[i] == '`' {
-			if consumed, replacement, ok := r.matchInlineCode(data, i); ok {
-				out = append(out, replacement...)
-				i += consumed
-				lineStart = false
-				continue
-			}
-		}
-		matched := false
-		for _, replacement := range r.replacements {
-			if len(data)-i < len(replacement.old) || !bytes.HasPrefix(data[i:], replacement.old) {
-				continue
-			}
-			if replacement.leftBoundary && i > 0 && isIdentifierByte(data[i-1]) {
-				continue
-			}
-			out = append(out, replacement.new...)
-			i += len(replacement.old)
-			lineStart = false
-			matched = true
-			break
-		}
-		if matched {
-			continue
 		}
 		b := data[i]
-		out = append(out, b)
+		if r.rewriteBare && b == '`' {
+			if consumed, replacement, ok := r.matchInlineCode(data, i); ok {
+				emit(i, consumed, replacement)
+				i += consumed
+				lineStart = false
+				continue
+			}
+		}
+		if r.starts[b] {
+			matched := false
+			for _, replacement := range r.replacements {
+				if replacement.old[0] != b || len(data)-i < len(replacement.old) || !bytes.HasPrefix(data[i:], replacement.old) {
+					continue
+				}
+				if replacement.leftBoundary && i > 0 && isIdentifierByte(data[i-1]) {
+					continue
+				}
+				emit(i, len(replacement.old), replacement.new)
+				i += len(replacement.old)
+				lineStart = false
+				matched = true
+				break
+			}
+			if matched {
+				continue
+			}
+		}
 		i++
 		lineStart = b == '\n'
 	}
-	return out, !bytes.Equal(out, data)
+	if out == nil {
+		return data, false
+	}
+	out = append(out, data[last:]...)
+	return out, true
 }
 
 // atxHeadingRE splits an ATX heading line into its marker, heading text, and

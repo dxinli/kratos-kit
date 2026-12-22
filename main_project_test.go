@@ -60,7 +60,7 @@ func TestExecuteWithProjectInitRefusesExistingRegistry(t *testing.T) {
 	writeMainFixture(t, root, "app/service/fulfillment/configs/config.yaml", "server:\n  grpc:\n    address: \"127.0.0.1:9004\"\n")
 	t.Chdir(root)
 
-	for i := 0; i < 2; i++ {
+	for i := range 2 {
 		var stdout, stderr strings.Builder
 		code := executeWith([]string{"project", "init"}, &stdout, &stderr, NewDeps())
 		if i == 0 && code != 0 {

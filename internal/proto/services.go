@@ -20,7 +20,7 @@ func ServiceNames(dir string) (map[string]bool, error) {
 		if err != nil {
 			return nil, fmt.Errorf("read %s: %w", file, err)
 		}
-		for _, raw := range strings.Split(string(data), "\n") {
+		for raw := range strings.SplitSeq(string(data), "\n") {
 			line := strings.TrimSpace(raw)
 			if !strings.HasPrefix(line, "service ") {
 				continue

@@ -1,10 +1,11 @@
 package component
 
 import (
+	"bytes"
 	"fmt"
 	"io/fs"
 	"path"
-	"sort"
+	"slices"
 	"strings"
 
 	"github.com/BurntSushi/toml"
@@ -81,7 +82,7 @@ func (s Seam) AppliesTo(layer string) bool {
 	if len(s.Layers) == 0 {
 		return true
 	}
-	return contains(s.Layers, layer)
+	return slices.Contains(s.Layers, layer)
 }
 
 // Manifest is the parsed component.toml of one component. Fields with
@@ -116,7 +117,7 @@ type Manifest struct {
 // explicitly empty one decode identically.
 func ParseManifest(data []byte) (Manifest, error) {
 	var m Manifest
-	md, err := toml.Decode(string(data), &m)
+	md, err := toml.NewDecoder(bytes.NewReader(data)).Decode(&m)
 	if err != nil {
 		return Manifest{}, fmt.Errorf("parse component.toml: %w", err)
 	}
@@ -157,7 +158,7 @@ func manifestUndecoded(md toml.MetaData) []string {
 	for _, k := range md.Undecoded() {
 		keys = append(keys, k.String())
 	}
-	sort.Strings(keys)
+	slices.Sort(keys)
 	return keys
 }
 
@@ -170,14 +171,14 @@ func (m Manifest) validateShape() error {
 	if strings.TrimSpace(m.Name) == "" {
 		return fmt.Errorf("component manifest has no name")
 	}
-	if !contains(ValidCategories, m.Category) {
+	if !slices.Contains(ValidCategories, m.Category) {
 		return fmt.Errorf("component %q has invalid category %q, want one of %s", m.Name, m.Category, strings.Join(ValidCategories, ", "))
 	}
 	if len(m.Layers) == 0 {
 		return fmt.Errorf("component %q has no layers", m.Name)
 	}
 	for _, layer := range m.Layers {
-		if !contains(ValidLayers, layer) {
+		if !slices.Contains(ValidLayers, layer) {
 			return fmt.Errorf("component %q has invalid layer %q, want one of %s", m.Name, layer, strings.Join(ValidLayers, ", "))
 		}
 	}
@@ -260,10 +261,10 @@ func (m Manifest) validatePaths() error {
 			return fmt.Errorf("component %q seam %q has no template", m.Name, seam.Target)
 		}
 		for _, layer := range seam.Layers {
-			if !contains(ValidLayers, layer) {
+			if !slices.Contains(ValidLayers, layer) {
 				return fmt.Errorf("component %q seam %q has invalid layer %q, want one of %s", m.Name, seam.Target, layer, strings.Join(ValidLayers, ", "))
 			}
-			if !contains(m.Layers, layer) {
+			if !slices.Contains(m.Layers, layer) {
 				return fmt.Errorf("component %q seam %q declares layer %q outside the component layers %s", m.Name, seam.Target, layer, strings.Join(m.Layers, ", "))
 			}
 		}
@@ -279,7 +280,7 @@ func checkRelativePath(component, what, p string) error {
 	if strings.HasPrefix(p, "/") || strings.HasPrefix(p, "\\") {
 		return fmt.Errorf("component %q %s %q is absolute, want app-relative", component, what, p)
 	}
-	for _, seg := range strings.Split(p, "/") {
+	for seg := range strings.SplitSeq(p, "/") {
 		if seg == ".." {
 			return fmt.Errorf("component %q %s %q escapes the app directory", component, what, p)
 		}
@@ -318,16 +319,6 @@ func (m Manifest) Validate(dir string) error {
 	return nil
 }
 
-// contains reports whether list holds s.
-func contains(list []string, s string) bool {
-	for _, item := range list {
-		if item == s {
-			return true
-		}
-	}
-	return false
-}
-
 // Service is the manifest-aware catalog service: it loads every
 // component.toml under a catalog root, validates the whole set (including
 // requires resolution and field-number conflicts), and exposes lookup by
@@ -335,8 +326,9 @@ func contains(list []string, s string) bool {
 // themselves, so one service is the whole seam install and list commands
 // need.
 type Service struct {
-	vfs     fs.FS
-	manifes map[string]Manifest
+	vfs       fs.FS
+	manifests map[string]Manifest
+	names     []string
 }
 
 // LoadCatalog loads and validates every component.toml under fsys, which is
@@ -344,7 +336,7 @@ type Service struct {
 // invalid manifest rejects the whole catalog, so a command never serves a
 // half-broken set.
 func LoadCatalog(fsys fs.FS) (*Service, error) {
-	s := &Service{vfs: fsys, manifes: make(map[string]Manifest)}
+	s := &Service{vfs: fsys, manifests: make(map[string]Manifest)}
 	entries, err := fs.ReadDir(fsys, ".")
 	if err != nil {
 		return nil, fmt.Errorf("read component catalog: %w", err)
@@ -364,7 +356,7 @@ func LoadCatalog(fsys fs.FS) (*Service, error) {
 		if err := m.Validate(entry.Name()); err != nil {
 			return nil, fmt.Errorf("load component %q: %w", entry.Name(), err)
 		}
-		s.manifes[m.Name] = m
+		s.manifests[m.Name] = m
 	}
 	if err := s.resolveRequires(); err != nil {
 		return nil, err
@@ -372,14 +364,19 @@ func LoadCatalog(fsys fs.FS) (*Service, error) {
 	if err := s.checkFieldNumbers(); err != nil {
 		return nil, err
 	}
+	s.names = make([]string, 0, len(s.manifests))
+	for name := range s.manifests {
+		s.names = append(s.names, name)
+	}
+	slices.Sort(s.names)
 	return s, nil
 }
 
 // resolveRequires checks every require names a component of the same catalog.
 func (s *Service) resolveRequires() error {
-	for name, m := range s.manifes {
+	for name, m := range s.manifests {
 		for _, req := range m.Requires {
-			if _, ok := s.manifes[req]; !ok {
+			if _, ok := s.manifests[req]; !ok {
 				return fmt.Errorf("component %q requires %q which is not in the component catalog", name, req)
 			}
 		}
@@ -391,7 +388,7 @@ func (s *Service) resolveRequires() error {
 // inside one shared config message.
 func (s *Service) checkFieldNumbers() error {
 	claimed := make(map[string]map[int]string) // message -> number -> component
-	for _, m := range s.manifes {
+	for _, m := range s.manifests {
 		for _, field := range m.ProtoFields {
 			owners, ok := claimed[field.Message]
 			if !ok {
@@ -409,21 +406,16 @@ func (s *Service) checkFieldNumbers() error {
 
 // Available returns every component of the catalog, sorted by name.
 func (s *Service) Available() []Manifest {
-	names := make([]string, 0, len(s.manifes))
-	for name := range s.manifes {
-		names = append(names, name)
-	}
-	sort.Strings(names)
-	out := make([]Manifest, 0, len(names))
-	for _, name := range names {
-		out = append(out, s.manifes[name])
+	out := make([]Manifest, 0, len(s.names))
+	for _, name := range s.names {
+		out = append(out, s.manifests[name])
 	}
 	return out
 }
 
 // Manifest returns the manifest of the named component.
 func (s *Service) Manifest(name string) (Manifest, error) {
-	m, ok := s.manifes[name]
+	m, ok := s.manifests[name]
 	if !ok {
 		return Manifest{}, fmt.Errorf("component %q is not in the component catalog", name)
 	}
@@ -432,33 +424,23 @@ func (s *Service) Manifest(name string) (Manifest, error) {
 
 // Known reports whether the catalog provides the named component.
 func (s *Service) Known(name string) (bool, error) {
-	_, ok := s.manifes[name]
+	_, ok := s.manifests[name]
 	return ok, nil
 }
 
 // Components returns the sorted names of the components the catalog
 // provides.
 func (s *Service) Components() []string {
-	names := make([]string, 0, len(s.manifes))
-	for name := range s.manifes {
-		names = append(names, name)
-	}
-	sort.Strings(names)
-	return names
+	return slices.Clone(s.names)
 }
 
 // Open returns the embedded filesystem of one component directory, rooted
 // at that directory, reporting a descriptive error for an unknown name.
 func (s *Service) Open(name string) (fs.FS, error) {
-	if name == "" {
-		return nil, fmt.Errorf("component name is required")
+	if err := validateComponentName(name); err != nil {
+		return nil, err
 	}
-	for _, part := range strings.Split(name, "/") {
-		if part == "." || part == ".." || strings.ContainsAny(part, `/\`) {
-			return nil, fmt.Errorf("invalid component name %q", name)
-		}
-	}
-	if _, ok := s.manifes[name]; !ok {
+	if _, ok := s.manifests[name]; !ok {
 		return nil, fmt.Errorf("unknown component %q", name)
 	}
 	return fs.Sub(s.vfs, name)
