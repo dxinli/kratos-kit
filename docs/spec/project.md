@@ -111,3 +111,6 @@ kratos-kit project new <dir>
 - 组件先留空；用户之后用 `app component add --adopt` 登记已有安装。
 - 元数据已存在时报错。
 - `--reconcile`：仅用于元数据已存在的项目，补扫 `app/<layer>/*` 并追加缺失的 app 条目；保留 project 条目和已有 app/组件条目（含可选 preset 字段），不更新端口/image，不猜组件，不删除条目；与 `--layout` / `--ref` 互斥；没有缺失条目时不写文件；app 同名但层不同时报错。
+### 实现澄清（#72）
+
+- 初始文档渲染由共享 `internal/docs` 渲染器完成，与 `docs render` 共用内容合成：`project new`（含无 preset/blueprint 的 legacy 流程）在骨架/应用/组件之后写入完成态受管文档并替换骨架中的 layout 文档副本；目标预置的 `blueprint.toml`、`docs/adr/*.md` 与已存在受管路径按 `skip-existing` 保留（例如预置的 `docs/adr/README.md`）。legacy 流程保持原命令行参数与摘要输出语义，执行 Skeleton + 初始文档渲染（核心规则、无应用、TODO/空文档）。文档步骤先在内存完成全部渲染，写盘前快照受影响的文档路径，失败回滚且保留已完成的前述步骤。`docs` 计划动作与 `--resume` 判定使用 `internal/docs.ManagedPaths`（#72 阶段不含规则包路径，#74 恢复）：`--resume` 时仅当全部受管文件存在且为完成态（首行带所有权头，或预置消费者 `docs/adr/*.md` 与 layout 源不同）才标记 `docs:render` 为 satisfied；骨架里的 layout 副本没有所有权头，视为未完成并标记 `create` 以由初始渲染器替换，缺失文件 `create`，已完成的消费者编辑文件 `skip-existing`。

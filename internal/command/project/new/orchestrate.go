@@ -120,7 +120,7 @@ func runOrchestrated(ctx *runContext, opts newOptions, runner tool.ToolRunner, c
 		return err
 	}
 	orch.steps = steps
-	orch.docsPlan = computeDocsActions(ctx.target, docs.ManagedPaths(orch.packs))
+	orch.docsPlan = computeDocsActions(ctx.target, docs.ManagedPaths(orch.packs), ctx.source.Root(), opts.resume)
 
 	if needsToolPreflight(orch.steps) {
 		if runner == nil {
@@ -234,7 +234,11 @@ func buildProjectFields(target string, source *layout.Source, name string, prese
 		if err != nil {
 			return meta.Project{}, fmt.Errorf("preset path %s: %v", presetResult.Source.Value, err)
 		}
-		project.Preset = filepath.ToSlash(rel)
+		presetPath := filepath.ToSlash(rel)
+		if presetPath == "default" || presetPath == "minimal" {
+			presetPath = "./" + presetPath
+		}
+		project.Preset = presetPath
 	case "git":
 		project.Preset = presetResult.Source.Value
 		project.PresetRef = presetResult.Source.Ref
@@ -360,7 +364,7 @@ func buildOrchestrationSteps(o *orchestration, rec *meta.Record) ([]blueprint.St
 	}
 	files := docs.ManagedPaths(o.packs)
 	docsStatus := "pending"
-	if o.opts.resume && allManagedFilesPresent(o.ctx.target, files) {
+	if o.opts.resume && docsReady(o.ctx.target, files, o.ctx.source.Root()) {
 		docsStatus = "satisfied"
 	}
 	steps = append(steps, blueprint.Step{ID: "docs:render", Kind: "docs_render", Files: files, Status: docsStatus})
@@ -483,22 +487,16 @@ func componentsInstalled(root string, app meta.App, closure []string, catalog co
 	return true, nil
 }
 
-func allManagedFilesPresent(root string, files []string) bool {
-	for _, rel := range files {
-		info, err := os.Stat(filepath.Join(root, filepath.FromSlash(rel)))
-		if err != nil || !info.Mode().IsRegular() {
-			return false
-		}
-	}
-	return true
-}
-
-func computeDocsActions(target string, files []string) []docsAction {
+func computeDocsActions(target string, files []string, layoutRoot string, resume bool) []docsAction {
 	out := make([]docsAction, 0, len(files))
 	for _, rel := range files {
 		action := "create"
 		if info, err := os.Stat(filepath.Join(target, filepath.FromSlash(rel))); err == nil && !info.IsDir() {
-			action = "skip-existing"
+			if resume {
+				action = docsActionForResume(target, rel, layoutRoot)
+			} else {
+				action = "skip-existing"
+			}
 		}
 		out = append(out, docsAction{Path: rel, Action: action})
 	}

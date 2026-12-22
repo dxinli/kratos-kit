@@ -7,13 +7,15 @@ import (
 	"path/filepath"
 	"strings"
 
+	"github.com/dxinli/kratos-kit/internal/component"
+	"github.com/dxinli/kratos-kit/internal/docs"
 	"github.com/dxinli/kratos-kit/internal/layout"
 	"github.com/dxinli/kratos-kit/internal/meta"
 )
 
 // runLegacy preserves the original project new skeleton flow used when neither
 // preset/blueprint orchestration nor the new planning flags are requested.
-func runLegacy(ctx *runContext, stdout, stderr io.Writer) error {
+func runLegacy(ctx *runContext, catalog component.Catalog, stdout, stderr io.Writer) error {
 	if err := validateTarget(ctx.target, ctx.source.Root()); err != nil {
 		return err
 	}
@@ -37,12 +39,31 @@ func runLegacy(ctx *runContext, stdout, stderr io.Writer) error {
 		return err
 	}
 
-	// Metadata is written last, after the skeleton is in place: kit is the
-	// sole writer of kratos-kit.toml, and a failed run leaves no registry.
+	// Initial managed documentation is rendered as part of legacy creation:
+	// core rules and empty/ TODO documents, replacing legacy layout copies.
 	project, err := newProjectRecord(ctx.target, ctx.source, ctx.targetIdentity.name)
 	if err != nil {
 		return err
 	}
+	docsPaths := docs.ManagedPaths(nil)
+	actions := make([]docsAction, 0, len(docsPaths))
+	for _, rel := range docsPaths {
+		actions = append(actions, docsAction{Path: rel, Action: "create"})
+	}
+	if err := runInitialDocs(docsRenderInput{
+		ProjectRoot: ctx.target,
+		Module:      ctx.targetIdentity.module,
+		Project:     project,
+		Packs:       []string{},
+		Actions:     actions,
+		Catalog:     catalog,
+		LayoutRoot:  ctx.source.Root(),
+	}); err != nil {
+		return err
+	}
+
+	// Metadata is written last, after the skeleton and docs are in place: kit
+	// is the sole writer of kratos-kit.toml, and a failed run leaves no registry.
 	if err := meta.WriteFile(meta.ProjectRoot(ctx.target), meta.Record{
 		Schema:  meta.Schema,
 		Project: project,
