@@ -349,10 +349,9 @@ func expectedManagedDocs(packs []string) []string {
 		"docs/spec/architecture.md",
 		"docs/spec/project-management.md",
 	}
-	_ = packs
-	// Ticket #72 renders core rules only: capability rule pack files are
-	// restored by #74 together with internal/rulepack assets. Keep the literal
-	// expectation sorted the same way docs-render.md orders managed paths.
+	for _, pack := range packs {
+		paths = append(paths, "docs/agents/rules/packs/"+pack+".md")
+	}
 	sortStrings(paths)
 	return paths
 }

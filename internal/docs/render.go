@@ -5,6 +5,7 @@ import (
 	"embed"
 	"fmt"
 	"io/fs"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -32,7 +33,7 @@ const (
 
 const fallbackADRReadme = `# ADR
 
-项目决策记录：记录难以回退的架构/工程决策及取舍，按需新增；触发条件、格式与状态见
+项目决策记录：记录难以回退的架构/工程决策及取舍，需要时新增；触发条件、格式与状态见
 ` + "`docs/agents/rules/adr.md`" + `。
 
 正式 ADR 命名为 ` + "`docs/adr/<4 位数字>-<slug>.md`" + `，首行提供最小 YAML frontmatter，
@@ -62,12 +63,6 @@ func Render(input Input) ([]RenderedFile, error) {
 	sources := &layoutSources{root: input.LayoutRoot}
 	defer sources.cleanup()
 
-	installed := map[string]bool{}
-	for _, app := range input.Apps {
-		for _, comp := range app.Components {
-			installed[comp.Name] = true
-		}
-	}
 	manifestCache := map[string]component.Manifest{}
 	manifestFor := func(name string) (component.Manifest, bool) {
 		if cached, ok := manifestCache[name]; ok {
@@ -96,13 +91,14 @@ func Render(input Input) ([]RenderedFile, error) {
 	}
 
 	apps := orderMetadataApps(input.Apps)
+	policies := effectivePolicies(input)
 	model := TemplateModel{
 		ProjectName:   input.Project.Name,
 		Module:        input.Module,
 		Blueprint:     input.Relations.Present,
 		Applications:  make([]TemplateApp, 0, len(apps)),
 		Packs:         sortPacks(input.Packs),
-		Policies:      templatePolicies(input),
+		Policies:      templatePolicies(policies),
 		DataOwnership: templateDataOwnership(input.Relations, apps),
 	}
 	if model.ProjectName == "" {
@@ -270,17 +266,25 @@ func Render(input Input) ([]RenderedFile, error) {
 	if !ok {
 		adrTemplateRaw = fallbackADRTemplate
 	}
-	model.CodingRules = filterRuleDoc("coding", codingRaw, installed)
-	model.EngineeringRules = filterRuleDoc("engineering", engineeringRaw, installed)
-	model.ADRRules = filterRuleDoc("adr", adrRuleRaw, installed)
-	model.ADRReadme = sanitizeSource(adrReadmeRaw)
-	model.ADRTemplate = sanitizeSource(adrTemplateRaw)
+	model.CodingRules = NormalizeContent(codingRaw)
+	model.EngineeringRules = NormalizeContent(engineeringRaw)
+	model.ADRRules = NormalizeContent(adrRuleRaw)
+	model.ADRReadme = NormalizeContent(adrReadmeRaw)
+	model.ADRTemplate = NormalizeContent(adrTemplateRaw)
 
-	contents := make(map[string]string, len(managedBase))
+	activePacks := model.Packs
+	paths := ManagedPaths(activePacks)
+	contents := make(map[string]string, len(paths))
+	for _, pack := range activePacks {
+		body, err := rulepack.Render(pack, policies)
+		if err != nil {
+			return nil, &RenderError{Code: "render_failed", Message: fmt.Sprintf("render rule pack %s: %v", pack, err), Err: err}
+		}
+		contents[PackPath(pack)] = body
+	}
 	builtin := map[string]string{
 		"docs/spec/project-management.md": "templates/project-management.md.tmpl",
 		"README.md":                       "templates/readme.md.tmpl",
-		"AGENTS.md":                       "templates/agents.md.tmpl",
 		"CLAUDE.md":                       "templates/claude.md.tmpl",
 		"GLOSSARY.md":                     "templates/glossary.md.tmpl",
 		"docs/spec/README.md":             "templates/spec-readme.md.tmpl",
@@ -296,8 +300,17 @@ func Render(input Input) ([]RenderedFile, error) {
 		customArch = true
 	}
 
-	for _, rel := range managedBase {
+	for _, rel := range paths {
+		if _, ok := contents[rel]; ok {
+			continue
+		}
 		switch rel {
+		case "AGENTS.md":
+			body, err := renderAgentsDocument(sources, activePacks)
+			if err != nil {
+				return nil, &RenderError{Code: "render_failed", Message: fmt.Sprintf("render AGENTS.md: %v", err), Err: err}
+			}
+			contents[rel] = body
 		case "docs/agents/rules/coding.md":
 			contents[rel] = model.CodingRules
 		case "docs/agents/rules/engineering.md":
@@ -334,7 +347,6 @@ func Render(input Input) ([]RenderedFile, error) {
 		}
 	}
 
-	paths := SortPaths(managedBase)
 	files := make([]RenderedFile, 0, len(paths))
 	for _, rel := range paths {
 		files = append(files, RenderedFile{Path: rel, Content: finishDocument(contents[rel])})
@@ -396,6 +408,57 @@ func (s *layoutSources) readOptional(rel string) (string, bool, error) {
 		return "", false, err
 	}
 	return string(data), true, nil
+}
+
+const (
+	rulePackIndexMarker  = "<!-- kratos-kit:rule-packs-index -->"
+	rulePackRoutesMarker = "<!-- kratos-kit:rule-pack-routes -->"
+)
+
+// renderAgentsDocument renders the core AGENTS.md routing source and replaces
+// its rule pack insertion markers with only the active capability packs. A
+// layout source without markers (older external layouts) falls back to the
+// embedded core routing template.
+func renderAgentsDocument(sources *layoutSources, packs []string) (string, error) {
+	source, ok, err := sources.readOptional("AGENTS.md")
+	if err != nil {
+		return "", err
+	}
+	if !ok || !strings.Contains(source, rulePackIndexMarker) || !strings.Contains(source, rulePackRoutesMarker) {
+		data, err := fs.ReadFile(templateFS, "templates/agents.md.tmpl")
+		if err != nil {
+			return "", err
+		}
+		source = string(data)
+	}
+	if !strings.Contains(source, rulePackIndexMarker) || !strings.Contains(source, rulePackRoutesMarker) {
+		return "", fmt.Errorf("AGENTS.md source is missing rule pack insertion markers")
+	}
+	indexLines := make([]string, 0, len(packs))
+	routeLines := make([]string, 0, len(packs))
+	for _, pack := range packs {
+		meta, ok := rulepack.Meta(pack)
+		if !ok {
+			return "", fmt.Errorf("unknown capability rule pack %q", pack)
+		}
+		indexLines = append(indexLines, fmt.Sprintf("- %s：@docs/agents/rules/packs/%s.md", meta.Task, pack))
+		routeLines = append(routeLines, fmt.Sprintf("| %s | `%s` |", meta.Task, pack))
+	}
+	source = strings.ReplaceAll(source, "\r\n", "\n")
+	source = strings.ReplaceAll(source, "\r", "\n")
+	lines := strings.Split(source, "\n")
+	out := make([]string, 0, len(lines)+len(indexLines)+len(routeLines))
+	for _, line := range lines {
+		switch strings.TrimSpace(line) {
+		case rulePackIndexMarker:
+			out = append(out, indexLines...)
+		case rulePackRoutesMarker:
+			out = append(out, routeLines...)
+		default:
+			out = append(out, line)
+		}
+	}
+	return strings.Join(out, "\n"), nil
 }
 
 func renderEmbeddedTemplate(name string, model TemplateModel) (string, error) {
@@ -643,11 +706,16 @@ func componentSummary(apps []meta.App, manifestFor func(string) (component.Manif
 	return out
 }
 
-func templatePolicies(input Input) []TemplatePolicy {
-	policies := input.Relations.Policies
-	if policies == nil && input.Preset != nil {
-		policies = input.Preset.Policies
+func effectivePolicies(input Input) map[string]any {
+	policies := map[string]any{}
+	if input.Preset != nil {
+		maps.Copy(policies, input.Preset.Policies)
 	}
+	maps.Copy(policies, input.Relations.Policies)
+	return policies
+}
+
+func templatePolicies(policies map[string]any) []TemplatePolicy {
 	if len(policies) == 0 {
 		return []TemplatePolicy{}
 	}

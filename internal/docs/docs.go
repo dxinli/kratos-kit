@@ -33,23 +33,14 @@ var managedBase = []string{
 	"docs/spec/project-management.md",
 }
 
-// packAssetsAvailable is the hook for the capability rule pack assets.
-// Ticket #74 adds internal/rulepack pack content and flips this to true;
-// until then pack outputs are omitted so plans and writes never reference
-// dangling files. ManagedPaths keeps its packs parameter so #74 can restore
-// the pack paths without changing callers.
-const packAssetsAvailable = false
-
 // ManagedPaths returns the deterministic, sorted list of managed render
 // outputs for the given active capability rule packs.
 func ManagedPaths(packs []string) []string {
 	active := rulepack.Sort(packs)
 	paths := make([]string, 0, len(managedBase)+len(active))
 	paths = append(paths, managedBase...)
-	if packAssetsAvailable {
-		for _, pack := range active {
-			paths = append(paths, PackPath(pack))
-		}
+	for _, pack := range active {
+		paths = append(paths, PackPath(pack))
 	}
 	slices.Sort(paths)
 	return paths

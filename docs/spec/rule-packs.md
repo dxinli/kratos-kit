@@ -29,7 +29,7 @@
 
 ## 能力规则包
 
-初始四个包，源位于 kit 内嵌资源（如 `internal/rulepack/<pack>/`），不含生产侧模板标记：
+初始四个包，源位于 kit 内嵌资源 `internal/rulepack/packs/<pack>.md`，不含生产侧模板标记：
 
 | 包名 | 规则前缀 | 内容（激活时生效） | 激活来源 |
 | --- | --- | --- | --- |
@@ -102,6 +102,11 @@
 | 当前激活规则合计（核心 + 所有激活包） | ≤ 48 KiB |
 
 超过预算时先删除重复内容或把跨任务通用约束提升/归纳到核心；不得通过压扁格式规避。预算调整需改动本 spec 与对应测试。
-## 实现澄清（#72）
+## 实现澄清（#74）
 
-- #72 先交付核心规则文档（`coding.md`、`engineering.md`、`adr.md`）、`AGENTS.md` 核心路由与任务→核心规则表、ADR README/模板。`internal/rulepack` 尚无包内容资产时，`internal/docs.ManagedPaths` 不输出 `docs/agents/rules/packs/<pack>.md`，`AGENTS.md` 不出现包路径/包行，架构文档只列激活包名称且不链接文件；核心规则渲染从 layout 源读取，在 #74 拆分前过滤非核心前缀与依赖未安装组件的条目，避免泄漏未激活包内容。激活包推导（元数据已安装组件 + 应用层 + preset `extra_packs`）已用于 `docs render --json` 与架构生效规则包列表；对残留已知包文件的 stale/`--force` 规则已实现。#74 负责包内容、layout 清理与核心规则拆分、激活包文件输出及 `AGENTS.md` 任务→包路由。
+- 能力规则包源位于 `internal/rulepack/packs/<pack>.md` 并通过 `//go:embed` 内嵌；`rulepack.Read(name)` 返回原始包源，`rulepack.Render(name, policies)` 替换 `{{policy:"<key>"}}` 并在缺少 key 或存在非法占位符时报错（不输出占位符）；`rulepack.Meta/AllMeta` 提供包前缀与 `AGENTS.md` 任务路由文本，`All/Sort/Derive` 保持规范顺序与校验。存储包正文只允许 `{{policy:"<key>"}}` 形式的占位符。
+- 核心规则源为 `layout/docs/agents/rules/{coding,engineering,adr}.md`；渲染直接读取 layout 源（缺失时回退内建 layout）并加所有权头，不再按规则前缀或已安装组件过滤。核心规则保留原前缀（`ARCH-`、`API-def/err/ver`、`CFG-`、`TEST-`、`MAKE-`、`TOOL-`、`CI-`、`ENV-`、`COLLAB-`、`ADR-`）；迁移到能力包的规则使用 `DATA-`、`MQ-`、`IFACE-`、`POLICY-` 前缀。
+- `layout/AGENTS.md` 与内置模板带两个渲染插入点 `<!-- kratos-kit:rule-packs-index -->`（约束列表中的激活包路径）与 `<!-- kratos-kit:rule-pack-routes -->`（任务→规则表的激活包行）；`docs.Render` 只替换为激活包内容（未激活时移除标记），最终输出不含标记；外部旧 layout 的 `AGENTS.md` 缺少标记时回退内置核心路由模板。
+- `internal/docs.ManagedPaths(packs)` 始终为每个激活包输出 `docs/agents/rules/packs/<pack>.md`；`blueprint plan`、`project new` 的 docs 计划与 `--resume` 判定、`docs render` 渲染与 stale 扫描共用同一激活包集合。`docs render` 为激活包写带所有权头的完成态文件，默认 `skip-existing`，`--force` 覆盖；策略值取解析后 preset 默认值叠加 blueprint `[policies]` 覆盖，缺 key 返回 `render_failed` 且在任何写入前失败。
+- `app component list`（无 `<app>`）的人类表格与 JSON 均包含 `rule_packs`（空列表为 `[]`），且不要求项目元数据或项目目录。
+- 测试覆盖：组件 `rule_packs` 合法性与映射完整性、无孤儿包、规则 ID 前缀/唯一性、策略占位符替换/覆盖/缺失报错、核心与包源及渲染结果的大小预算、AGENTS 路由一致性（激活包文件存在、无未激活包引用）与渲染 absence 断言。

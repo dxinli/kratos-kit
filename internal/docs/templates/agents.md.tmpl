@@ -29,10 +29,11 @@ Kratos 把应用分为五种 layer，应用按 `app/<layer>/<name>` 组织；项
 - 架构、目录与代码组织、kratos-kit 应用/组件/生成约束、API 契约、配置、测试约束：@docs/agents/rules/coding.md
 - Makefile、工具链、CI 门禁、环境文件与协作约束：@docs/agents/rules/engineering.md
 - 决策记录、ADR 触发条件、格式与状态：@docs/agents/rules/adr.md
+<!-- kratos-kit:rule-packs-index -->
 
 **设计与现状**
 
-- 架构设计基线、目录、请求链路、契约生成、配置、数据、部署：@docs/spec/architecture.md
+- 架构设计基线、目录、请求链路、契约生成、配置、部署：@docs/spec/architecture.md
 - 研发协作、环境与工具链、环境文件、生成物与元数据、质量门禁、文档维护：@docs/spec/project-management.md
 - 规格分层与项目补充约定：@docs/spec/README.md
 
@@ -47,6 +48,7 @@ Kratos 把应用分为五种 layer，应用按 `app/<layer>/<name>` 组织；项
 | 应用/组件/协议/配置/测试/错误模型/命名/依赖方向 | 核心 `coding.md` |
 | 构建/工具链/CI/环境/协作 | 核心 `engineering.md` |
 | 决策记录、ADR 触发与格式 | 核心 `adr.md` |
+<!-- kratos-kit:rule-pack-routes -->
 
 ## 常用命令
 
@@ -66,7 +68,7 @@ Kratos 把应用分为五种 layer，应用按 `app/<layer>/<name>` 组织；项
 - **规划 / 理解改动**：先读 `docs/spec/` 的设计，确定改动位置、影响范围与需同步的文档。
 - **实现**：对照 `docs/agents/rules/`；规则是规范性要求的唯一正文。
 - **冲突 / 历史**：查 `docs/adr/`；代码、Makefile、配置等是最终事实源，文档与事实源不一致时回修文档。
-- **增量 rule**：单条可判定断言 + 作用范围 + 真实存在的检查方式（若有）；保留已有编号（`API-*` 不重排），新条目按领域前缀编号；理由放设计文档或 ADR。
+- **增量 rule**：单条可判定断言 + 作用范围 + 真实存在的检查方式（存在时）；保留已有编号（`API-*` 不重排），新条目按领域前缀编号；理由放设计文档或 ADR。
 - **设计文档**：开头写“何时读 / 何时改”，陈述句写当前事实与设计，每节链接唯一事实源；不复制规则正文、工具版本号与完整命令清单。
 
 ## 本文件的维护
