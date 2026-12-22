@@ -1,0 +1,24 @@
+schema = 1
+name = "default"
+description = "推荐组合"
+extra_packs = ["api-policies"]
+
+[profiles.service]
+port = 9000
+components = ["postgres", "sqlc", "rocketmq"]
+
+[profiles.admin]
+port = 9000
+components = ["postgres", "sqlc", "rocketmq"]
+
+[profiles.interface]
+port = 8080
+components = ["redis", "grpc-client"]
+
+[policies]
+"api.page.default_size" = 20
+"api.page.max_size" = 100
+"api.export.sync_max_rows" = 50000
+"api.idempotency.ttl" = "24h"
+"api.batch.max_items" = 200
+"api.upload.temp_ttl" = "24h"

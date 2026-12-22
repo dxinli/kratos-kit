@@ -88,16 +88,17 @@ func TestEmbeddedCatalogManifestsAreValid(t *testing.T) {
 		layers     []string
 		requires   []string
 		generator  string
+		rulePacks  []string
 		fieldCount int
 	}{
-		"postgres":    {"data", []string{"service", "admin"}, nil, "", 1},
-		"sqlc":        {"codegen", []string{"service", "admin"}, []string{"postgres"}, "data", 0},
-		"redis":       {"data", []string{"service", "admin", "interface"}, nil, "", 1},
-		"rocketmq":    {"data", []string{"service", "admin"}, nil, "", 1},
-		"grpc-client": {"client", []string{"interface"}, nil, "", 1},
-		"auth":        {"contrib", []string{"service", "admin", "interface"}, nil, "", 1},
-		"logging":     {"contrib", []string{"service", "admin", "interface"}, nil, "", 0},
-		"tracing":     {"contrib", []string{"service", "admin", "interface"}, nil, "", 1},
+		"postgres":    {"data", []string{"service", "admin"}, nil, "", []string{"service-data"}, 1},
+		"sqlc":        {"codegen", []string{"service", "admin"}, []string{"postgres"}, "data", []string{"service-data"}, 0},
+		"redis":       {"data", []string{"service", "admin", "interface"}, nil, "", []string{"service-data"}, 1},
+		"rocketmq":    {"data", []string{"service", "admin"}, nil, "", []string{"messaging"}, 1},
+		"grpc-client": {"client", []string{"interface"}, nil, "", []string{"interface-client"}, 1},
+		"auth":        {"contrib", []string{"service", "admin", "interface"}, nil, "", nil, 1},
+		"logging":     {"contrib", []string{"service", "admin", "interface"}, nil, "", nil, 0},
+		"tracing":     {"contrib", []string{"service", "admin", "interface"}, nil, "", nil, 1},
 	}
 	for name, expect := range want {
 		m, err := catalog.Manifest(name)
@@ -115,6 +116,9 @@ func TestEmbeddedCatalogManifestsAreValid(t *testing.T) {
 		}
 		if m.Generator != expect.generator {
 			t.Errorf("%s generator = %q, want %q", name, m.Generator, expect.generator)
+		}
+		if !reflect.DeepEqual(m.RulePacks, expect.rulePacks) {
+			t.Errorf("%s rule_packs = %v, want %v", name, m.RulePacks, expect.rulePacks)
 		}
 		if m.Description == "" {
 			t.Errorf("%s has no description", name)

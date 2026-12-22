@@ -5,6 +5,7 @@ category = "data"
 layers = ["service", "admin", "interface"]
 requires = []
 description = "Redis integration: go-redis client assembly and the Data/Redis config message."
+rule_packs = ["service-data"]
 generator = ""
 modules = [
   { path = "github.com/redis/go-redis/v9", default = "v9.7.0", min = "v9.6.0" },

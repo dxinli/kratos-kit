@@ -5,6 +5,7 @@ category = "data"
 layers = ["service", "admin"]
 requires = []
 description = "Postgres integration: pgx data assembly and the Database config message."
+rule_packs = ["service-data"]
 generator = ""
 modules = [
   { path = "github.com/jackc/pgx/v5", default = "v5.7.1", min = "v5.5.0" },
