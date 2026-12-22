@@ -2,6 +2,7 @@ package new
 
 import (
 	"fmt"
+	"io"
 	"os"
 
 	"github.com/spf13/cobra"
@@ -59,26 +60,39 @@ func newRunRequest(projectRoot string, data templateData) tool.Request {
 	}
 }
 
-func runNew(cmd *cobra.Command, name string, opts newOptions, runner tool.ToolRunner) error {
-	l, err := selectedLayer(opts)
-	if err != nil {
-		return err
-	}
-	if err := validatePortFlags(cmd, l); err != nil {
-		return err
-	}
-	if !naming.ValidName(name) {
-		return fmt.Errorf("invalid app name %q: must match %s", name, naming.NamePattern)
-	}
+// RunOptions carries one reusable app new invocation with an explicit project
+// root. project new orchestration calls it for each blueprint app; the CLI
+// wrapper resolves the working directory and flags into the same inputs.
+type RunOptions struct {
+	ProjectRoot string
+	Name        string
+	Layer       string // service, admin, or interface
+	Port        int
+	ImagePrefix string
+	Runner      tool.ToolRunner
+	Stdout      io.Writer
+	Err         io.Writer
+}
 
-	wd, err := os.Getwd()
-	if err != nil {
-		return fmt.Errorf("get working directory: %v", err)
-	}
-	root, err := gomod.FindProjectRoot(wd)
+// Run generates one application skeleton under opts.ProjectRoot. It never
+// consults the working directory: root, name, layer, port and image prefix are
+// explicit, so orchestration and the CLI share one validation, preflight,
+// snapshot, rollback and metadata-last implementation.
+func Run(opts RunOptions) error {
+	l, err := parseLayer(opts.Layer)
 	if err != nil {
 		return err
 	}
+	if opts.ProjectRoot == "" {
+		return fmt.Errorf("project root is required")
+	}
+	if opts.Runner == nil {
+		return fmt.Errorf("tool runner is unavailable")
+	}
+	if !naming.ValidName(opts.Name) {
+		return fmt.Errorf("invalid app name %q: must match %s", opts.Name, naming.NamePattern)
+	}
+	root := opts.ProjectRoot
 	module, err := gomod.Module(root)
 	if err != nil {
 		return err
@@ -89,11 +103,11 @@ func runNew(cmd *cobra.Command, name string, opts newOptions, runner tool.ToolRu
 	if err != nil {
 		return err
 	}
-	if err := apppath.CheckAvailable(root, name); err != nil {
+	if err := apppath.CheckAvailable(root, opts.Name); err != nil {
 		return err
 	}
 
-	imagePrefix := opts.imagePrefix
+	imagePrefix := opts.ImagePrefix
 	if imagePrefix == "" {
 		imagePrefix = moduleImagePrefix(module)
 	}
@@ -101,11 +115,19 @@ func runNew(cmd *cobra.Command, name string, opts newOptions, runner tool.ToolRu
 	if err != nil {
 		return err
 	}
-	data := newTemplateData(name, module, l, imagePrefix, opts.grpcPort, opts.httpPort, goVersion)
+	grpcPort, httpPort := 9000, 8080
+	if l == layerInterface {
+		if opts.Port != 0 {
+			httpPort = opts.Port
+		}
+	} else if opts.Port != 0 {
+		grpcPort = opts.Port
+	}
+	data := newTemplateData(opts.Name, module, l, imagePrefix, grpcPort, httpPort, goVersion)
 	req := newRunRequest(root, data)
 
 	// Preflight before writing so a missing tool leaves the project untouched.
-	if err := runner.Preflight(req); err != nil {
+	if err := opts.Runner.Preflight(req); err != nil {
 		return err
 	}
 
@@ -119,10 +141,14 @@ func runNew(cmd *cobra.Command, name string, opts newOptions, runner tool.ToolRu
 	// dependency merge, tidy and the final registry write, so the snapshot is
 	// the rollback authority for them.
 	snap := snapshot.Take(root, nil, []string{"go.mod", "go.sum", meta.FileName})
+	errOut := opts.Err
+	if errOut == nil {
+		errOut = io.Discard
+	}
 	fail := func(err error) error {
 		writer.rollbackRun(req)
 		if restoreErr := snap.Restore(); restoreErr != nil {
-			_, _ = fmt.Fprintf(cmd.ErrOrStderr(), "rollback: %v\n", restoreErr)
+			_, _ = fmt.Fprintf(errOut, "rollback: %v\n", restoreErr)
 		}
 		return err
 	}
@@ -130,7 +156,7 @@ func runNew(cmd *cobra.Command, name string, opts newOptions, runner tool.ToolRu
 	if err := ensureBaselineDeps(root); err != nil {
 		return fail(err)
 	}
-	if err := generateArtifacts(runner, req); err != nil {
+	if err := generateArtifacts(opts.Runner, req); err != nil {
 		return fail(err)
 	}
 
@@ -138,21 +164,69 @@ func runNew(cmd *cobra.Command, name string, opts newOptions, runner tool.ToolRu
 	// tree and the compile artifacts are in place, so a failed run leaves the
 	// registry untouched.
 	rec = registerApp(rec, meta.App{
-		Name:  name,
+		Name:  opts.Name,
 		Layer: string(l),
 		Port:  data.port(),
-		Image: imagePrefix + "/" + name,
+		Image: imagePrefix + "/" + opts.Name,
 	})
 	if err := meta.WriteFile(meta.ProjectRoot(root), rec); err != nil {
 		return fail(err)
 	}
 
-	printSummary(cmd.OutOrStdout(), summary{
-		data:        data,
-		projectRoot: root,
-		artifacts:   compileArtifacts(root, req, data.Name),
-	})
+	if opts.Stdout != nil {
+		printSummary(opts.Stdout, summary{
+			data:        data,
+			projectRoot: root,
+			artifacts:   compileArtifacts(root, req, data.Name),
+		})
+	}
 	return nil
+}
+
+func parseLayer(value string) (layer, error) {
+	switch value {
+	case layerService:
+		return layerService, nil
+	case layerAdmin:
+		return layerAdmin, nil
+	case layerInterface:
+		return layerInterface, nil
+	default:
+		return "", fmt.Errorf("invalid app layer %q, want service, admin, or interface", value)
+	}
+}
+
+func runNew(cmd *cobra.Command, name string, opts newOptions, runner tool.ToolRunner) error {
+	l, err := selectedLayer(opts)
+	if err != nil {
+		return err
+	}
+	if err := validatePortFlags(cmd, l); err != nil {
+		return err
+	}
+
+	wd, err := os.Getwd()
+	if err != nil {
+		return fmt.Errorf("get working directory: %v", err)
+	}
+	root, err := gomod.FindProjectRoot(wd)
+	if err != nil {
+		return err
+	}
+	port := opts.grpcPort
+	if l == layerInterface {
+		port = opts.httpPort
+	}
+	return Run(RunOptions{
+		ProjectRoot: root,
+		Name:        name,
+		Layer:       string(l),
+		Port:        port,
+		ImagePrefix: opts.imagePrefix,
+		Runner:      runner,
+		Stdout:      cmd.OutOrStdout(),
+		Err:         cmd.ErrOrStderr(),
+	})
 }
 
 // generateArtifacts runs the runner's generation steps in dependency order:

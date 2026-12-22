@@ -13,7 +13,7 @@ import (
 
 const metaHeader = `# kratos-kit 项目元数据：由 kratos-kit 唯一写入，人与 agent 只读，不要手工编辑。
 # 本文件记录项目当前已生成的应用与已安装的组件；未登记的组件尚未安装。
-# docs/ 下的架构与规则描述完整目标形态；组件相关的目录、配置与规则仅在对应组件安装后适用。
+# docs/ 描述当前项目文档（生成后在显式渲染时更新）；组件相关的目录、配置与规则仅在对应组件安装后适用。
 # 查看现状：kratos-kit app list / kratos-kit app component list [<app>]
 `
 
@@ -393,5 +393,37 @@ image = "layout/ops"
 `
 	if got != want {
 		t.Errorf("kratos-kit.toml =\n%s\nwant\n%s", got, want)
+	}
+}
+
+// TestInitReconcilePreservesPresetFields pins that reconcile preserves the
+// project entry's optional preset source fields while adding missing apps.
+func TestInitReconcilePreservesPresetFields(t *testing.T) {
+	root := initProject(t)
+	writeFile(t, filepath.Join(root, "kratos-kit.toml"), `schema = 1
+
+[project]
+name = "xianke"
+layout = "builtin"
+preset = "default"
+`)
+	stdout, stderr, code := runInit(t, "init", "--reconcile")
+	if code != 0 {
+		t.Fatalf("reconcile exit = %d; stderr:\n%s\nstdout:\n%s", code, stderr, stdout)
+	}
+	got := mustRead(t, filepath.Join(root, "kratos-kit.toml"))
+	for _, want := range []string{
+		`name = "xianke"`,
+		`layout = "builtin"`,
+		`preset = "default"`,
+		`name = "fulfillment"`,
+		`name = "staff"`,
+	} {
+		if !strings.Contains(got, want) {
+			t.Errorf("metadata lacks %q after reconcile:\n%s", want, got)
+		}
+	}
+	if strings.Contains(got, "preset_ref") || strings.Contains(got, "preset_commit") {
+		t.Errorf("reconcile invented preset ref/commit fields:\n%s", got)
 	}
 }

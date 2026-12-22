@@ -67,7 +67,7 @@ func newRootCmd(deps Deps) *cobra.Command {
 		Short:         "Generate Kratos project and application skeletons",
 		SilenceErrors: true,
 	}
-	root.AddCommand(project.NewCommand())
+	root.AddCommand(project.NewCommand(deps.ToolRunner, deps.Catalog))
 	root.AddCommand(preset.NewCommand(deps.Catalog))
 	root.AddCommand(blueprint.NewCommand(deps.Catalog))
 	root.AddCommand(app.NewCommand(deps.ToolRunner, deps.Catalog))

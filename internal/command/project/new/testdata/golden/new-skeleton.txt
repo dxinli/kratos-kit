@@ -26,7 +26,7 @@ dir deploy/compose/services
 dir docs
 file 0644 docs/overview.md "# Overview\n\nThis Kratos layout is built with kratos-layout and go-project-layout.\n"
 file 0644 go.mod "module github.com/example/golden-project\n\ngo 1.22\n"
-file 0644 kratos-kit.toml "# kratos-kit 项目元数据：由 kratos-kit 唯一写入，人与 agent 只读，不要手工编辑。\n# 本文件记录项目当前已生成的应用与已安装的组件；未登记的组件尚未安装。\n# docs/ 下的架构与规则描述完整目标形态；组件相关的目录、配置与规则仅在对应组件安装后适用。\n# 查看现状：kratos-kit app list / kratos-kit app component list [<app>]\nschema = 1\n\n[project]\nname = \"golden-project\"\nlayout = \"../../001/layout\"\n"
+file 0644 kratos-kit.toml "# kratos-kit 项目元数据：由 kratos-kit 唯一写入，人与 agent 只读，不要手工编辑。\n# 本文件记录项目当前已生成的应用与已安装的组件；未登记的组件尚未安装。\n# docs/ 描述当前项目文档（生成后在显式渲染时更新）；组件相关的目录、配置与规则仅在对应组件安装后适用。\n# 查看现状：kratos-kit app list / kratos-kit app component list [<app>]\nschema = 1\n\n[project]\nname = \"golden-project\"\nlayout = \"../../001/layout\"\n"
 dir pkg
 dir pkg/greet
 file 0644 pkg/greet/greet.go "package greet\n\nimport \"github.com/example/golden-project/pkg/hello\"\n\n// Message returns a greeting from the hello package.\nfunc Message() string {\n\treturn hello.Greeting()\n}\n"
