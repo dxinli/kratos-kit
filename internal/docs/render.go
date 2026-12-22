@@ -1,7 +1,6 @@
 package docs
 
 import (
-	"bufio"
 	"bytes"
 	"embed"
 	"fmt"
@@ -13,6 +12,7 @@ import (
 	"strings"
 	"text/template"
 
+	"github.com/dxinli/kratos-kit/internal/adr"
 	"github.com/dxinli/kratos-kit/internal/component"
 	"github.com/dxinli/kratos-kit/internal/layout"
 	"github.com/dxinli/kratos-kit/internal/meta"
@@ -177,11 +177,18 @@ func Render(input Input) ([]RenderedFile, error) {
 			item.DependsOn = sortedStrings(frontend.DependsOn)
 			if len(item.DependsOn) == 0 {
 				item.DependsOnText = "无"
+				item.ContractText = "无"
 			} else {
 				item.DependsOnText = strings.Join(item.DependsOn, ", ")
+				parts := make([]string, 0, len(item.DependsOn))
+				for _, dep := range item.DependsOn {
+					parts = append(parts, fmt.Sprintf("`%s` → `%s` → `api/%s/v1/*.proto`", frontend.Name, dep, dep))
+				}
+				item.ContractText = strings.Join(parts, "; ")
 			}
 		} else {
 			item.DependsOnText = todoFrontendDep
+			item.ContractText = todoFrontendDep
 		}
 		var refs []string
 		if len(frontend.ADRs) > 0 {
@@ -225,6 +232,17 @@ func Render(input Input) ([]RenderedFile, error) {
 	model.Externals = model.ExternalSystems
 	model.Ownership = model.DataOwnership
 	model.Topology = buildTopology(model, relApps)
+	relFrontends := make(map[string]RelationFrontend, len(input.Relations.Frontends))
+	for _, frontend := range input.Relations.Frontends {
+		relFrontends[frontend.Name] = frontend
+	}
+	isDataComponent := func(name string) bool {
+		if manifest, ok := manifestFor(name); ok {
+			return manifest.Category == "data"
+		}
+		return name == "postgres" || name == "redis" || name == "rocketmq"
+	}
+	model.ArchitectureDiagram = buildArchitectureDiagram(model, relApps, relFrontends, isDataComponent)
 
 	codingRaw, err := sources.read("docs/agents/rules/coding.md")
 	if err != nil {
@@ -660,11 +678,22 @@ func adrText(refs []string, adrs adrIndex) string {
 	}
 	parts := make([]string, 0, len(refs))
 	for _, ref := range refs {
-		if file, _, _, ok := adrs.resolve(ref); ok {
-			parts = append(parts, fmt.Sprintf("[ADR %s](../adr/%s)", ref, file))
-		} else {
-			parts = append(parts, "`"+ref+"`")
+		file, id, title, status, ok := adrs.resolve(ref)
+		if !ok {
+			parts = append(parts, todoADR)
+			continue
 		}
+		if id == "" {
+			id = ref
+		}
+		label := "ADR " + id
+		if title != "" {
+			label += " " + title
+		}
+		if status != "" {
+			label += " (" + status + ")"
+		}
+		parts = append(parts, fmt.Sprintf("[%s](../adr/%s)", label, file))
 	}
 	return strings.Join(parts, ", ")
 }
@@ -677,14 +706,20 @@ func buildADRReferences(refSet map[string]bool, adrs adrIndex) []TemplateADR {
 	slices.Sort(refs)
 	out := make([]TemplateADR, 0, len(refs))
 	for _, ref := range refs {
-		item := TemplateADR{ID: ref}
-		if file, title, status, ok := adrs.resolve(ref); ok {
-			item.File = file
-			item.Title = title
-			item.Status = status
-			item.Link = "../adr/" + file
+		file, id, title, status, ok := adrs.resolve(ref)
+		if !ok {
+			continue
 		}
-		out = append(out, item)
+		if id == "" {
+			id = ref
+		}
+		out = append(out, TemplateADR{
+			ID:     id,
+			Title:  title,
+			Status: status,
+			File:   file,
+			Link:   "../adr/" + file,
+		})
 	}
 	return out
 }
@@ -733,6 +768,7 @@ type adrIndex struct {
 }
 
 type adrMeta struct {
+	id     string
 	title  string
 	status string
 }
@@ -756,66 +792,29 @@ func loadADRIndex(dir string) adrIndex {
 	return idx
 }
 
-func (idx adrIndex) resolve(ref string) (file, title, status string, ok bool) {
+func (idx adrIndex) resolve(ref string) (file, id, title, status string, ok bool) {
 	for _, name := range idx.entries {
 		stem := strings.TrimSuffix(name, ".md")
 		if stem != ref && !strings.HasPrefix(stem, ref+"-") && !strings.HasPrefix(stem, ref+"_") {
 			continue
 		}
 		meta := idx.frontmatter(name)
-		return name, meta.title, meta.status, true
+		return name, meta.id, meta.title, meta.status, true
 	}
-	return "", "", "", false
+	return "", "", "", "", false
 }
 
 func (idx adrIndex) frontmatter(name string) adrMeta {
 	if cached, ok := idx.meta[name]; ok {
 		return cached
 	}
-	meta := readADRFrontmatter(filepath.Join(idx.dir, name))
-	idx.meta[name] = meta
-	return meta
-}
-
-// readADRFrontmatter parses only the leading minimal YAML frontmatter block;
-// missing or malformed frontmatter is skipped, never treated as an error.
-func readADRFrontmatter(path string) adrMeta {
-	file, err := os.Open(path)
-	if err != nil {
-		return adrMeta{}
-	}
-	defer func() { _ = file.Close() }()
-	scanner := bufio.NewScanner(file)
-	if !scanner.Scan() || strings.TrimSpace(scanner.Text()) != "---" {
-		return adrMeta{}
-	}
 	meta := adrMeta{}
-	closed := false
-	for scanner.Scan() {
-		line := strings.TrimSpace(scanner.Text())
-		if line == "---" {
-			closed = true
-			break
-		}
-		key, value, found := strings.Cut(line, ":")
-		if !found {
-			continue
-		}
-		value = strings.TrimSpace(value)
-		if unquoted, err := strconv.Unquote(value); err == nil {
-			value = unquoted
-		} else if len(value) >= 2 && value[0] == '\'' && value[len(value)-1] == '\'' {
-			value = value[1 : len(value)-1]
-		}
-		switch strings.TrimSpace(key) {
-		case "title":
-			meta.title = value
-		case "status":
-			meta.status = value
-		}
+	record, has, errs, err := adr.ParseFile(filepath.Join(idx.dir, name))
+	if err == nil && has && len(errs) == 0 {
+		meta.id = record.ID
+		meta.title = record.Title
+		meta.status = record.Status
 	}
-	if !closed || scanner.Err() != nil {
-		return adrMeta{}
-	}
+	idx.meta[name] = meta
 	return meta
 }
