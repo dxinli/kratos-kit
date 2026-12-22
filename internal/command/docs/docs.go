@@ -1,5 +1,5 @@
 // Package docs implements the kratos-kit docs command group: rendering
-// managed consumer documentation and (in later work) read-only doc checks.
+// managed consumer documentation and read-only ADR frontmatter checks.
 package docs
 
 import (

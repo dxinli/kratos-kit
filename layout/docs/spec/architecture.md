@@ -146,7 +146,7 @@ API 契约以 `api/<svc>/v1/*.proto` 为源，服务端、客户端、HTTP 与�
 | 每服务独立 `go.mod` / `go.work` | 避免每服务版本漂移与跨单元重构成本 |
 | 生成的 DAO / handler / 校验代码（已选定的数据生成组件产物除外） | 写路径与视图裁剪保留手写，便于评审；校验在 proto 运行时执行 |
 
-选型调整按 `AGENTS.md` 的文档变更顺序处理；难以回退的决策记录到 [`docs/adr/`](../../adr/)，规范性约束见 [`coding.md`](../agents/rules/coding.md) §1.5。
+选型调整按 `AGENTS.md` 的文档变更顺序处理；难以回退的决策记录到 [`docs/adr/`](../adr/)，规范性约束见 [`coding.md`](../agents/rules/coding.md) §1.5。
 
 ## 9 部署与观测
 

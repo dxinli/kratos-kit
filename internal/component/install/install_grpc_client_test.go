@@ -45,6 +45,7 @@ func TestInstallGrpcClientIntoInterfaceApp(t *testing.T) {
 		"type Data struct {",
 		"// kratos-kit:data-downstreams",
 		"clientsCfg *conf.Clients,",
+		"_ = clientsCfg",
 	} {
 		if !strings.Contains(data, want) {
 			t.Errorf("data.go lacks %q:\n%s", want, data)

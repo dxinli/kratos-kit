@@ -80,7 +80,7 @@ kratos-kit gen api <app> \
 - 新命令（preset/blueprint/docs/skills）均非交互、不稳定依赖 TTY，支持 `--json` 与稳定错误码；写命令支持 `--dry-run`、失败回滚与幂等。
 - `project new --preset --blueprint` 展开为既有原子命令（`app new`、`app component add`、初始文档渲染）；步骤成功后写元数据，部分失败保留已完成前缀并可 `--resume`。
 - 文档只在 `project new` 初始创建与显式 `docs render` 写入；`app new` / `component add` / `gen *` 不写 `docs/`；`docs render` 默认跳过已存在文件，`--force` 才覆盖受管渲染输出。消费者自写文档不在 kit 读取/校验/覆盖范围；`docs check --adr` 只检查带 frontmatter 的 ADR，缺失 frontmatter 的文件跳过。
-- 元数据保持 `schema = 1`；preset 来源是可选的 `[project].preset` / `preset_ref` / `preset_commit` 字段；无 preset 的旧项目行为不变、不强制迁移。
+- 元数据保持 `schema = 1`；preset 来源是可选的 `[project].preset` / `preset_ref` / `preset_commit` 字段；无 preset 的旧项目行为不变、不强制迁移。消费者从旧模式显式 opt-in 到 preset/blueprint/docs render 的说明见 `docs/migration.md`。
 
 ## 5. 验收场景
 

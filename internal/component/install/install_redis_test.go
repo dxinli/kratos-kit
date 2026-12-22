@@ -73,6 +73,7 @@ func TestInstallRedisFresh(t *testing.T) {
 	for _, want := range []string{
 		"github.com/redis/go-redis/v9",
 		"func newRedisClient",
+		"_ = client.Close()",
 	} {
 		if !strings.Contains(redisGo, want) {
 			t.Errorf("redis.go lacks %q:\n%s", want, redisGo)

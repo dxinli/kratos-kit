@@ -28,6 +28,9 @@ func TestInstallPostgresFresh(t *testing.T) {
 	if !strings.Contains(helpers, "func (c *Database) ConnLifetime() (time.Duration, error) {") {
 		t.Errorf("helpers.go lacks the postgres conf-helpers fragment:\n%s", helpers)
 	}
+	if !strings.Contains(helpers, "// kratos-kit:conf-helpers\n\n// ConnLifetime 解析") {
+		t.Errorf("helpers.go joins the seam marker into the exported method doc comment:\n%s", helpers)
+	}
 	pg := mustRead(t, root, "app/service/fulfillment/internal/conf/conf_postgres.proto")
 	for _, want := range []string{
 		"syntax = \"proto3\";",

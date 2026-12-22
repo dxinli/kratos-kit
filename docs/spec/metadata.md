@@ -51,7 +51,7 @@ source = "embedded"
   - 没有 preset 字段的旧 `schema = 1` 项目完整受支持，所有既有命令行为不变、不警告、不要求迁移；需要 preset 的命令（如 `docs render` 无 `--preset`）给出可执行提示，而不是报元数据损坏。
   - 未知 key 仍报错（含拼写错误的 `preset_ref` 等）；`preset_ref`/`preset_commit` 在没有 `preset` 或 `preset` 非 git URL 时报错。
   - 元数据解析不访问网络/外部路径；只校验值形状；需要解析预设内容的命令（`docs render`、`project new`）才解析并校验来源存在/可克隆，解析失败报 `preset_not_found` / `invalid_preset`。
-- 旧项目迁移不自动发生：升级 kit 不会改写已有 `kratos-kit.toml` 或文档；用户可显式运行 `docs render --preset <ref>` 选择启用新流程。
+- 旧项目迁移不自动发生：升级 kit 不会改写已有 `kratos-kit.toml` 或文档；用户可显式运行 `docs render --preset <ref>` 选择启用新流程。消费者迁移步骤见 [migration.md](../migration.md)。
 
 ## 不记录的内容
 

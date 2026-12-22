@@ -114,7 +114,7 @@ cmd_run() {
 
 migrate_one() {
   local app="$1" dir="$2" compose="$3" goose="$4" env_file="$5"
-  local dsn var db
+  local dsn var db exists
   local -a compose_cmd goose_cmd
   if [ -z "$dir" ]; then
     echo "未知 app: $app（可用：${UNITS:-}）" >&2
@@ -134,10 +134,12 @@ migrate_one() {
   read -r -a goose_cmd <<< "$goose"
   if [ -z "${!var:-}" ]; then
     db="$(db_name_for "$app")"
-    "${compose_cmd[@]}" exec -T postgres psql -v ON_ERROR_STOP=1 -U "${POSTGRES_USER:-app}" -d postgres -tAc \
-      "SELECT 1 FROM pg_database WHERE datname='$db'" | grep -q 1 ||
+    exists="$("${compose_cmd[@]}" exec -T postgres psql -v ON_ERROR_STOP=1 -U "${POSTGRES_USER:-app}" -d postgres -tAc \
+      "SELECT 1 FROM pg_database WHERE datname='$db'")"
+    if ! grep -q 1 <<< "$exists"; then
       "${compose_cmd[@]}" exec -T postgres psql -v ON_ERROR_STOP=1 -U "${POSTGRES_USER:-app}" -d postgres -c \
         "CREATE DATABASE \"$db\""
+    fi
   fi
   (
     cd "$dir"
