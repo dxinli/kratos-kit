@@ -46,7 +46,7 @@
 ### 其余骨架文件
 
 - `configs/config.yaml`：只含 `server`；不含 `data`。数据配置由组件安装。
-- `internal/conf/helpers.go`：只提供层的 timeout 方法（service / admin `ServerGRPC.GRPCTimeout()`，interface `ServerHTTP.HTTPTimeout()`）；`Database.ConnLifetime()` 由 postgres 组件在 `// kratos-kit:conf-helpers` 标记处追加到同一文件，helper 不按组件拆文件。
+- `internal/conf/helpers.go`：只提供层的 timeout 方法（service / admin `ServerGRPC.GRPCTimeout()`，interface `ServerHTTP.HTTPTimeout()`）；`Database.ConnLifetime()` 由 postgres 组件在 `// kratos-kit:conf-helpers` 标记处追加到同一文件，helper 不按组件拆文件；追加的导出方法前保留空行，避免标记注释并入方法文档注释而触发 lint。
 - `internal/server`：从 conf getter 取传输配置，调用层 timeout 方法，错误直接 `panic`；中间件链固定为 `recovery.Recovery()` → `middleware-tracing` 槽位 → `middleware-logging` 槽位 → `middleware-auth` 槽位 → `validationMiddleware()`，`validationMiddleware()` 定义在模板生成的 `internal/server/validation.go`。构造器是多行签名，参数列表末尾带 `// kratos-kit:server-params`，`server.go` 的 `ProviderSet` 带 `// kratos-kit:server-providers`；骨架本身不做 nil 兜底分支。interface 的 `/healthz` 用 `srv.HandleFunc` 返回 200。
 - `internal/data/data.go`：最小、与组件无关的装配缝：`Data` 结构体、`NewData`、`Close`、`ProviderSet`；带 `// kratos-kit:data-fields`、`// kratos-kit:data-params`、`// kratos-kit:providers` 等标记；不含 pgx、conf.Data、下游连接。
 - `cmd/wire.go`：`wireApp(*conf.Server, *slog.Logger)`，包含 `server.ProviderSet`、`data.ProviderSet`、`biz.ProviderSet`、`service.ProviderSet`；不传 `*conf.Data`。组件安装时通过标记追加参数。
@@ -66,7 +66,7 @@
 - 模板先渲染到内存并 gofmt，成功后才写盘；写入前完成 `buf` / `wire` 预检；任一步失败都回滚本次创建的文件/目录以及 `go.mod` / `go.sum` 改动。
 - 成功后打印 App、Layer、Path、Image、Port、生成物与 Next steps（`make build` / `make run`）；不提示手工维护 `types`。
 - 不自动执行 `make gen`。
-- 不修改 `docs/`、`buf.*.yaml` 或生成项目的其他全局配置；结构性变更完成后，由后续 `app list --check` 验证登记。
+- 不修改 `docs/`（不写、不重新渲染、不校验）、`buf.*.yaml` 或生成项目的其他全局配置；结构性变更完成后，由后续 `app list --check` 验证登记。文档刷新只能通过显式 `kratos-kit docs render`（见 [docs-render.md](docs-render.md)）。
 
 ## `app list`
 
@@ -80,3 +80,8 @@
   - 目录里存在组件的特征文件但元数据没有登记该组件：只报告漂移并提示 `app component add <app> <component> --adopt`，不自动登记。
 - 不比较 `port` / `image` 与 `config.yaml` / Compose 片段里的值。
 - v1 项目兼容：`conf.proto` 没有任何 `kratos-kit:` 标记的应用视为 v1 项目（`--adopt` 登记），`--check` 不检查其组件文件与装配缝，只检查 app 目录与组件名是否仍存在。
+- 范围不变：`--check` 只检查元数据与结构/组件文件，不检查也不修改文档；消费者自定义 `docs/**`（如数据模型 spec）不影响本命令。ADR 格式检查是独立、显式、opt-in 的 `kratos-kit docs check --adr`，与 `app list --check` 无关联。
+
+### `app list --check --json`
+
+- `app list --check --json` 输出稳定 JSON 对象：无漂移时 `{"ok":true,"root":"<项目根绝对路径>","drifts":[]}`；有漂移时 `ok:false`、`drifts:[{"app":"<应用名，可省略>","message":"..."}]` 与 `error:{"code":"registry_drift","message":"N registry drift(s)","details":[{"code":"registry_drift","message":"..."}]}`，并以非零退出；人类模式（不带 `--json`）行为不变，仍把状态与漂移写 stderr。无 `--check` 时 `--json` 仍输出应用数组。

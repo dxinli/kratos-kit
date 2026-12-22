@@ -6,8 +6,12 @@ import (
 	"os"
 
 	"github.com/dxinli/kratos-kit/internal/command/app"
+	"github.com/dxinli/kratos-kit/internal/command/blueprint"
+	commanddocs "github.com/dxinli/kratos-kit/internal/command/docs"
 	"github.com/dxinli/kratos-kit/internal/command/gen"
+	"github.com/dxinli/kratos-kit/internal/command/preset"
 	"github.com/dxinli/kratos-kit/internal/command/project"
+	"github.com/dxinli/kratos-kit/internal/command/skills"
 	"github.com/dxinli/kratos-kit/internal/component"
 	"github.com/dxinli/kratos-kit/internal/tool"
 	"github.com/spf13/cobra"
@@ -65,7 +69,11 @@ func newRootCmd(deps Deps) *cobra.Command {
 		Short:         "Generate Kratos project and application skeletons",
 		SilenceErrors: true,
 	}
-	root.AddCommand(project.NewCommand())
+	root.AddCommand(project.NewCommand(deps.ToolRunner, deps.Catalog))
+	root.AddCommand(preset.NewCommand(deps.Catalog))
+	root.AddCommand(blueprint.NewCommand(deps.Catalog))
+	root.AddCommand(commanddocs.NewCommand(deps.Catalog))
+	root.AddCommand(skills.NewCommand())
 	root.AddCommand(app.NewCommand(deps.ToolRunner, deps.Catalog))
 	root.AddCommand(gen.NewCommand(deps.ToolRunner, deps.Catalog))
 	return root

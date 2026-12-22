@@ -12,7 +12,7 @@ import (
 // goldenRecord is the canonical metadata shape from REQUIREMENTS ﾧ3.1.
 const wantHeader = `# kratos-kit 项目元数据：由 kratos-kit 唯一写入，人与 agent 只读，不要手工编辑。
 # 本文件记录项目当前已生成的应用与已安装的组件；未登记的组件尚未安装。
-# docs/ 下的架构与规则描述完整目标形态；组件相关的目录、配置与规则仅在对应组件安装后适用。
+# docs/ 描述当前项目文档（生成后在显式渲染时更新）；组件相关的目录、配置与规则仅在对应组件安装后适用。
 # 查看现状：kratos-kit app list / kratos-kit app component list [<app>]
 `
 
@@ -372,5 +372,105 @@ func TestParseAcceptsAdminLayer(t *testing.T) {
 	}
 	if len(rec.Apps) != 1 || rec.Apps[0].Layer != "admin" {
 		t.Fatalf("record = %#v, want one admin app", rec)
+	}
+}
+
+// TestPresetSourceRoundTripAndValidation pins the optional preset source fields:
+// builtin names, project-root-relative local paths and git URLs with resolved
+// ref/commit round-trip, while legacy schema=1 metadata without preset stays
+// valid and byte-compatible.
+func TestPresetSourceRoundTripAndValidation(t *testing.T) {
+	cases := []struct {
+		name    string
+		project Project
+		want    []string
+	}{
+		{
+			name:    "builtin",
+			project: Project{Name: "x", Layout: "builtin", Preset: "default"},
+			want:    []string{`preset = "default"`},
+		},
+		{
+			name:    "local path",
+			project: Project{Name: "x", Layout: "builtin", Preset: "../presets/default"},
+			want:    []string{`preset = "../presets/default"`},
+		},
+		{
+			name: "git",
+			project: Project{
+				Name:         "x",
+				Layout:       "builtin",
+				Preset:       "https://example.com/presets.git",
+				PresetRef:    "main",
+				PresetCommit: "0123456789abcdef0123456789abcdef01234567",
+			},
+			want: []string{
+				`preset = "https://example.com/presets.git"`,
+				`preset_ref = "main"`,
+				`preset_commit = "0123456789abcdef0123456789abcdef01234567"`,
+			},
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			rec := Record{Schema: 1, Project: tc.project}
+			data, err := Marshal(rec)
+			if err != nil {
+				t.Fatalf("marshal: %v", err)
+			}
+			for _, want := range tc.want {
+				if !strings.Contains(string(data), want) {
+					t.Errorf("metadata lacks %q:\n%s", want, data)
+				}
+			}
+			loaded, err := ParseBytes(data)
+			if err != nil {
+				t.Fatalf("parse rendered metadata: %v", err)
+			}
+			if !Equal(loaded, rec) {
+				t.Errorf("round trip = %#v, want %#v", loaded, rec)
+			}
+		})
+	}
+
+	for _, bad := range []string{
+		"schema = 1\n\n[project]\nname = \"x\"\npreset_ref = \"main\"\n",
+		"schema = 1\n\n[project]\nname = \"x\"\npreset_commit = \"abc\"\n",
+		"schema = 1\n\n[project]\nname = \"x\"\npreset = \"default\"\npreset_ref = \"main\"\n",
+		"schema = 1\n\n[project]\nname = \"x\"\npreset = \"../local\"\npreset_commit = \"abc\"\n",
+	} {
+		if _, err := ParseBytes([]byte(bad)); err == nil {
+			t.Fatalf("invalid preset metadata parsed without error:\n%s", bad)
+		}
+	}
+
+	legacy := "schema = 1\n\n[project]\nname = \"x\"\nlayout = \"builtin\"\n"
+	rec, err := ParseBytes([]byte(legacy))
+	if err != nil {
+		t.Fatalf("legacy metadata without preset rejected: %v", err)
+	}
+	if rec.Project.Preset != "" || rec.Project.PresetRef != "" || rec.Project.PresetCommit != "" {
+		t.Errorf("legacy metadata gained preset fields: %+v", rec.Project)
+	}
+}
+
+func TestFindProjectRootWalksUp(t *testing.T) {
+	root := t.TempDir()
+	nested := filepath.Join(root, "a", "b")
+	if err := os.MkdirAll(nested, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(ProjectRoot(root), []byte("schema = 1\n\n[project]\nname = \"x\"\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if got := FindProjectRoot(nested); got != root {
+		t.Errorf("FindProjectRoot(%q) = %q, want %q", nested, got, root)
+	}
+	if got := FindProjectRoot(root); got != root {
+		t.Errorf("FindProjectRoot(root) = %q, want %q", got, root)
+	}
+	empty := t.TempDir()
+	if got := FindProjectRoot(filepath.Join(empty, "child")); got != "" {
+		t.Errorf("FindProjectRoot(no registry) = %q, want empty", got)
 	}
 }

@@ -6,14 +6,15 @@ import (
 	"io"
 	"os"
 	"path/filepath"
-	"strings"
 
 	"github.com/spf13/cobra"
 	"golang.org/x/mod/module"
 
+	"github.com/dxinli/kratos-kit/internal/component"
+	"github.com/dxinli/kratos-kit/internal/gitsource"
 	"github.com/dxinli/kratos-kit/internal/layout"
-	"github.com/dxinli/kratos-kit/internal/meta"
 	"github.com/dxinli/kratos-kit/internal/naming"
+	"github.com/dxinli/kratos-kit/internal/tool"
 )
 
 type newOptions struct {
@@ -22,20 +23,51 @@ type newOptions struct {
 	name      string
 	envPrefix string
 	ref       string
+
+	preset     string
+	presetRef  string
+	blueprint  string
+	adrDir     string
+	dryRun     bool
+	resume     bool
+	jsonOutput bool
 }
 
-// NewCommand returns the kratos-kit project new command.
-func NewCommand() *cobra.Command {
+// NewCommand returns the kratos-kit project new command with injected tool and
+// component-catalog dependencies. Preset/blueprint orchestration uses them to
+// reuse app new and component add; the legacy skeleton flow ignores them.
+func NewCommand(runner tool.ToolRunner, catalog component.Catalog) *cobra.Command {
 	var opts newOptions
 	cmd := &cobra.Command{
 		Use:   "new <dir>",
-		Short: "Generate a minimal project skeleton from a layout",
-		Args:  cobra.ExactArgs(1),
+		Short: "Generate a project skeleton, optionally orchestrated from a preset and blueprint",
+		Long: `Generate a project from a layout, optionally orchestrating presets and
+blueprints into deterministic existing steps: project skeleton, application
+skeletons (app new), component installation (app component add) and initial
+managed documentation rendering.
+
+Without --preset/--blueprint the command keeps the original skeleton flow.
+With --preset and/or --blueprint (or a pre-seeded target blueprint.toml) it
+preflights everything before writing: preset/blueprint validation, ADR lookup,
+target state, component DAG closures and tool preflight. Steps run in a fixed
+order (skeleton, apps by layer then name, components in DAG order, docs), each
+atomic with its own snapshot/rollback and metadata written last on success.
+A failed step leaves the completed prefix intact and prints an executable
+--resume command.
+
+--dry-run validates and prints the complete plan without writing anything.
+--resume continues a partially completed project with matching inputs and
+metadata, skipping satisfied steps. --json prints the stable result/plan object
+or a unified {"ok":false,"error":{...}} failure object and exits non-zero.`,
+		Example: `  kratos-kit project new demo --module example.com/demo
+  kratos-kit project new demo --module example.com/demo --preset default --blueprint blueprint.toml --dry-run --json
+  kratos-kit project new demo --module example.com/demo --preset default --blueprint blueprint.toml --resume`,
+		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			// Runtime errors are single-line; only usage errors print usage.
 			cmd.SilenceUsage = true
 			cmd.Root().SilenceUsage = true
-			return runNew(args[0], opts, cmd.OutOrStdout(), cmd.ErrOrStderr())
+			return runNewCommand(args[0], opts, runner, catalog, cmd.OutOrStdout(), cmd.ErrOrStderr())
 		},
 	}
 	cmd.Flags().StringVar(&opts.layout, "layout", "", "layout source: local path or git URL (default: built-in layout)")
@@ -43,42 +75,90 @@ func NewCommand() *cobra.Command {
 	cmd.Flags().StringVar(&opts.name, "name", "", "project name (default: target directory basename)")
 	cmd.Flags().StringVar(&opts.envPrefix, "env-prefix", "", "environment variable prefix (default: name uppercased with '-' replaced by '_')")
 	cmd.Flags().StringVar(&opts.ref, "ref", "", "git ref for a remote layout (not supported for local layouts)")
+	cmd.Flags().StringVar(&opts.preset, "preset", "", "preset reference: builtin name, local directory or git URL")
+	cmd.Flags().StringVar(&opts.presetRef, "preset-ref", "", "git ref for a git URL preset")
+	cmd.Flags().StringVar(&opts.blueprint, "blueprint", "", "consumer-owned blueprint file (read-only; default: <dir>/blueprint.toml when present)")
+	cmd.Flags().StringVar(&opts.adrDir, "adr-dir", "", "directory for blueprint ADR reference validation (default: <dir>/docs/adr)")
+	cmd.Flags().BoolVar(&opts.dryRun, "dry-run", false, "validate and print the plan without writing anything")
+	cmd.Flags().BoolVar(&opts.resume, "resume", false, "continue a partially completed project with the same inputs")
+	cmd.Flags().BoolVar(&opts.jsonOutput, "json", false, "print the result or plan as JSON")
 	return cmd
 }
 
-func runNew(dir string, opts newOptions, stdout, stderr io.Writer) error {
+func runNewCommand(dir string, opts newOptions, runner tool.ToolRunner, catalog component.Catalog, stdout, stderr io.Writer) error {
+	err := runNewInternal(dir, opts, runner, catalog, stdout, stderr)
+	if err != nil && opts.jsonOutput {
+		if werr := writeFailureJSON(stdout, err); werr != nil {
+			return werr
+		}
+	}
+	return err
+}
+
+// runContext is the validated common input shared by the legacy skeleton flow
+// and preset/blueprint orchestration.
+type runContext struct {
+	dirArg         string
+	target         string
+	name           string
+	envPrefix      string
+	source         *layout.Source
+	sourceIdentity projectIdentity
+	targetIdentity projectIdentity
+	rewriter       *identityRewriter
+}
+
+func runNewInternal(dir string, opts newOptions, runner tool.ToolRunner, catalog component.Catalog, stdout, stderr io.Writer) error {
+	ctx, err := prepareRun(dir, opts)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = ctx.source.Cleanup() }()
+
+	bp := detectBlueprint(ctx.target, opts)
+	orchestrate := opts.preset != "" || opts.presetRef != "" || bp.present || opts.adrDir != "" ||
+		opts.dryRun || opts.resume || opts.jsonOutput
+	if !orchestrate {
+		return runLegacy(ctx, catalog, stdout, stderr)
+	}
+	return runOrchestrated(ctx, opts, runner, catalog, stdout, stderr, bp)
+}
+
+// prepareRun validates the common flags and resolves the layout source before
+// any target directory is touched.
+func prepareRun(dir string, opts newOptions) (*runContext, error) {
 	if opts.module == "" {
-		return fmt.Errorf("--module is required")
+		return nil, fmt.Errorf("--module is required")
 	}
 	if opts.layout == "" && opts.ref != "" {
-		return fmt.Errorf("--ref requires a git URL layout; the default layout is built-in")
+		return nil, fmt.Errorf("--ref requires a git URL layout; the default layout is built-in")
 	}
 	if opts.layout != "" {
-		if err := layout.RequireGit(); err != nil {
-			return err
+		if err := gitsource.RequireGit(); err != nil {
+			return nil, err
 		}
 	}
 	if err := module.CheckPath(opts.module); err != nil {
-		return fmt.Errorf("invalid --module %q: %v", opts.module, err)
+		return nil, fmt.Errorf("invalid --module %q: %v", opts.module, err)
 	}
 
 	target, err := filepath.Abs(dir)
 	if err != nil {
-		return fmt.Errorf("invalid target directory %q: %v", dir, err)
+		return nil, fmt.Errorf("invalid target directory %q: %v", dir, err)
 	}
 	name := opts.name
 	if name == "" {
 		name = filepath.Base(target)
 	}
 	if !naming.ValidName(name) {
-		return fmt.Errorf("invalid --name %q: must match %s; pass --name explicitly if the target directory name is not a valid project name", name, naming.NamePattern)
+		return nil, fmt.Errorf("invalid --name %q: must match %s; pass --name explicitly if the target directory name is not a valid project name", name, naming.NamePattern)
 	}
 	envPrefix := opts.envPrefix
 	if envPrefix == "" {
 		envPrefix = naming.EnvPrefixFromName(name)
 	}
 	if !naming.ValidEnvPrefix(envPrefix) {
-		return fmt.Errorf("invalid --env-prefix %q: must match %s and not end with '_'", envPrefix, naming.EnvPrefixPattern)
+		return nil, fmt.Errorf("invalid --env-prefix %q: must match %s and not end with '_'", envPrefix, naming.EnvPrefixPattern)
 	}
 
 	var source *layout.Source
@@ -88,108 +168,35 @@ func runNew(dir string, opts newOptions, stdout, stderr io.Writer) error {
 		source, err = layout.Resolve(opts.layout, opts.ref)
 	}
 	if err != nil {
-		return err
+		return nil, err
 	}
-	defer func() { _ = source.Cleanup() }()
 	sourceIdentity, err := readSourceIdentity(source.Root())
 	if err != nil {
-		return err
-	}
-	if err := validateTarget(target, source.Root()); err != nil {
-		return err
+		_ = source.Cleanup()
+		return nil, err
 	}
 	targetIdentity := projectIdentity{module: opts.module, name: name, envPrefix: envPrefix}
-	rewriter := newIdentityRewriter(sourceIdentity, targetIdentity)
-
-	entries, warnings, err := source.TrackedEntries(isExcluded)
-	if err != nil {
-		return err
-	}
-	for _, warning := range warnings {
-		_, _ = fmt.Fprintf(stderr, "warning: %s\n", warning)
-	}
-
-	if err := os.MkdirAll(target, 0o755); err != nil {
-		return fmt.Errorf("create target directory %s: %v", target, err)
-	}
-	rewritten, err := copyEntries(source.Root(), target, entries, rewriter)
-	if err != nil {
-		return err
-	}
-	requiredDirs := []string{"api", "app", "deploy/compose/services"}
-	var emptyDirs []string
-	for _, rel := range requiredDirs {
-		abs := filepath.Join(target, filepath.FromSlash(rel))
-		if err := os.MkdirAll(abs, 0o755); err != nil {
-			return fmt.Errorf("create directory %s: %v", rel, err)
-		}
-		entries, err := os.ReadDir(abs)
-		if err != nil {
-			return fmt.Errorf("read directory %s: %v", rel, err)
-		}
-		if len(entries) == 0 {
-			emptyDirs = append(emptyDirs, rel)
-		}
-	}
-
-	// Metadata is written last, after the skeleton is in place: kit is the
-	// sole writer of kratos-kit.toml, and a failed run leaves no registry.
-	project, err := newProjectRecord(target, source, targetIdentity.name)
-	if err != nil {
-		return err
-	}
-	if err := meta.WriteFile(meta.ProjectRoot(target), meta.Record{
-		Schema:  meta.Schema,
-		Project: project,
-	}); err != nil {
-		return fmt.Errorf("write project metadata: %v", err)
-	}
-
-	printSummary(stdout, newSummary{
-		layout:    source,
-		target:    target,
-		identity:  targetIdentity,
-		copied:    len(entries),
-		rewritten: rewritten,
-		emptyDirs: emptyDirs,
-	})
-	return nil
+	return &runContext{
+		dirArg:         dir,
+		target:         target,
+		name:           name,
+		envPrefix:      envPrefix,
+		source:         source,
+		sourceIdentity: sourceIdentity,
+		targetIdentity: targetIdentity,
+		rewriter:       newIdentityRewriter(sourceIdentity, targetIdentity),
+	}, nil
 }
 
-// newProjectRecord builds the metadata project entry for a freshly generated
-// project: name from the target identity, layout fields shared with project
-// init (local layouts stored relative to the project root, git URLs with
-// their resolved ref and commit).
-func newProjectRecord(target string, source *layout.Source, name string) (meta.Project, error) {
-	project, err := layout.Record(target, source)
-	if err != nil {
-		return meta.Project{}, err
+// detectBlueprint resolves the blueprint input: an explicit --blueprint path
+// wins, otherwise <target>/blueprint.toml is used when present.
+func detectBlueprint(target string, opts newOptions) blueprintInput {
+	if opts.blueprint != "" {
+		return blueprintInput{present: true, path: opts.blueprint, display: opts.blueprint}
 	}
-	project.Name = name
-	return project, nil
-}
-
-// newSummary is the successful outcome of a project new run, rendered to
-// stdout.
-type newSummary struct {
-	layout    *layout.Source
-	target    string
-	identity  projectIdentity
-	copied    int
-	rewritten int
-	emptyDirs []string
-}
-
-func printSummary(w io.Writer, summary newSummary) {
-	_, _ = fmt.Fprintf(w, "Layout: %s\n", summary.layout.Describe())
-	_, _ = fmt.Fprintf(w, "Target: %s\n", summary.target)
-	_, _ = fmt.Fprintf(w, "Name: %s\n", summary.identity.name)
-	_, _ = fmt.Fprintf(w, "Env prefix: %s\n", summary.identity.envPrefix)
-	_, _ = fmt.Fprintf(w, "Copied: %d files\n", summary.copied)
-	_, _ = fmt.Fprintf(w, "Rewritten: %d files\n", summary.rewritten)
-	_, _ = fmt.Fprintf(w, "Empty directories: %s\n", strings.Join(summary.emptyDirs, ", "))
-	_, _ = fmt.Fprintf(w, "Next steps:\n")
-	_, _ = fmt.Fprintf(w, "  cd %s\n", summary.target)
-	_, _ = fmt.Fprintf(w, "  make setup\n")
-	_, _ = fmt.Fprintf(w, "  make gen\n")
+	autoPath := filepath.Join(target, "blueprint.toml")
+	if info, err := os.Stat(autoPath); err == nil && !info.IsDir() {
+		return blueprintInput{present: true, path: autoPath, display: "blueprint.toml"}
+	}
+	return blueprintInput{}
 }

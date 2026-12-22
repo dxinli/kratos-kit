@@ -7,6 +7,8 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+
+	"github.com/dxinli/kratos-kit/internal/gitsource"
 )
 
 // Kind is the git index mode of a tracked entry. It centralises the four
@@ -49,7 +51,7 @@ func (s *Source) TrackedEntries(exclude func(string) bool) ([]Entry, []string, e
 	if s.builtin {
 		return s.builtinEntries(exclude)
 	}
-	raw, err := gitOutput(s.root, "ls-files", "-s", "-z")
+	raw, err := gitsource.GitOutput(s.root, "ls-files", "-s", "-z")
 	if err != nil {
 		return nil, nil, fmt.Errorf("list tracked files in layout %s: %v", s.root, err)
 	}
@@ -75,7 +77,7 @@ func (s *Source) TrackedEntries(exclude func(string) bool) ([]Entry, []string, e
 		entries = append(entries, entry)
 	}
 
-	untracked, err := gitOutput(s.root, "ls-files", "--others", "--exclude-standard", "-z")
+	untracked, err := gitsource.GitOutput(s.root, "ls-files", "--others", "--exclude-standard", "-z")
 	if err != nil {
 		return nil, nil, fmt.Errorf("list untracked files in layout %s: %v", s.root, err)
 	}

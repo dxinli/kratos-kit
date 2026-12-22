@@ -6,7 +6,23 @@ import (
 	"testing"
 
 	"github.com/spf13/cobra"
+
+	"github.com/dxinli/kratos-kit/internal/component"
 )
+
+// runMainAt executes the root command through the executeWith seam with an
+// optional fake tool runner and component catalog (the embedded catalog by
+// default). Root command test helpers delegate here so the seam wiring stays
+// consistent.
+func runMainAt(t *testing.T, fake *fakeToolRunner, catalog component.Catalog, args ...string) (string, string, int) {
+	t.Helper()
+	if catalog == nil {
+		catalog = &component.EmbeddedCatalog{}
+	}
+	var stdout, stderr bytes.Buffer
+	code := executeWith(args, &stdout, &stderr, Deps{ToolRunner: fake, Catalog: catalog})
+	return stdout.String(), stderr.String(), code
+}
 
 func TestProjectRegistersNewAndInitCommands(t *testing.T) {
 	root := newRootCmd(NewDeps())

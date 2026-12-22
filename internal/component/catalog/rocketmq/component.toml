@@ -5,6 +5,7 @@ category = "data"
 layers = ["service", "admin"]
 requires = []
 description = "RocketMQ integration: JSON message envelope helpers, lazy producer, Kratos transport.Server consumer and Data/RocketMQ config."
+rule_packs = ["messaging"]
 generator = ""
 modules = [
   { path = "github.com/apache/rocketmq-clients/golang/v5", default = "v5.1.4", min = "v5.1.2" },

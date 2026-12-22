@@ -6,6 +6,7 @@ category = "client"
 layers = ["interface"]
 requires = []
 description = "Downstream gRPC clients: typed Clients config and generated clients for gen data --downstream."
+rule_packs = ["interface-client"]
 generator = ""
 modules = [
   { path = "google.golang.org/grpc", default = "v1.69.2", min = "v1.60.0" },
@@ -21,6 +22,7 @@ seams = [
   { target = "internal/data/data.go", marker = "providers", template = "seams/providers.txt.tmpl" },
   { target = "internal/data/data.go", marker = "data-fields", template = "seams/data-fields.txt.tmpl" },
   { target = "internal/data/data.go", marker = "data-params", template = "seams/data-params.txt.tmpl" },
+  { target = "internal/data/data.go", marker = "data-init", template = "seams/data-init.txt.tmpl" },
   { target = "internal/conf/conf.proto", marker = "conf-imports", template = "seams/conf-imports.txt.tmpl" },
   { target = "internal/conf/conf.proto", marker = "bootstrap-fields", template = "seams/conf-fields.txt.tmpl" },
   { target = "configs/config.yaml", marker = "config-data", template = "seams/config-data.yaml.tmpl" },

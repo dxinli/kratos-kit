@@ -16,8 +16,8 @@ func TestNewRewritesAllIdentityPositions(t *testing.T) {
 
 	assertFile(t, target, "go.mod", "module github.com/example/newproj\n\ngo 1.22\n")
 	assertFile(t, target, "Makefile", "MODULE := github.com/example/newproj\n")
-	assertFile(t, target, "README.md", "# newproj\n\nThis project is a Kratos layout.\n")
-	assertFile(t, target, "AGENTS.md", "Use `newproj` as the template.\n")
+	assertContains(t, mustRead(t, filepath.Join(target, "README.md")), "# newproj\n")
+	assertContains(t, mustRead(t, filepath.Join(target, "AGENTS.md")), "# AGENTS.md")
 	assertFile(t, target, "buf.gen.yaml", "version: v2\nplugins:\n  - local: protoc-gen-openapiv2\n    out: docs/openapi\n    opt:\n      - title=newproj-api\n")
 	assertFile(t, target, "deploy/compose/compose.yaml", "name: newproj-dev\nservices:\n  db:\n    environment:\n      POSTGRES_DB: newproj_test\n")
 	assertFile(t, target, "clients/packages/ui/package.json", "{\n  \"name\": \"@newproj/ui\",\n  \"private\": true\n}\n")
@@ -57,7 +57,7 @@ func TestNewRewriteIsNonCascading(t *testing.T) {
 	mustRunNew(t, layout, target, "github.com/example/layout-pro", "--name", "layout-pro")
 
 	assertFile(t, target, "go.mod", "module github.com/example/layout-pro\n\ngo 1.22\n")
-	assertFile(t, target, "README.md", "# layout-pro\n\nThis project is a Kratos layout.\n")
+	assertContains(t, mustRead(t, filepath.Join(target, "README.md")), "# layout-pro\n")
 	assertFile(t, target, "deploy/compose/compose.yaml", "name: layout-pro-dev\nservices:\n  db:\n    environment:\n      POSTGRES_DB: layout-pro_test\n")
 	assertFile(t, target, "clients/packages/ui/package.json", "{\n  \"name\": \"@layout-pro/ui\",\n  \"private\": true\n}\n")
 	assertFile(t, target, "configs/sample.env", "LAYOUT_PRO_DATABASE_URL=postgres://localhost/layout-pro_test\n")
@@ -92,8 +92,8 @@ func TestNewWithSameIdentityLeavesContentUnchanged(t *testing.T) {
 	stdout, _ := mustRunNew(t, layout, target, "github.com/example/layout")
 
 	assertFile(t, target, "go.mod", "module github.com/example/layout\n\ngo 1.22\n")
-	assertFile(t, target, "README.md", "# layout\n\nThis project is a Kratos layout.\n")
-	assertFile(t, target, "AGENTS.md", "Use `layout` as the template.\n")
+	assertContains(t, mustRead(t, filepath.Join(target, "README.md")), "# layout\n")
+	assertContains(t, mustRead(t, filepath.Join(target, "AGENTS.md")), "# AGENTS.md")
 	assertFile(t, target, "deploy/compose/compose.yaml", "name: layout-dev\nservices:\n  db:\n    environment:\n      POSTGRES_DB: layout_test\n")
 	assertFile(t, target, "configs/sample.env", "LAYOUT_DATABASE_URL=postgres://localhost/layout_test\n")
 	assertFile(t, target, "crlf.txt", "# layout\r\nThis project is a Kratos layout.\r\n")

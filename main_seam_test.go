@@ -2,9 +2,12 @@ package main
 
 import (
 	"bytes"
+	"fmt"
 	"os"
+	"path"
 	"path/filepath"
 	"reflect"
+	"strings"
 	"testing"
 
 	"github.com/dxinli/kratos-kit/internal/tool"
@@ -15,12 +18,43 @@ import (
 type fakeToolRunner struct {
 	steps    []string
 	requests []tool.Request
+
+	// Optional failure and artifact knobs used by project new orchestration
+	// tests. failStep fails the named tool step; when failAppDir is set it
+	// fails only for requests targeting that app directory. writeArtifacts
+	// writes plausible compile artifacts so generated trees can be asserted.
+	failStep       string
+	failAppDir     string
+	writeArtifacts bool
 }
 
 func (f *fakeToolRunner) record(step string, req tool.Request) error {
 	f.steps = append(f.steps, step)
 	f.requests = append(f.requests, req)
+	if step == f.failStep && (f.failAppDir == "" || req.AppDir == f.failAppDir) {
+		return fmt.Errorf("fake runner failed at %s for %s", step, req.AppDir)
+	}
+	if f.writeArtifacts {
+		f.writeMainArtifact(step, req)
+	}
 	return nil
+}
+
+func (f *fakeToolRunner) writeMainArtifact(step string, req tool.Request) {
+	switch step {
+	case "conf":
+		writeQuiet(req.ProjectRoot, path.Join(req.AppDir, "internal", "conf", "conf.pb.go"), "// conf\n")
+	case "api":
+		name := path.Base(path.Dir(req.APIPath))
+		transport := "_grpc"
+		if strings.HasPrefix(req.AppDir, "app/interface") {
+			transport = "_http"
+		}
+		writeQuiet(req.ProjectRoot, path.Join(req.APIPath, name+".pb.go"), "// api\n")
+		writeQuiet(req.ProjectRoot, path.Join(req.APIPath, name+transport+".pb.go"), "// "+strings.TrimPrefix(transport, "_")+"\n")
+	case "wire":
+		writeQuiet(req.ProjectRoot, path.Join(req.AppDir, "cmd", "wire_gen.go"), "// wire\n")
+	}
 }
 
 func (f *fakeToolRunner) Preflight(req tool.Request) error { return f.record("preflight", req) }
@@ -107,4 +141,13 @@ func writeMainFixture(t *testing.T, root, rel, content string) {
 	if err := os.WriteFile(path, []byte(content), 0o644); err != nil {
 		t.Fatalf("write %s: %v", rel, err)
 	}
+}
+
+// writeQuiet creates a fixture file for fake runner artifacts.
+func writeQuiet(root, rel, content string) {
+	p := filepath.Join(root, filepath.FromSlash(rel))
+	if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+		return
+	}
+	_ = os.WriteFile(p, []byte(content), 0o644)
 }
