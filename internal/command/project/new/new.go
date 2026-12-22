@@ -11,6 +11,7 @@ import (
 	"golang.org/x/mod/module"
 
 	"github.com/dxinli/kratos-kit/internal/component"
+	"github.com/dxinli/kratos-kit/internal/gitsource"
 	"github.com/dxinli/kratos-kit/internal/layout"
 	"github.com/dxinli/kratos-kit/internal/naming"
 	"github.com/dxinli/kratos-kit/internal/tool"
@@ -133,7 +134,7 @@ func prepareRun(dir string, opts newOptions) (*runContext, error) {
 		return nil, fmt.Errorf("--ref requires a git URL layout; the default layout is built-in")
 	}
 	if opts.layout != "" {
-		if err := layout.RequireGit(); err != nil {
+		if err := gitsource.RequireGit(); err != nil {
 			return nil, err
 		}
 	}

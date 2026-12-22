@@ -8,6 +8,8 @@ import (
 	"fmt"
 	"maps"
 	"slices"
+
+	"github.com/dxinli/kratos-kit/internal/gitsource"
 )
 
 // Source identifies where a resolved preset came from.
@@ -33,6 +35,21 @@ func (s Source) MarshalJSON() ([]byte, error) {
 		Kind  string `json:"kind"`
 		Value string `json:"value"`
 	}{s.Kind, s.Value})
+}
+
+// Equivalent reports whether two sources identify the same preset. Both
+// sources need a non-empty kind; path values are compared after canonicalizing
+// symlinks and cleaning, and value, ref and commit must match.
+func (s Source) Equivalent(other Source) bool {
+	if s.Kind == "" || s.Kind != other.Kind {
+		return false
+	}
+	value, otherValue := s.Value, other.Value
+	if s.Kind == "path" {
+		value = gitsource.CanonicalPath(value)
+		otherValue = gitsource.CanonicalPath(otherValue)
+	}
+	return value == otherValue && s.Ref == other.Ref && s.Commit == other.Commit
 }
 
 // Describe renders the source for human output.
@@ -62,25 +79,26 @@ type Profile struct {
 // App is one preset application entry with defaults resolved against the
 // final merged profiles.
 type App struct {
-	Name           string   `json:"name"`
-	Layer          string   `json:"layer"`
-	Port           int      `json:"port"`
-	Components     []string `json:"components"`
-	DependsOn      []string `json:"depends_on"`
-	Responsibility string   `json:"responsibility"`
+	Name              string   `json:"name"`
+	Layer             string   `json:"layer"`
+	Port              int      `json:"port"`
+	Components        []string `json:"components"`
+	DependsOn         []string `json:"depends_on"`
+	DependsOnDeclared bool     `json:"-"`
+	Responsibility    string   `json:"responsibility"`
 }
 
 // Definition is a normalized, merged preset manifest.
 type Definition struct {
-	Name            string
-	Description     string
-	Extends         string
-	Profiles        map[string]Profile
-	Apps            []App
-	ExtraPacks      []string
-	Policies        map[string]any
-	DocTemplate     string
-	DocTemplatePath string
+	Name               string
+	Description        string
+	Extends            string
+	Profiles           map[string]Profile
+	Apps               []App
+	ExtraPacks         []string
+	Policies           map[string]any
+	DocTemplate        string
+	DocTemplateContent []byte
 }
 
 // Result is a resolved preset plus its root source, inheritance chain, derived

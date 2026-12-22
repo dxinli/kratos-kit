@@ -34,12 +34,7 @@ type docsCheckFailureData struct {
 
 func runDocsCheckAt(t *testing.T, args ...string) (string, string, int) {
 	t.Helper()
-	var stdout, stderr bytes.Buffer
-	code := executeWith(append([]string{"docs", "check"}, args...), &stdout, &stderr, Deps{
-		ToolRunner: &fakeToolRunner{},
-		Catalog:    &component.EmbeddedCatalog{},
-	})
-	return stdout.String(), stderr.String(), code
+	return runMainAt(t, &fakeToolRunner{}, nil, append([]string{"docs", "check"}, args...)...)
 }
 
 func mustRunDocsCheck(t *testing.T, args ...string) string {
@@ -240,7 +235,7 @@ func TestDocsCheckReportsEveryValidationError(t *testing.T) {
 		{"0007-unknown-field.md", "owner"},
 		{"0008-self-supersede.md", "supersedes"},
 		{"0009-dangling-supersede.md", "supersedes"},
-		{"0010-malformed-yaml.md", "title"},
+		{"0010-malformed-yaml.md", "frontmatter"},
 		{"0011-no-closing.md", "frontmatter"},
 		{"0013-duplicate-b.md", "id"},
 		{"0014-bad-id.md", "id"},

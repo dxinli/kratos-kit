@@ -1,12 +1,9 @@
 package main
 
 import (
-	"bytes"
 	"path/filepath"
 	"strings"
 	"testing"
-
-	"github.com/dxinli/kratos-kit/internal/component"
 )
 
 const repoIsolationFixture = `package biz
@@ -41,12 +38,7 @@ func runRootAt(t *testing.T, fake *fakeToolRunner, args ...string) (string, stri
 	if fake == nil {
 		fake = &fakeToolRunner{}
 	}
-	var stdout, stderr bytes.Buffer
-	code := executeWith(args, &stdout, &stderr, Deps{
-		ToolRunner: fake,
-		Catalog:    &component.EmbeddedCatalog{},
-	})
-	return stdout.String(), stderr.String(), code
+	return runMainAt(t, fake, nil, args...)
 }
 
 func TestGenerationCommandsLeaveDocsUntouched(t *testing.T) {

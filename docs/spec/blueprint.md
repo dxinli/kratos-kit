@@ -58,7 +58,7 @@ description = "门店主数据"                 # 可选
   - 同一列表重复项、悬空引用、跨层非法边报错。
 - `app.external_deps`：只能引用已声明的 `[[external_system]].name`；重复项报错；缺省空。
 - `app.responsibility`、`frontend.responsibility`、`external_system.description`、`data_ownership.description`：可选字符串；不提供时文档渲染为 `TODO: 职责未在 blueprint 声明` 等，不猜测。
-- `app.data_ownership`：可选非空字符串列表（无重复），写入应用归属数据主题；顶层 `[[data_ownership]]` 提供结构化归属。两者都缺失时文档渲染 `TODO: 数据所有权未在 blueprint 声明`；若顶层条目存在则以其为准，应用字段用于没有顶层条目的简述。校验 `subject` 唯一；`owner` 必须指向已声明 app。
+- `app.data_ownership`：可选非空字符串列表（无重复），写入应用归属数据主题；顶层 `[[data_ownership]]` 提供结构化归属。两者都缺失时文档渲染 `TODO: 数据所有权未在 blueprint 声明`；若顶层条目存在则以其为准，应用字段用于没有顶层条目的简述。`subject` 唯一性规则：顶层 `[[data_ownership]]` 之间唯一；每个应用的 `data_ownership` 列表内唯一；不同应用不得声明同一 subject；应用列表中的 subject 可以与顶层条目重合，但仅当该顶层条目的 `owner` 是同一应用时合法（用于补充结构化描述），被其他应用拥有的顶层 subject 视为重复（`duplicate_name`）。`owner` 必须指向已声明 app。
 - `frontend`：`framework` 与 `kind` 必填；前端本阶段不生成代码，只进入架构图与契约消费关系。`frontend.name` 与 app、external_system 共享全局唯一名字空间。`frontend.depends_on` 只能引用 `interface` 应用；缺省为未知（TODO），`[]` 为无；悬空/非法层/循环（前端之间无依赖字段，不构成环）报错。
 - `external_system.kind` 枚举 `grpc` / `http` / `mq` / `database` / `other`。
 - `adrs`（app/frontend 可选）：字符串列表；合法形式为 4 位数字或 `<4 位数字>-<slug>`。校验要求目标 ADR 文件存在于 ADR 目录（`docs/adr/<id>*.md`）；目录缺失或找不到目标报 `dangling_reference`。重复引用报错。
@@ -70,7 +70,7 @@ description = "门店主数据"                 # 可选
 实现必须一次收集所有独立错误（按字段路径稳定排序）并统一失败；校验顺序不改变错误集合：
 
 1. 语法/schema/未知 key/类型/必填字段。
-2. 名称规则与全局唯一（app、frontend、external_system 共享名字空间；data_ownership.subject 唯一）；重复项。
+2. 名称规则与全局唯一（app、frontend、external_system 共享名字空间；data_ownership.subject 按上述顶层/应用/跨应用规则唯一）；重复项。
 3. preset 解析（含继承/外部来源）及 `preset_ref` 合法性；`[policies]` key/类型与 preset 兼容。
 4. 应用层合法；端口范围与全局端口唯一；组件存在、允许层、重复与 DAG 闭包无环。
 5. 依赖：app `depends_on` 目标存在、方向合法、无自依赖与环；`external_deps` 引用存在；frontend `depends_on` 只指向 interface 且存在。

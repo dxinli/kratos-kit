@@ -4,14 +4,15 @@ import (
 	"errors"
 	"fmt"
 	"maps"
-	"os"
 	"path/filepath"
 	"regexp"
 	"slices"
 	"strings"
 
+	"github.com/dxinli/kratos-kit/internal/adr"
 	"github.com/dxinli/kratos-kit/internal/component"
 	"github.com/dxinli/kratos-kit/internal/naming"
+	"github.com/dxinli/kratos-kit/internal/policy"
 	"github.com/dxinli/kratos-kit/internal/preset"
 	"github.com/dxinli/kratos-kit/internal/rulepack"
 )
@@ -64,6 +65,11 @@ func validateDocument(doc *document, presetResult *preset.Result, catalog compon
 	}
 
 	subjects := map[string]int{}
+	type topSubject struct {
+		index int
+		owner string
+	}
+	topSubjects := map[string]topSubject{}
 	for i, o := range doc.ownership {
 		if o.subject == "" {
 			continue
@@ -74,6 +80,7 @@ func validateDocument(doc *document, presetResult *preset.Result, catalog compon
 			continue
 		}
 		subjects[o.subject] = i
+		topSubjects[o.subject] = topSubject{index: i, owner: o.owner}
 	}
 
 	// Ports: explicit or preset profile default, globally unique.
@@ -203,6 +210,11 @@ func validateDocument(doc *document, presetResult *preset.Result, catalog compon
 	}
 	adj := make([][]int, len(srcApps))
 	edgeSeen := make([]map[int]bool, len(srcApps))
+	type appSubject struct {
+		appIndex   int
+		subjectIdx int
+	}
+	appSubjects := map[string]appSubject{}
 	addEdge := func(from, to int) {
 		if edgeSeen[from] == nil {
 			edgeSeen[from] = map[int]bool{}
@@ -299,6 +311,17 @@ func validateDocument(doc *document, presetResult *preset.Result, catalog compon
 					continue
 				}
 				seen[subject] = j
+				if prev, dup := appSubjects[subject]; dup {
+					p.add(path, "duplicate_name", "data ownership subject %q is already declared by app %q at app[%d].data_ownership[%d]",
+						subject, srcApps[prev.appIndex].name, prev.appIndex, prev.subjectIdx)
+					continue
+				}
+				if top, ok := topSubjects[subject]; ok && top.owner != a.name {
+					p.add(path, "duplicate_name", "data ownership subject %q is already declared at data_ownership[%d] owned by %q",
+						subject, top.index, top.owner)
+					continue
+				}
+				appSubjects[subject] = appSubject{appIndex: i, subjectIdx: j}
 			}
 		}
 	}
@@ -356,11 +379,11 @@ func validateDocument(doc *document, presetResult *preset.Result, catalog compon
 	}
 
 	// ADR references.
-	adrIdx := adrIndex{dir: adrDir}
+	var adrIdx adr.Index
 	adrLoaded := false
-	loadADR := func() adrIndex {
+	loadADR := func() adr.Index {
 		if !adrLoaded {
-			adrIdx = loadADRIndex(adrDir)
+			adrIdx = adr.LoadIndex(adrDir)
 			adrLoaded = true
 		}
 		return adrIdx
@@ -389,9 +412,9 @@ func validateDocument(doc *document, presetResult *preset.Result, catalog compon
 				p.add(path, "invalid_policy_override", "policy %q is not defined in preset %q", key, presetResult.Name)
 				continue
 			}
-			if policyKind(presetValue) != policyKind(value) {
+			if policy.Kind(presetValue) != policy.Kind(value) {
 				p.add(path, "invalid_policy_override", "policy %q type %s does not match preset type %s",
-					key, policyKind(value), policyKind(presetValue))
+					key, policy.Kind(value), policy.Kind(presetValue))
 			}
 		}
 	}
@@ -443,7 +466,7 @@ func validateDocument(doc *document, presetResult *preset.Result, catalog compon
 	if presetResult != nil {
 		maps.Copy(result.Policies, presetResult.Policies)
 		for key, value := range doc.policies {
-			if presetValue, ok := presetResult.Policies[key]; ok && policyKind(presetValue) == policyKind(value) {
+			if presetValue, ok := presetResult.Policies[key]; ok && policy.Kind(presetValue) == policy.Kind(value) {
 				result.Policies[key] = value
 			}
 		}
@@ -496,7 +519,7 @@ func effectiveApps(doc *document, presetResult *preset.Result) []*parsedApp {
 			components:             components,
 			componentsValid:        componentsValid,
 			componentsFieldOK:      true,
-			dependsOnDeclared:      true,
+			dependsOnDeclared:      pa.DependsOnDeclared,
 			dependsOn:              depends,
 			dependsOnValid:         dependsValid,
 			dependsOnFieldOK:       true,
@@ -535,48 +558,7 @@ func nonNil(values []string) []string {
 	return values
 }
 
-type adrIndex struct {
-	dir       string
-	available bool
-	names     []string
-}
-
-func loadADRIndex(dir string) adrIndex {
-	entries, err := os.ReadDir(dir)
-	if err != nil {
-		return adrIndex{dir: dir, available: false}
-	}
-	names := make([]string, 0, len(entries))
-	for _, entry := range entries {
-		if entry.IsDir() {
-			continue
-		}
-		name := entry.Name()
-		if strings.HasSuffix(name, ".md") {
-			names = append(names, name)
-		}
-	}
-	slices.Sort(names)
-	return adrIndex{dir: dir, available: true, names: names}
-}
-
-func (idx adrIndex) contains(ref string) bool {
-	for _, name := range idx.names {
-		stem := strings.TrimSuffix(name, ".md")
-		if stem == ref {
-			return true
-		}
-		if !strings.Contains(ref, "-") && strings.HasPrefix(stem, ref) {
-			rest := stem[len(ref):]
-			if rest == "" || strings.HasPrefix(rest, "-") || strings.HasPrefix(rest, "_") {
-				return true
-			}
-		}
-	}
-	return false
-}
-
-func validateADRList(p *parser, refs []string, validFlags []bool, fieldOK bool, base string, loadADR func() adrIndex) {
+func validateADRList(p *parser, refs []string, validFlags []bool, fieldOK bool, base string, loadADR func() adr.Index) {
 	if !fieldOK {
 		return
 	}
@@ -600,10 +582,10 @@ func validateADRList(p *parser, refs []string, validFlags []bool, fieldOK bool, 
 			continue
 		}
 		idx := loadADR()
-		if !idx.available || !idx.contains(ref) {
-			message := fmt.Sprintf("ADR reference %q was not found in %s", ref, filepath.ToSlash(idx.dir))
-			if !idx.available {
-				message = fmt.Sprintf("ADR reference %q cannot be resolved: ADR directory %s does not exist", ref, filepath.ToSlash(idx.dir))
+		if !idx.Available() || !idx.Contains(ref) {
+			message := fmt.Sprintf("ADR reference %q was not found in %s", ref, filepath.ToSlash(idx.Dir))
+			if !idx.Available() {
+				message = fmt.Sprintf("ADR reference %q cannot be resolved: ADR directory %s does not exist", ref, filepath.ToSlash(idx.Dir))
 			}
 			p.add(path, "dangling_reference", "%s", message)
 		}
@@ -611,21 +593,7 @@ func validateADRList(p *parser, refs []string, validFlags []bool, fieldOK bool, 
 }
 
 func derivePacks(states []*appState, presetResult *preset.Result, catalog component.Catalog) ([]string, error) {
-	var componentPacks []string
-	var layers []string
-	seenComp := map[string]bool{}
-	addComp := func(name string) error {
-		if seenComp[name] || catalog == nil {
-			return nil
-		}
-		seenComp[name] = true
-		m, err := catalog.Manifest(name)
-		if err != nil {
-			return fmt.Errorf("load component %q: %v", name, err)
-		}
-		componentPacks = append(componentPacks, m.RulePacks...)
-		return nil
-	}
+	var components, layers []string
 	for _, st := range states {
 		if st.src.layerOK {
 			layers = append(layers, st.src.layer)
@@ -634,17 +602,16 @@ func derivePacks(states []*appState, presetResult *preset.Result, catalog compon
 		if len(names) == 0 {
 			names = st.components
 		}
-		for _, name := range names {
-			if err := addComp(name); err != nil {
-				return nil, err
-			}
-		}
+		components = append(components, names...)
 	}
 	var extra []string
 	if presetResult != nil {
 		extra = presetResult.ExtraPacks
 	}
-	return rulepack.Derive(componentPacks, layers, extra)
+	if catalog == nil {
+		components = nil
+	}
+	return rulepack.DeriveFromComponents(components, layers, extra, component.PackLookup(catalog))
 }
 
 // detectCycles returns the canonical dependency cycles reachable from the app

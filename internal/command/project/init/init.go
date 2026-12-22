@@ -13,6 +13,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/dxinli/kratos-kit/internal/apppath"
+	"github.com/dxinli/kratos-kit/internal/gitsource"
 	"github.com/dxinli/kratos-kit/internal/gomod"
 	"github.com/dxinli/kratos-kit/internal/layout"
 	"github.com/dxinli/kratos-kit/internal/meta"
@@ -162,7 +163,7 @@ func initProject(root string, module string, opts initOptions) (meta.Project, er
 		project.Layout = "builtin"
 		return project, nil
 	}
-	if err := layout.RequireGit(); err != nil {
+	if err := gitsource.RequireGit(); err != nil {
 		return meta.Project{}, err
 	}
 	source, err := layout.Resolve(opts.layout, opts.ref)

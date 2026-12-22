@@ -96,7 +96,7 @@ func resolveBlueprintPath(explicit, cwd string) (display, abs string, failure *F
 	if _, err := os.Stat(cwdCandidate); err == nil {
 		return blueprintFileName, cwdCandidate, nil
 	}
-	if root := findProjectRootUp(cwd); root != "" {
+	if root := meta.FindProjectRoot(cwd); root != "" {
 		rootCandidate := filepath.Join(root, blueprintFileName)
 		if _, err := os.Stat(rootCandidate); err == nil {
 			rel, err := filepath.Rel(cwd, rootCandidate)
@@ -112,35 +112,16 @@ func resolveBlueprintPath(explicit, cwd string) (display, abs string, failure *F
 	}}}
 }
 
-// findProjectRootUp walks up from start for the nearest kratos-kit.toml.
-func findProjectRootUp(start string) string {
-	dir, err := filepath.Abs(start)
-	if err != nil {
-		return ""
-	}
-	for {
-		info, err := os.Stat(filepath.Join(dir, meta.FileName))
-		if err == nil && !info.IsDir() {
-			return dir
-		}
-		parent := filepath.Dir(dir)
-		if parent == dir {
-			return ""
-		}
-		dir = parent
-	}
-}
-
 func adrProjectRoot(opts Options, absBlueprintPath, cwd string) string {
 	if opts.ProjectDir != "" {
 		if abs, err := filepath.Abs(opts.ProjectDir); err == nil {
 			return abs
 		}
 	}
-	if root := findProjectRootUp(filepath.Dir(absBlueprintPath)); root != "" {
+	if root := meta.FindProjectRoot(filepath.Dir(absBlueprintPath)); root != "" {
 		return root
 	}
-	return findProjectRootUp(cwd)
+	return meta.FindProjectRoot(cwd)
 }
 
 func dirExists(path string) bool {
@@ -267,7 +248,7 @@ func resolvePreset(doc *document, opts Options, _ string) (*preset.Result, []Val
 		if chosen == rs.result {
 			continue
 		}
-		if !sameSource(chosen.Source, rs.result.Source) {
+		if !chosen.Source.Equivalent(rs.result.Source) {
 			p.add("preset", "invalid_preset", "preset %q (%s) resolves to %s, which conflicts with %s preset %q (%s)",
 				rs.spec.ref, rs.spec.label, rs.result.Source.Describe(), chosenSpec.label, chosenSpec.ref, chosen.Source.Describe())
 		}
@@ -282,10 +263,6 @@ func resolvePreset(doc *document, opts Options, _ string) (*preset.Result, []Val
 		}
 	}
 	return chosen, nil
-}
-
-func sameSource(a, b preset.Source) bool {
-	return a.Kind == b.Kind && a.Value == b.Value && a.Ref == b.Ref && a.Commit == b.Commit
 }
 
 func mapPresetError(err error) []ValidationError {

@@ -40,7 +40,7 @@ kratos-kit project new <dir>
 - 排除：`.git`、`_output`、`.tmp`；`app/**`、`api/**`（保留 `README.md` 目录说明，其余排除；无文件时生成空目录）；`deploy/compose/services/**`（生成空目录）；`tools/kratos-kit/templates/**`；layout 自带的 `kratos-kit.toml`；`*.pb.go`、`clients/packages/types/src/gen/**`、`docs/openapi/openapi.yaml`。
 - layout 路径记录规则：内建写 `layout = "builtin"` 且不写 `ref` / `commit`；外部本地路径存相对项目根、正斜杠；git URL 存 URL + `ref` + 解析后的 `commit`。
 - preset 来源记录：解析并校验根预设；`--preset`/蓝图 preset 的内建名称、本地路径或 git URL + `preset_ref`/`preset_commit` 按 [metadata.md](metadata.md) 写入项目元数据（仅当使用了 preset 时写入；无 preset 不写字段）。外部 preset 源码不进入项目。
-- 初始文档渲染：创建阶段最后调用与 `docs render` 相同的渲染器（初始创建模式）：受管渲染输出写入完成态文档（含所有权头、激活规则包、`AGENTS.md` 路由、Mermaid 架构图），不留槽位标记；目标目录预置的 `blueprint.toml`、`docs/adr/*.md` 与其它消费者文件不被覆盖/删除（若预置了 `docs/adr/README.md` 等冲突文件，默认跳过并保留）。无 preset 时激活规则仅核心规则，文档按骨架事实渲染（无应用/关系为 TODO/空）；有 preset 时按 preset + 元数据 + 蓝图/预设应用渲染。文档所有权与缺省语义见 [docs-render.md](docs-render.md)。
+- 初始文档渲染：创建阶段最后调用与 `docs render` 相同的渲染器（初始创建模式）：受管渲染输出写入完成态文档（含所有权头、激活规则包、`AGENTS.md` 路由、Mermaid 架构图），不留槽位标记；目标目录预置的 `blueprint.toml`、`docs/adr/*.md` 与其它消费者文件不被覆盖/删除（若预置了 `docs/adr/README.md` 等冲突文件，默认跳过并保留）。无 preset 时激活规则仅核心规则，文档按骨架事实渲染（无应用/关系为 TODO/空）；有 preset 时按 preset + 元数据 + 蓝图/预设应用渲染（无蓝图时 preset 应用的职责与已声明 `depends_on` 作为关系意图渲染）。文档所有权与缺省语义见 [docs-render.md](docs-render.md)。
 
 ### 编排步骤（有 preset/blueprint 时展开）
 
@@ -75,6 +75,8 @@ kratos-kit project new <dir>
 `--dry-run --json` 返回 `ok: true` 与同一 `steps`（`status: "pending"`）及 `docs` 计划，不含实际写入；失败时统一返回 `ok: false` 错误对象与非零退出。
 
 蓝图不声明表/迁移/proto，因此编排不含 `gen data` / `gen proto` / `gen api`；这些仍是创建后的显式命令。没有 preset 且没有蓝图时只执行 Skeleton + 初始文档渲染（核心规则/无应用文档），等价于既有骨架创建加完成态核心文档。
+
+> 兼容性说明：legacy `project new`（无 preset/blueprint）的命令行参数与摘要输出语义保持不变；依据 [docs-render.md](docs-render.md) 的初始创建模式，新建项目同样写出完成态核心受管文档（无应用、关系为 TODO）并替换骨架中的 layout 文档副本。这是最终渲染规格对早期“legacy 不渲染文档”设想的显式取代；既有旧项目不受影响，升级后仍只有显式 `docs render` 才会写 `docs/`。
 
 ### 失败与恢复
 

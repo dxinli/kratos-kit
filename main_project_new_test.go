@@ -1106,3 +1106,100 @@ description = "Git bare preset"
 		t.Errorf("temporary preset clone left behind: %v %v", entries, err)
 	}
 }
+
+// TestProjectNewPresetOnlyRendersPresetAppRelations covers the declared
+// responsibility and depends_on intent of preset apps without a blueprint:
+// declared values render, omitted depends_on stays TODO, and explicit []
+// renders as declared-none both at project creation and after docs render.
+func TestProjectNewPresetOnlyRendersPresetAppRelations(t *testing.T) {
+	base := t.TempDir()
+	layout := newOrchestrationLayout(t, filepath.Join(base, "layout"))
+	presetDir := filepath.Join(base, "preset")
+	writeMainFixture(t, presetDir, "preset.toml", `schema = 1
+name = "shop"
+description = "Shop preset"
+
+[profiles.service]
+port = 9000
+components = []
+
+[profiles.admin]
+port = 9000
+components = []
+
+[profiles.interface]
+port = 8080
+components = []
+
+[[apps]]
+name = "catalog"
+layer = "service"
+port = 9003
+components = []
+responsibility = "商品目录"
+
+[[apps]]
+name = "orders"
+layer = "service"
+port = 9004
+components = []
+depends_on = []
+responsibility = "订单管理"
+
+[[apps]]
+name = "gate"
+layer = "interface"
+port = 8080
+components = []
+depends_on = ["catalog", "orders"]
+responsibility = "接入网关"
+`)
+	target := filepath.Join(base, "shop")
+	t.Chdir(t.TempDir())
+	var stdout, stderr bytes.Buffer
+	code := executeWith([]string{
+		"project", "new", target,
+		"--layout", layout,
+		"--module", "github.com/example/shop",
+		"--preset", presetDir,
+		"--json",
+	}, &stdout, &stderr, Deps{ToolRunner: &fakeToolRunner{writeArtifacts: true}, Catalog: &component.EmbeddedCatalog{}})
+	if code != 0 {
+		t.Fatalf("preset-only project new exit = %d; stderr:\n%s\nstdout:\n%s", code, stderr.String(), stdout.String())
+	}
+
+	assertPresetRelations := func(t *testing.T, target string) {
+		t.Helper()
+		architecture := readMainFile(t, filepath.Join(target, "docs", "spec", "architecture.md"))
+		for _, want := range []string{
+			"| `catalog` | service | `app/service/catalog` | 9003 | gRPC | 无 | 商品目录 | TODO: 调用关系未在 blueprint 声明 |",
+			"| `orders` | service | `app/service/orders` | 9004 | gRPC | 无 | 订单管理 | 无 |",
+			"| `gate` | interface | `app/interface/gate` | 8080 | HTTP | 无 | 接入网关 | catalog, orders |",
+			"- 应用 `catalog`：TODO: 调用关系未在 blueprint 声明",
+			"- 应用 `orders`：无跨应用调用",
+			"- 应用 `gate` → 应用 `catalog`",
+			"- 应用 `gate` → 应用 `orders`",
+			`if_gate -->|"依赖"| svc_catalog`,
+			`if_gate -->|"依赖"| svc_orders`,
+		} {
+			if !strings.Contains(architecture, want) {
+				t.Errorf("architecture.md missing %q:\n%s", want, architecture)
+			}
+		}
+		for _, app := range []string{"catalog", "orders", "gate"} {
+			if strings.Contains(architecture, "`"+app+"` | service | `app/service/"+app+"` | 9003 | gRPC | 无 | TODO: 职责") {
+				t.Errorf("catalog responsibility rendered as TODO")
+			}
+		}
+		if strings.Contains(architecture, "| `gate` | interface | `app/interface/gate` | 8080 | HTTP | 无 | 接入网关 | TODO: 调用关系") {
+			t.Errorf("gate declared depends_on rendered as TODO")
+		}
+	}
+	assertPresetRelations(t, target)
+
+	t.Chdir(target)
+	if _, stderr, code := runDocsRenderAt(t, "--force", "--json"); code != 0 {
+		t.Fatalf("docs render on preset-only project exit = %d; stderr:\n%s", code, stderr)
+	}
+	assertPresetRelations(t, target)
+}

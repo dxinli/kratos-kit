@@ -44,12 +44,7 @@ type docsRenderFailureJSON struct {
 
 func runDocsRenderAt(t *testing.T, args ...string) (string, string, int) {
 	t.Helper()
-	var stdout, stderr bytes.Buffer
-	code := executeWith(append([]string{"docs", "render"}, args...), &stdout, &stderr, Deps{
-		ToolRunner: &fakeToolRunner{},
-		Catalog:    &component.EmbeddedCatalog{},
-	})
-	return stdout.String(), stderr.String(), code
+	return runMainAt(t, &fakeToolRunner{}, nil, append([]string{"docs", "render"}, args...)...)
 }
 
 func mustRunDocsRender(t *testing.T, args ...string) string {

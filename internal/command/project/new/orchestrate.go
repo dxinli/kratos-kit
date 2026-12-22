@@ -17,6 +17,7 @@ import (
 	"github.com/dxinli/kratos-kit/internal/component/install"
 	"github.com/dxinli/kratos-kit/internal/docs"
 	"github.com/dxinli/kratos-kit/internal/gomod"
+	"github.com/dxinli/kratos-kit/internal/jsonout"
 	"github.com/dxinli/kratos-kit/internal/layout"
 	"github.com/dxinli/kratos-kit/internal/meta"
 	"github.com/dxinli/kratos-kit/internal/preset"
@@ -137,7 +138,7 @@ func runOrchestrated(ctx *runContext, opts newOptions, runner tool.ToolRunner, c
 
 	if opts.dryRun {
 		if opts.jsonOutput {
-			return encodeJSON(stdout, orch.resultJSON())
+			return jsonout.Encode(stdout, orch.resultJSON())
 		}
 		orch.printHuman(stdout, stderr, true)
 		return nil
@@ -146,7 +147,7 @@ func runOrchestrated(ctx *runContext, opts newOptions, runner tool.ToolRunner, c
 		return err
 	}
 	if opts.jsonOutput {
-		return encodeJSON(stdout, orch.resultJSON())
+		return jsonout.Encode(stdout, orch.resultJSON())
 	}
 	orch.printHuman(stdout, stderr, false)
 	return nil

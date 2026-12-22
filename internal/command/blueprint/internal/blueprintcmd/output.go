@@ -3,12 +3,11 @@
 package blueprintcmd
 
 import (
-	"encoding/json"
 	"errors"
-	"fmt"
 	"io"
 
 	"github.com/dxinli/kratos-kit/internal/blueprint"
+	"github.com/dxinli/kratos-kit/internal/jsonout"
 )
 
 type failureEnvelope struct {
@@ -39,15 +38,5 @@ func WriteFailure(w io.Writer, fallbackPath string, err error) error {
 			Message: err.Error(),
 		}}
 	}
-	return Encode(w, failureEnvelope{OK: false, Path: path, Errors: errs})
-}
-
-// Encode writes v as indented JSON followed by a newline.
-func Encode(w io.Writer, v any) error {
-	enc := json.NewEncoder(w)
-	enc.SetIndent("", "  ")
-	if err := enc.Encode(v); err != nil {
-		return fmt.Errorf("encode JSON: %w", err)
-	}
-	return nil
+	return jsonout.Encode(w, failureEnvelope{OK: false, Path: path, Errors: errs})
 }

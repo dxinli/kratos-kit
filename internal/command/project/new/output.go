@@ -1,7 +1,6 @@
 package new
 
 import (
-	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -9,6 +8,7 @@ import (
 	"text/tabwriter"
 
 	"github.com/dxinli/kratos-kit/internal/blueprint"
+	"github.com/dxinli/kratos-kit/internal/jsonout"
 	"github.com/dxinli/kratos-kit/internal/preset"
 )
 
@@ -48,11 +48,6 @@ func (e *runError) Unwrap() error {
 	return e.Err
 }
 
-type failureEnvelope struct {
-	OK    bool        `json:"ok"`
-	Error failureBody `json:"error"`
-}
-
 type failureBody struct {
 	Code    string        `json:"code"`
 	Message string        `json:"message"`
@@ -62,13 +57,10 @@ type failureBody struct {
 // writeFailureJSON writes the unified {"ok":false,"error":{...}} object.
 func writeFailureJSON(w io.Writer, err error) error {
 	re := commandRunError(err)
-	return encodeJSON(w, failureEnvelope{
-		OK: false,
-		Error: failureBody{
-			Code:    re.Code,
-			Message: re.Message,
-			Details: re.Details,
-		},
+	return jsonout.WriteFailure(w, failureBody{
+		Code:    re.Code,
+		Message: re.Message,
+		Details: re.Details,
 	})
 }
 
@@ -84,15 +76,6 @@ func commandRunError(err error) *runError {
 		}
 	}
 	return &runError{Code: "invalid_input", Message: err.Error(), Err: err}
-}
-
-func encodeJSON(w io.Writer, value any) error {
-	enc := json.NewEncoder(w)
-	enc.SetIndent("", "  ")
-	if err := enc.Encode(value); err != nil {
-		return fmt.Errorf("encode JSON: %w", err)
-	}
-	return nil
 }
 
 type projectOutput struct {

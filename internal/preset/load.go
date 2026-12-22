@@ -12,6 +12,7 @@ import (
 
 	"github.com/dxinli/kratos-kit/internal/component"
 	"github.com/dxinli/kratos-kit/internal/gitsource"
+	"github.com/dxinli/kratos-kit/internal/policy"
 	"github.com/dxinli/kratos-kit/internal/rulepack"
 )
 
@@ -79,15 +80,15 @@ func Resolve(ref, refPin string, catalog component.Catalog) (*Result, error) {
 	}
 	apps := resolveApps(merged.apps, merged.profiles)
 	def := Definition{
-		Name:            merged.name,
-		Description:     merged.description,
-		Extends:         merged.extends,
-		Profiles:        merged.profiles,
-		Apps:            apps,
-		ExtraPacks:      merged.extraPacks,
-		Policies:        merged.policies,
-		DocTemplate:     merged.docTemplate,
-		DocTemplatePath: merged.docTemplatePath,
+		Name:               merged.name,
+		Description:        merged.description,
+		Extends:            merged.extends,
+		Profiles:           merged.profiles,
+		Apps:               apps,
+		ExtraPacks:         merged.extraPacks,
+		Policies:           merged.policies,
+		DocTemplate:        merged.docTemplate,
+		DocTemplateContent: merged.docTemplateContent,
 	}
 	packs, err := derivePacks(def, catalog)
 	if err != nil {
@@ -221,17 +222,18 @@ func (l *loader) builtinDir(name, pathPrefix, sourceField string) (*presetDir, e
 }
 
 type mergedPreset struct {
-	name            string
-	description     string
-	extends         string
-	docTemplateSet  bool
-	docTemplate     string
-	docTemplatePath string
-	profiles        map[string]Profile
-	extraPacks      []string
-	policies        map[string]any
-	apps            []appDraft
-	extendsChain    []string
+	name               string
+	description        string
+	descriptionSet     bool
+	extends            string
+	docTemplateSet     bool
+	docTemplate        string
+	docTemplateContent []byte
+	profiles           map[string]Profile
+	extraPacks         []string
+	policies           map[string]any
+	apps               []appDraft
+	extendsChain       []string
 }
 
 func (l *loader) loadResolved(dir *presetDir, depth int, stack map[string]bool) (*mergedPreset, error) {
@@ -283,24 +285,31 @@ func (l *loader) loadResolved(dir *presetDir, depth int, stack map[string]bool) 
 	}
 
 	merged := &mergedPreset{
-		name:         parsed.name,
-		description:  parsed.description,
-		extends:      parsed.extends,
-		profiles:     defaultProfiles(),
-		extraPacks:   []string{},
-		policies:     map[string]any{},
-		apps:         []appDraft{},
-		extendsChain: []string{},
+		name:           parsed.name,
+		description:    parsed.description,
+		descriptionSet: parsed.descriptionSet,
+		extends:        parsed.extends,
+		profiles:       defaultProfiles(),
+		extraPacks:     []string{},
+		policies:       map[string]any{},
+		apps:           []appDraft{},
+		extendsChain:   []string{},
 	}
 	if parent != nil {
 		merged.profiles = cloneProfiles(parent.profiles)
 		merged.extraPacks = slices.Clone(parent.extraPacks)
 		merged.policies = clonePolicies(parent.policies)
 		merged.apps = parent.apps
+		merged.description = parent.description
+		merged.descriptionSet = parent.descriptionSet
 		merged.docTemplateSet = parent.docTemplateSet
 		merged.docTemplate = parent.docTemplate
-		merged.docTemplatePath = parent.docTemplatePath
+		merged.docTemplateContent = parent.docTemplateContent
 		merged.extendsChain = append([]string{parent.name}, parent.extendsChain...)
+	}
+	if parsed.descriptionSet {
+		merged.description = parsed.description
+		merged.descriptionSet = true
 	}
 	for layer, override := range parsed.profiles {
 		profile := merged.profiles[layer]
@@ -317,9 +326,9 @@ func (l *loader) loadResolved(dir *presetDir, depth int, stack map[string]bool) 
 	allPacks := append(slices.Clone(merged.extraPacks), parsed.extraPacks...)
 	merged.extraPacks = rulepack.Sort(allPacks)
 	for key, value := range parsed.policies {
-		if old, ok := merged.policies[key]; ok && policyKind(old) != policyKind(value) {
+		if old, ok := merged.policies[key]; ok && policy.Kind(old) != policy.Kind(value) {
 			e := newError("invalid_preset", "invalid preset %q", l.rootRef)
-			e.add(dir.fileDisplay(), "policies."+key, "policy_type_mismatch", "policy %q type %s does not match parent type %s", key, policyKind(value), policyKind(old))
+			e.add(dir.fileDisplay(), "policies."+key, "policy_type_mismatch", "policy %q type %s does not match parent type %s", key, policy.Kind(value), policy.Kind(old))
 			return nil, e
 		}
 		merged.policies[key] = value
@@ -330,7 +339,7 @@ func (l *loader) loadResolved(dir *presetDir, depth int, stack map[string]bool) 
 	if parsed.docTemplateSet {
 		merged.docTemplateSet = true
 		merged.docTemplate = parsed.docTemplate
-		merged.docTemplatePath = parsed.docTemplatePath
+		merged.docTemplateContent = parsed.docTemplateContent
 	}
 	if merged.extraPacks == nil {
 		merged.extraPacks = []string{}
@@ -502,55 +511,31 @@ func resolveApps(drafts []appDraft, profiles map[string]Profile) []App {
 			deps = []string{}
 		}
 		out = append(out, App{
-			Name:           draft.name,
-			Layer:          draft.layer,
-			Port:           port,
-			Components:     components,
-			DependsOn:      deps,
-			Responsibility: draft.responsibility,
+			Name:              draft.name,
+			Layer:             draft.layer,
+			Port:              port,
+			Components:        components,
+			DependsOn:         deps,
+			DependsOnDeclared: draft.dependsOnDeclared,
+			Responsibility:    draft.responsibility,
 		})
 	}
 	return out
 }
 
 func derivePacks(def Definition, catalog component.Catalog) ([]string, error) {
-	var componentPacks []string
-	seen := make(map[string]bool)
-	addComponent := func(name string) error {
-		if seen[name] {
-			return nil
-		}
-		seen[name] = true
-		if catalog == nil {
-			return fmt.Errorf("component catalog is unavailable")
-		}
-		m, err := catalog.Manifest(name)
-		if err != nil {
-			return fmt.Errorf("load component %q: %v", name, err)
-		}
-		componentPacks = append(componentPacks, m.RulePacks...)
-		return nil
-	}
-	layers := make([]string, 0, len(validLayers))
+	var components, layers []string
 	for _, layer := range validLayers {
 		profile := def.Profiles[layer]
 		if len(profile.Components) == 0 {
 			continue
 		}
 		layers = append(layers, layer)
-		for _, comp := range profile.Components {
-			if err := addComponent(comp); err != nil {
-				return nil, err
-			}
-		}
+		components = append(components, profile.Components...)
 	}
 	for _, app := range def.Apps {
 		layers = append(layers, app.Layer)
-		for _, comp := range app.Components {
-			if err := addComponent(comp); err != nil {
-				return nil, err
-			}
-		}
+		components = append(components, app.Components...)
 	}
-	return rulepack.Derive(componentPacks, layers, def.ExtraPacks)
+	return rulepack.DeriveFromComponents(components, layers, def.ExtraPacks, component.PackLookup(catalog))
 }

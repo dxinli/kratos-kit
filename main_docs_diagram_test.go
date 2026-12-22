@@ -449,3 +449,19 @@ scope: ["frontend"]
 	got := testtree.Render(t, isolated, "go test . -run TestDocsRenderArchitectureGolden -update")
 	testtree.Compare(t, filepath.Join(repoRoot, "testdata", "golden", "docs-render-architecture.txt"), got)
 }
+
+func TestArchitectureADRReferenceSlugMatchesExactFile(t *testing.T) {
+	base := t.TempDir()
+	target := createDocProject(t, base, false)
+	writeMainFixture(t, target, "docs/adr/0001-arch-extra.md", "# extra file sorted before exact match\n")
+	writeMainFixture(t, target, "blueprint.toml", strings.Replace(sampleBlueprint, `adrs = ["0001"]`, `adrs = ["0001-arch"]`, 1))
+	t.Chdir(target)
+	mustRunDocsRender(t, "--force", "--json")
+	architecture := readMainFile(t, filepath.Join(target, "docs/spec/architecture.md"))
+	if !strings.Contains(architecture, "(../adr/0001-arch.md)") {
+		t.Errorf("slug reference did not resolve to the exact ADR file:\n%s", architecture)
+	}
+	if strings.Contains(architecture, "0001-arch-extra.md") {
+		t.Errorf("slug reference matched a longer slug file:\n%s", architecture)
+	}
+}

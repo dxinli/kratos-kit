@@ -3,14 +3,13 @@
 package docscmd
 
 import (
-	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
-	"strings"
 
 	"github.com/dxinli/kratos-kit/internal/blueprint"
 	"github.com/dxinli/kratos-kit/internal/docs"
+	"github.com/dxinli/kratos-kit/internal/jsonout"
 	"github.com/dxinli/kratos-kit/internal/meta"
 	"github.com/dxinli/kratos-kit/internal/preset"
 )
@@ -61,16 +60,11 @@ type errorBody struct {
 	Details []Detail `json:"details,omitempty"`
 }
 
-type failureEnvelope struct {
-	OK    bool      `json:"ok"`
-	Error errorBody `json:"error"`
-}
-
 // WriteFailure writes the unified {"ok":false,"error":{...}} object for a
 // failed --json command.
 func WriteFailure(w io.Writer, err error) error {
 	body := mapError(err)
-	return Encode(w, failureEnvelope{OK: false, Error: body})
+	return jsonout.WriteFailure(w, body)
 }
 
 func mapError(err error) errorBody {
@@ -124,19 +118,4 @@ func allSameCode(errs []blueprint.ValidationError, code string) bool {
 		}
 	}
 	return true
-}
-
-// Encode writes v as indented JSON followed by a newline.
-func Encode(w io.Writer, v any) error {
-	enc := json.NewEncoder(w)
-	enc.SetIndent("", "  ")
-	if err := enc.Encode(v); err != nil {
-		return fmt.Errorf("encode JSON: %w", err)
-	}
-	return nil
-}
-
-// SameSource reports whether two preset sources resolve to the same source.
-func SameSource(a, b preset.Source) bool {
-	return a.Kind == b.Kind && a.Value == b.Value && a.Ref == b.Ref && a.Commit == b.Commit && strings.TrimSpace(a.Kind) != ""
 }

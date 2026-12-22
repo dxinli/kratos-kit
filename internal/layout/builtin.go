@@ -12,6 +12,8 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+
+	"github.com/dxinli/kratos-kit/internal/gitsource"
 )
 
 //go:generate go run ./genlayout
@@ -36,7 +38,7 @@ func ResolveBuiltin() (*Source, error) {
 		_ = cleanup()
 		return nil, err
 	}
-	return &Source{root: canonicalPath(tmp), builtin: true, cleanup: cleanup}, nil
+	return &Source{root: gitsource.CanonicalPath(tmp), builtin: true, cleanup: cleanup}, nil
 }
 
 // extractBuiltin unpacks builtinArchive into root, preserving regular file

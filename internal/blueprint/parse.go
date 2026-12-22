@@ -8,6 +8,7 @@ import (
 	"github.com/BurntSushi/toml"
 
 	"github.com/dxinli/kratos-kit/internal/naming"
+	"github.com/dxinli/kratos-kit/internal/policy"
 )
 
 var validLayers = []string{"service", "admin", "interface"}
@@ -212,7 +213,7 @@ func parseDocument(data []byte) (*document, []ValidationError) {
 			}
 			slices.Sort(keys)
 			for _, key := range keys {
-				value, ok := normalizePolicyValue(m[key])
+				value, ok := policy.NormalizeValue(m[key])
 				if !ok {
 					p.add("policies."+key, "invalid_policy_override", "policy value must be a string, integer or boolean")
 					continue
@@ -488,32 +489,4 @@ func parseStringList(p *parser, v any, path string) (values []string, valid []bo
 		valid[i] = true
 	}
 	return values, valid, true
-}
-
-func normalizePolicyValue(value any) (any, bool) {
-	switch typed := value.(type) {
-	case string:
-		return typed, true
-	case bool:
-		return typed, true
-	case int64:
-		return typed, true
-	case int:
-		return int64(typed), true
-	default:
-		return nil, false
-	}
-}
-
-func policyKind(value any) string {
-	switch value.(type) {
-	case string:
-		return "string"
-	case bool:
-		return "bool"
-	case int64, int:
-		return "int"
-	default:
-		return fmt.Sprintf("%T", value)
-	}
 }

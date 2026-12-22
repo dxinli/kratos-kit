@@ -11,6 +11,7 @@ import (
 
 	"github.com/dxinli/kratos-kit/internal/command/preset/internal/presetcmd"
 	"github.com/dxinli/kratos-kit/internal/component"
+	"github.com/dxinli/kratos-kit/internal/jsonout"
 	"github.com/dxinli/kratos-kit/internal/preset"
 )
 
@@ -80,7 +81,7 @@ func runShow(ref string, opts showOptions, catalog component.Catalog, stdout io.
 	defer func() { _ = result.Close() }()
 
 	if opts.jsonOutput {
-		return presetcmd.Encode(stdout, buildOutput(result))
+		return jsonout.Encode(stdout, buildOutput(result))
 	}
 	printHuman(stdout, result)
 	return nil
@@ -93,7 +94,7 @@ func buildOutput(result *preset.Result) showOutput {
 		extends = &value
 	}
 	var docTemplate *string
-	if result.DocTemplatePath != "" {
+	if result.DocTemplate != "" {
 		value := result.DocTemplate
 		docTemplate = &value
 	}
