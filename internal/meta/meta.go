@@ -19,6 +19,7 @@ import (
 
 	"github.com/BurntSushi/toml"
 
+	"github.com/dxinli/kratos-kit/internal/gitsource"
 	"github.com/dxinli/kratos-kit/internal/gomod"
 )
 
@@ -36,10 +37,13 @@ var ErrMetadataMissing = errors.New("project metadata is missing")
 // the pinned ref and resolved commit. module is deliberately not recorded:
 // go.mod is authoritative.
 type Project struct {
-	Name   string
-	Layout string // local path relative to project root (forward slashes); git URL as-is
-	Ref    string // git URL only
-	Commit string // git URL only, resolved
+	Name         string `toml:"name"`
+	Layout       string `toml:"layout"` // local path relative to project root (forward slashes); git URL as-is; builtin as "builtin"
+	Ref          string `toml:"ref"`    // git URL only
+	Commit       string `toml:"commit"` // git URL only, resolved
+	Preset       string `toml:"preset"` // optional preset source: builtin name, local path relative to project root, or git URL
+	PresetRef    string `toml:"preset_ref"`
+	PresetCommit string `toml:"preset_commit"`
 }
 
 // Component records one installed component. v1 writes Source "embedded";
@@ -146,6 +150,15 @@ func (r Record) validate() error {
 	if strings.TrimSpace(r.Project.Name) == "" {
 		return fmt.Errorf("metadata project has no name")
 	}
+	if r.Project.Preset == "" {
+		if r.Project.PresetRef != "" || r.Project.PresetCommit != "" {
+			return fmt.Errorf("metadata project has preset_ref/preset_commit without preset")
+		}
+	} else if !gitsource.LooksLikeURL(r.Project.Preset) {
+		if r.Project.PresetRef != "" || r.Project.PresetCommit != "" {
+			return fmt.Errorf("metadata project preset_ref/preset_commit are only valid for git URL presets")
+		}
+	}
 	seen := make(map[string]struct{}, len(r.Apps))
 	for i, app := range r.Apps {
 		if app.Name == "" {
@@ -208,6 +221,15 @@ func Marshal(rec Record) ([]byte, error) {
 	}
 	if rec.Project.Commit != "" {
 		writeStringField(&b, "commit", rec.Project.Commit)
+	}
+	if rec.Project.Preset != "" {
+		writeStringField(&b, "preset", rec.Project.Preset)
+	}
+	if rec.Project.PresetRef != "" {
+		writeStringField(&b, "preset_ref", rec.Project.PresetRef)
+	}
+	if rec.Project.PresetCommit != "" {
+		writeStringField(&b, "preset_commit", rec.Project.PresetCommit)
 	}
 
 	sorted := slices.Clone(rec.Apps)

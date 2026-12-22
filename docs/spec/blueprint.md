@@ -152,3 +152,15 @@ kratos-kit blueprint plan [<path>] [--preset <ref>] [--preset-ref <ref>] [--adr-
 - `project new` 若目标目录已存在 `blueprint.toml`，使用者无需重复复制；kit 只读它，不复制、不重写。若蓝图位于目标目录之外，kit 同样只读，不将其复制进项目；如需保留声明由消费者自行放入项目根。
 - `docs render`：以元数据作为已生成结构的事实的权威（应用/层/端口/已安装组件）；蓝图提供关系、职责、前端、外部系统、数据归属、策略覆盖与 ADR 引用。蓝图中的 app 若与元数据不一致（缺登记、层或端口不同）报错；元数据中的 app 未出现在蓝图时仍渲染，缺失信息用 `TODO` 标记。详见 [docs-render.md](docs-render.md)。
 - 本轮不生成前端代码；蓝图中的 `frontend` 只参与文档、架构图与契约消费关系。
+
+## 实现澄清（#70）
+
+- `preset` 在 schema 中是必填字段，但命令允许用 `--preset` 在蓝图未写（或省略）`preset` 时提供预设。蓝图与命令同时给出 preset 时必须解析到同一来源（builtin 名称、本地目录 canonical 路径或 git URL + ref + commit 一致），否则报 `invalid_preset`；两者都缺失报 `schema_invalid`（path `preset`）。显式 `preset = ""` 且无 `--preset` 同样报错；`--preset-ref` 与蓝图 `preset_ref` 冲突时也报 `invalid_preset`。
+- 已知 preset 解析错误（`preset_not_found` / `invalid_preset`）按字段路径 `preset`（`preset_ref` 参数错误按 `preset_ref`）汇总进蓝图错误列表。
+- 蓝图未声明任何 `[[app]]` 时，沿用解析后的 preset `apps` 作为有效应用清单（应用层、端口、组件、`depends_on` 已按 preset profile 解析）；蓝图一旦声明 `[[app]]`，其应用清单完全替换 preset `apps`。`data_ownership.owner` 等引用都针对有效应用清单。
+- 应用的 `components` 校验与输出：缺省取 preset profile 的组件列表，显式 `[]` 表示不装；`blueprint validate` 的 `apps[].components` 与 `plan` 的 `app_new` 步骤显示解析后的组件声明列表（按声明/profile 顺序），`component_add` 步骤的 `components` 是组件目录 DAG 闭包的稳定拓扑序。闭包为空的 app 不生成 `component_add` 步骤。
+- `blueprint plan` 步骤顺序固定为：先全部 `app_new` 步骤（`service` → `admin` → `interface`，同层按名称），再按相同应用顺序输出 `component_add` 步骤，最后 `docs:render`。`docs_render.files` 使用 `internal/docs.ManagedPaths`（[docs-render.md](docs-render.md) 的受管输出集合，含当前计划激活规则包的 `docs/agents/rules/packs/<pack>.md`，按路径排序）。
+- 项目上下文：显式 `--project <dir>` 只看 `<dir>/kratos-kit.toml`；否则从 cwd 向上查找最近 `kratos-kit.toml`。文件存在（`project.exists = true`）才读取元数据；缺失或没有上下文时 `project.exists = false`（无 `--project` 时 `dir = "."`）且所有步骤 `pending`，包括显式 `--project` 指向尚未创建元数据的新项目目录。
+- 步骤状态判定（仅读取元数据与文件存在性，不检查应用目录内部文件）：`app_new` 在该 name/layer/port 与元数据 app 完全一致时 `satisfied`；`component_add` 在元数据该 app 的已登记组件包含闭包全部组件名时 `satisfied`；`docs_render` 在元数据存在且受管输出文件全部存在时 `satisfied`。
+- ADR 目录缺省选择：`--adr-dir` 优先；否则若发现项目根（`kratos-kit.toml`），优先使用存在的 `<project root>/docs/adr`，不存在时回退到存在的 `<blueprint dir>/docs/adr`；无项目根时使用 `<blueprint dir>/docs/adr`。ADR 引用格式非法报 `invalid_adr_reference`，格式合法但目录/文件缺失报 `dangling_reference`。
+- `blueprint plan` 失败时与 `validate` 使用相同错误对象（顶层 `ok: false`、`path`、`errors`），不输出部分计划；所有命令只读，不写文件或元数据。
