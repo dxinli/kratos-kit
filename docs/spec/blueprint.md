@@ -164,3 +164,8 @@ kratos-kit blueprint plan [<path>] [--preset <ref>] [--preset-ref <ref>] [--adr-
 - 步骤状态判定（仅读取元数据与文件存在性，不检查应用目录内部文件）：`app_new` 在该 name/layer/port 与元数据 app 完全一致时 `satisfied`；`component_add` 在元数据该 app 的已登记组件包含闭包全部组件名时 `satisfied`；`docs_render` 在元数据存在且受管输出文件全部存在时 `satisfied`。
 - ADR 目录缺省选择：`--adr-dir` 优先；否则若发现项目根（`kratos-kit.toml`），优先使用存在的 `<project root>/docs/adr`，不存在时回退到存在的 `<blueprint dir>/docs/adr`；无项目根时使用 `<blueprint dir>/docs/adr`。ADR 引用格式非法报 `invalid_adr_reference`，格式合法但目录/文件缺失报 `dangling_reference`。
 - `blueprint plan` 失败时与 `validate` 使用相同错误对象（顶层 `ok: false`、`path`、`errors`），不输出部分计划；所有命令只读，不写文件或元数据。
+
+## 实现澄清（#72）
+
+- `docs_render.files` 继续使用 `internal/docs.ManagedPaths`；在 #74 规则包资产落地前该列表只含固定基础受管输出，不含 `docs/agents/rules/packs/<pack>.md`；#74 恢复后计划自动包含激活包路径。
+- `docs render` 的目标上下文校验：蓝图应用未在元数据登记或 `layer` / `port` 与元数据不一致时在任何写入前失败，错误码 `invalid_blueprint`，`details[].code = metadata_mismatch`；元数据中多出但蓝图未声明的应用仍渲染并以固定 TODO 标记缺失信息；组件始终以元数据已安装记录为准。

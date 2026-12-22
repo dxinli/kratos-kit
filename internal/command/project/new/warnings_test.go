@@ -8,11 +8,11 @@ import (
 
 func TestNewAdoptsUncommittedTrackedChanges(t *testing.T) {
 	layout := newTestLayout(t)
-	writeFile(t, filepath.Join(layout, "README.md"), "# layout\n\nwork in progress\n")
+	writeFile(t, filepath.Join(layout, "copy-me.txt"), "work in progress\n")
 	target := newTestTarget(t, "uncommitted")
 
 	mustRunNew(t, layout, target, "github.com/example/project")
-	assertFile(t, target, "README.md", "# uncommitted\n\nwork in progress\n")
+	assertFile(t, target, "copy-me.txt", "work in progress\n")
 }
 
 func TestNewWarnsAboutDeletedTrackedFile(t *testing.T) {

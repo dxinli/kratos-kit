@@ -141,3 +141,6 @@ kratos-kit preset show <ref> [--preset-ref <ref>] [--json]
 - `project new --preset` 成功后把解析到的根预设来源写入 `kratos-kit.toml` 可选字段（builtin 名称，或外部路径/git URL + ref + commit），不记录继承链与合并后的全部内容；详见 [metadata.md](metadata.md)。
 - `project init` 不探测、不写入 preset；旧项目无 preset 字段继续工作。
 - 预设内容变更不会自动改写已有项目文档；消费者显式运行 `docs render` 生效。
+## 实现澄清（#72）
+
+- `doc_template` 可用的数据模型字段与安全函数白名单见 [docs-render.md](docs-render.md)「实现澄清（#72）」；模板执行使用 `missingkey=error`，输出自动加所有权头，读取/解析/执行失败报 `invalid_doc_template`。展示的 `doc_template` 字段与渲染后的文档内容不包含 preset 名称或来源。

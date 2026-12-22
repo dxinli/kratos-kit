@@ -14,8 +14,23 @@ func TestNewCopiesTrackedLocalLayout(t *testing.T) {
 	stdout, stderr := mustRunNew(t, layout, target, "github.com/example/newproj")
 
 	assertFile(t, target, "go.mod", "module github.com/example/newproj\n\ngo 1.22\n")
-	assertFile(t, target, "README.md", "# newproj\n\nThis project is a Kratos layout.\n")
-	assertFile(t, target, "AGENTS.md", "Use `newproj` as the template.\n")
+	readme := mustRead(t, filepath.Join(target, "README.md"))
+	assertContains(t, readme, "<!-- kratos-kit 生成文档：创建后归项目所有，可自由编辑；仅显式 `kratos-kit docs render --force` 会重新渲染。 -->\n")
+	assertContains(t, readme, "# newproj\n")
+	assertContains(t, readme, "github.com/example/newproj")
+	agents := mustRead(t, filepath.Join(target, "AGENTS.md"))
+	assertContains(t, agents, "# AGENTS.md")
+	assertContains(t, agents, "docs/agents/rules/adr.md")
+	for _, rel := range []string{
+		"CLAUDE.md", "GLOSSARY.md",
+		"docs/spec/architecture.md", "docs/spec/project-management.md", "docs/spec/README.md",
+		"docs/agents/rules/coding.md", "docs/agents/rules/engineering.md", "docs/agents/rules/adr.md",
+		"docs/adr/README.md", "docs/adr/_template.md",
+	} {
+		if _, err := os.Stat(filepath.Join(target, filepath.FromSlash(rel))); err != nil {
+			t.Errorf("legacy project new lacks rendered doc %s: %v", rel, err)
+		}
+	}
 	assertFile(t, target, "Makefile", "MODULE := github.com/example/newproj\n")
 	assertFile(t, target, "copy-me.txt", "copy me\n")
 	assertFile(t, target, "tools/keep.txt", "keep tool\n")

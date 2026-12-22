@@ -118,7 +118,7 @@ func runNewInternal(dir string, opts newOptions, runner tool.ToolRunner, catalog
 	orchestrate := opts.preset != "" || opts.presetRef != "" || bp.present || opts.adrDir != "" ||
 		opts.dryRun || opts.resume || opts.jsonOutput
 	if !orchestrate {
-		return runLegacy(ctx, stdout, stderr)
+		return runLegacy(ctx, catalog, stdout, stderr)
 	}
 	return runOrchestrated(ctx, opts, runner, catalog, stdout, stderr, bp)
 }

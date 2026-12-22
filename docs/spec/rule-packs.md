@@ -102,3 +102,6 @@
 | 当前激活规则合计（核心 + 所有激活包） | ≤ 48 KiB |
 
 超过预算时先删除重复内容或把跨任务通用约束提升/归纳到核心；不得通过压扁格式规避。预算调整需改动本 spec 与对应测试。
+## 实现澄清（#72）
+
+- #72 先交付核心规则文档（`coding.md`、`engineering.md`、`adr.md`）、`AGENTS.md` 核心路由与任务→核心规则表、ADR README/模板。`internal/rulepack` 尚无包内容资产时，`internal/docs.ManagedPaths` 不输出 `docs/agents/rules/packs/<pack>.md`，`AGENTS.md` 不出现包路径/包行，架构文档只列激活包名称且不链接文件；核心规则渲染从 layout 源读取，在 #74 拆分前过滤非核心前缀与依赖未安装组件的条目，避免泄漏未激活包内容。激活包推导（元数据已安装组件 + 应用层 + preset `extra_packs`）已用于 `docs render --json` 与架构生效规则包列表；对残留已知包文件的 stale/`--force` 规则已实现。#74 负责包内容、layout 清理与核心规则拆分、激活包文件输出及 `AGENTS.md` 任务→包路由。
