@@ -46,7 +46,7 @@ jobs:
 
   integration:
     runs-on: ubuntu-latest
-    # 与本地同一套 compose 和 env 文件模型：.env.ci 提供 PG 事实，Make 按 app 建库并派生 DSN。
+    # 与本地同一套 compose 和 env 文件模型：组件 dev 片段提供依赖服务，组件钩子准备数据库并迁移。
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-go@v5

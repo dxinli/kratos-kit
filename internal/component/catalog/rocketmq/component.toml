@@ -36,3 +36,6 @@ seams = [
   { target = "cmd/main.go", marker = "app-params", template = "seams/app-params.txt.tmpl" },
   { target = "cmd/main.go", marker = "app-servers", template = "seams/app-servers.txt.tmpl" },
 ]
+
+[dev]
+compose = "dev/compose.yml.tmpl"

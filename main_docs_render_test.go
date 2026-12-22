@@ -917,6 +917,7 @@ func TestDocsRenderMinimalProjectHasNoInactivePackContent(t *testing.T) {
 		t.Errorf("minimal project has pack directory: %v", err)
 	}
 	assertActivePacksRendered(t, target, nil)
+	assertDevFragments(t, target, nil)
 }
 
 func TestLegacyProjectNewRendersInitialDocs(t *testing.T) {
@@ -947,6 +948,7 @@ func TestLegacyProjectNewRendersInitialDocs(t *testing.T) {
 		"docs/agents/rules/packs/", "DATA-", "MQ-", "IFACE-", "POLICY-",
 	)
 	assertActivePacksRendered(t, target, nil)
+	assertDevFragments(t, target, nil)
 }
 
 func TestProjectNewResumeRendersFinishedDocsAfterSkeleton(t *testing.T) {

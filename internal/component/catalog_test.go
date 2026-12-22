@@ -237,3 +237,39 @@ func TestEmbeddedCatalogEmbedFloor(t *testing.T) {
 		t.Fatalf("embedded catalog floor file is missing: %v", err)
 	}
 }
+
+// TestEmbeddedCatalogDevAssets proves each component's local development
+// contribution is declared by its manifest and shipped as component assets.
+func TestEmbeddedCatalogDevAssets(t *testing.T) {
+	catalog := EmbeddedCatalog{}
+	want := map[string]struct {
+		compose, env, script bool
+	}{
+		"postgres": {true, true, true},
+		"redis":    {true, false, false},
+		"rocketmq": {true, false, false},
+		"sqlc":     {false, false, true},
+	}
+	for name, expect := range want {
+		m, err := catalog.Manifest(name)
+		if err != nil {
+			t.Fatalf("manifest %s: %v", name, err)
+		}
+		got := struct{ compose, env, script bool }{m.Dev.Compose != "", m.Dev.Env != "", m.Dev.Script != ""}
+		if got != expect {
+			t.Errorf("%s dev declarations = %+v, want %+v", name, got, expect)
+		}
+		fsys, err := catalog.Open(name)
+		if err != nil {
+			t.Fatalf("open %s: %v", name, err)
+		}
+		for _, src := range []string{m.Dev.Compose, m.Dev.Env, m.Dev.Script} {
+			if src == "" {
+				continue
+			}
+			if _, err := fs.Stat(fsys, src); err != nil {
+				t.Errorf("%s dev template %s missing: %v", name, src, err)
+			}
+		}
+	}
+}

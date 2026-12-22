@@ -410,10 +410,9 @@ func TestInstallRedisRollsBackOnToolFailure(t *testing.T) {
 	}
 }
 
-// TestInstallRedisKeepsComposeUntouched proves components never own Compose:
-// a fixture that carries a deploy tree keeps it byte-identical through the
-// install (only the deploy subtree is compared; the install legitimately
-// adds its own files elsewhere).
+// TestInstallRedisKeepsComposeUntouched proves a component only owns its own
+// dev fragment: reinstall keeps the deploy tree byte-identical, and unrelated
+// app compose service fragments stay untouched.
 func TestInstallRedisKeepsComposeUntouched(t *testing.T) {
 	root := newFixtureApp(t, "fulfillment")
 	writeFixtureFile(t, root, "deploy/compose/services/fulfillment.yml", "services:\n  fulfillment:\n    image: fixture/fulfillment\n")

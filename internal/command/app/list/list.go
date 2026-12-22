@@ -349,6 +349,11 @@ func missingComponentFiles(root, dir string, app meta.App, manifest component.Ma
 			missing = append(missing, path)
 		}
 	}
+	for _, rel := range install.DevPaths(manifest) {
+		if _, err := os.Stat(filepath.Join(root, filepath.FromSlash(rel))); err != nil {
+			missing = append(missing, rel)
+		}
+	}
 	seams, err := install.MissingSeams(root, app, manifest, catalog)
 	if err != nil {
 		return nil, err

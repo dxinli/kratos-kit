@@ -24,7 +24,7 @@ func (r *run) apply(changes *changes) error {
 	// may rewrite are the rollback authority: buf and wire rewrite compile
 	// artifacts no change entry tracks (conf.pb.go, wire_gen.go), and tidy
 	// rewrites go.sum, so a failed run restores the pre-run tree.
-	snap := snapshot.Take(r.root, []string{r.appDir}, []string{"go.mod", "go.sum", "mise.toml", meta.FileName})
+	snap := snapshot.Take(r.root, []string{r.appDir, "deploy/compose/dev"}, []string{"go.mod", "go.sum", "mise.toml", meta.FileName})
 	fail := func(err error) error {
 		if restoreErr := snap.Restore(); restoreErr != nil {
 			_, _ = fmt.Fprintf(r.opts.Err, "rollback: %v\n", restoreErr)
@@ -35,6 +35,12 @@ func (r *run) apply(changes *changes) error {
 	// Owned leaf files first.
 	for _, entry := range changes.entries {
 		if entry.kind != changeFile {
+			continue
+		}
+		if entry.Root {
+			if err := writeProjectFile(r.root, entry.Target, entry.Fragment); err != nil {
+				return fail(err)
+			}
 			continue
 		}
 		if err := writeAppFile(r.root, r.appDir, entry.Target, entry.Fragment); err != nil {
@@ -107,6 +113,18 @@ func (r *run) apply(changes *changes) error {
 	}
 	if err := meta.WriteFile(meta.ProjectRoot(r.root), rec); err != nil {
 		return fail(err)
+	}
+	return nil
+}
+
+// writeProjectFile writes a project-relative file owned by a component.
+func writeProjectFile(root, target, content string) error {
+	path := filepath.Join(root, filepath.FromSlash(target))
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		return fmt.Errorf("create directory for %s: %w", target, err)
+	}
+	if err := os.WriteFile(path, []byte(content), 0o644); err != nil {
+		return fmt.Errorf("write %s: %w", target, err)
 	}
 	return nil
 }

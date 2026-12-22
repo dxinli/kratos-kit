@@ -1,0 +1,13 @@
+# shellcheck shell=bash
+# sqlc 组件提供的迁移钩子：用 go tool goose 执行单文件迁移。
+
+kratos_dev_sqlc_migrate() {
+  local dir="$2" dsn="$3" go_cmd="${GO:-go}"
+  local -a go_arr
+  read -r -a go_arr <<< "$go_cmd"
+  (
+    cd "$dir" || exit 1
+    exec "${go_arr[@]}" tool goose -dir migrations postgres "$dsn" up
+  )
+}
+KRATOS_MIGRATE_HOOKS+=("kratos_dev_sqlc_migrate")

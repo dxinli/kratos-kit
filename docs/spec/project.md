@@ -4,9 +4,9 @@
 
 - 位于 kratos-kit 仓库根 `layout/`，保留自己的 `go.mod` 作为独立嵌套 module。
 - kit 把它的快照通过 `go:embed` 编进二进制（`internal/layout/builtin.tar.gz`）；`layout/` 变更后运行 `go generate ./internal/layout` 更新快照。
-- 内建 layout 只保留**项目骨架与核心文档/核心规则**：工程骨架（Makefile、脚本、buf 配置、CI、工具配置、目录 README、dev compose 等）与核心文档/规则（`docs/spec/architecture.md`、`docs/spec/project-management.md`、核心规则 `coding.md`/`engineering.md`/`adr.md`、ADR README/模板、`GLOSSARY.md`、静态 `AGENTS.md` 核心路由（指向规则索引 `docs/agents/rules/README.md`））。
+- 内建 layout 只保留**项目骨架与核心文档/核心规则**：工程骨架（Makefile、脚本、buf 配置、CI、工具配置、目录 README、通用 dev compose 入口等）与核心文档/规则（`docs/spec/architecture.md`、`docs/spec/project-management.md`、核心规则 `coding.md`/`engineering.md`/`adr.md`、ADR README/模板、`GLOSSARY.md`、静态 `AGENTS.md` 核心路由（指向规则索引 `docs/agents/rules/README.md`））。
 - layout 不携带 preset、能力规则包源、组件目录/组件工具、应用骨架模板、参考应用、`api/` 契约或生成 TS；不包含默认 PG/Redis/MQ 拓扑图、条件数据/下游/鉴权/追踪描述、sqlc/迁移条件描述、模板/kit 分工叙述或组件专属术语。能力规则与规则包源位于 kit 侧内嵌资源，不进入 `layout/`。
-- 项目输出中 `api/`、`app/` 只保留 README 目录说明，`deploy/compose/services/` 为空目录；dev compose 等骨架基础设施保留（本地 RocketMQ 等设施见 ADR-0010）。
+- 项目输出中 `api/`、`app/` 只保留 README 目录说明，`deploy/compose/services/` 为空目录；layout 只保留通用 dev compose 入口，具体本地依赖服务/默认 env/钩子由已安装组件写入 `deploy/compose/dev/<component>.*`。
 - 核心文档/规则的源在 layout；`project new` 的初始文档渲染产出完成态消费者文档，最终项目不保留模板槽位标记（见 [docs-render.md](docs-render.md)）。
 
 ## `project new`

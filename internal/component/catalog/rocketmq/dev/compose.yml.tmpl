@@ -1,0 +1,46 @@
+services:
+  rocketmq-namesrv:
+    image: apache/rocketmq:5.3.1
+    command: ["sh", "mqnamesrv"]
+    environment:
+      # 本地开发用较小堆；镜像脚本以 JAVA_OPT_EXT 覆盖默认的 1g/2g 堆大小。
+      JAVA_OPT_EXT: -Xms256m -Xmx256m -Xmn128m
+    healthcheck:
+      test: ["CMD-SHELL", "bash -c 'exec 3<>/dev/tcp/127.0.0.1/9876'"]
+      interval: 2s
+      timeout: 2s
+      retries: 30
+
+  rocketmq-broker:
+    image: apache/rocketmq:5.3.1
+    command: ["sh", "mqbroker"]
+    environment:
+      NAMESRV_ADDR: rocketmq-namesrv:9876
+      JAVA_OPT_EXT: -Xms512m -Xmx512m -Xmn256m -XX:MaxDirectMemorySize=256m
+    depends_on:
+      rocketmq-namesrv:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "bash -c 'exec 3<>/dev/tcp/127.0.0.1/10911'"]
+      interval: 2s
+      timeout: 2s
+      retries: 30
+
+  rocketmq-proxy:
+    image: apache/rocketmq:5.3.1
+    command: ["sh", "mqproxy"]
+    environment:
+      NAMESRV_ADDR: rocketmq-namesrv:9876
+      JAVA_OPT_EXT: -Xms256m -Xmx256m -Xmn128m
+    depends_on:
+      rocketmq-namesrv:
+        condition: service_healthy
+      rocketmq-broker:
+        condition: service_healthy
+    ports:
+      - "8081:8081"
+    healthcheck:
+      test: ["CMD-SHELL", "bash -c 'exec 3<>/dev/tcp/127.0.0.1/8081'"]
+      interval: 2s
+      timeout: 2s
+      retries: 30

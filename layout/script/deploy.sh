@@ -1,11 +1,18 @@
 #!/usr/bin/env bash
 # 本地开发/部署辅助脚本；由 Makefile 调用，子命令：
 #   env-init | run | migrate [app] | test-integration
+# 组件通过 deploy/compose/dev/*.env 提供默认环境变量，通过 deploy/compose/dev/*.sh
+# 提供 DSN、本地依赖准备与迁移钩子；本脚本只做通用编排。
 set -euo pipefail
 
 root="${ROOT_DIR:?ROOT_DIR is required}"
 cmd="${1:?command required}"
 shift
+
+# 组件钩子注册表；由 deploy/compose/dev/*.sh 追加。
+KRATOS_DSN_HOOKS=()
+KRATOS_PREPARE_HOOKS=()
+KRATOS_MIGRATE_HOOKS=()
 
 # 加载 .env.<env>；已存在的环境变量优先（shell / 命令行）。
 load_env_file() {
@@ -29,6 +36,25 @@ load_env_file() {
   done < "$file"
 }
 
+# 项目环境文件优先于组件默认值，shell/命令行环境变量优先级最高。
+load_project_env() {
+  local file
+  load_env_file "${ENV_FILE:-}"
+  for file in "$root"/deploy/compose/dev/*.env; do
+    [ -f "$file" ] || continue
+    load_env_file "$file"
+  done
+}
+
+load_component_scripts() {
+  local file
+  for file in "$root"/deploy/compose/dev/*.sh; do
+    [ -f "$file" ] || continue
+    # shellcheck source=/dev/null
+    . "$file"
+  done
+}
+
 project_name() {
   sed -n 's/^module //p' "$root/go.mod" | head -n1 |
     awk -F/ '{n=NF; if (n>1 && $n ~ /^v[0-9]+$/) n--; print $n}' |
@@ -44,36 +70,27 @@ app_env_prefix() {
   printf '%s' "$1" | tr '[:lower:]' '[:upper:]' | sed 's/[^A-Z0-9]/_/g; s/_*$//'
 }
 
-db_name_for() {
-  printf '%s_%s' "$(project_name)" "$(sanitize_db "$1")"
-}
-
 app_dsn_var() {
   printf '%s_DATABASE_DSN' "$(app_env_prefix "$1")"
 }
 
-explicit_dsn_set() {
-  local var
-  var="$(app_dsn_var "$1")"
-  [ -n "${!var:-}" ]
-}
-
-# service / admin app 的 DSN：显式 <APP>_DATABASE_DSN 优先，否则由 POSTGRES_* 派生。
+# service / admin app 的 DSN 由已安装组件的 DSN 钩子派生；显式 <APP>_DATABASE_DSN 由组件钩子优先处理。
 app_dsn() {
-  local app="$1" dir="$2" var
+  local app="$1" dir="$2" hook dsn
   case "$dir" in
     "$root"/app/service/*|"$root"/app/admin/*) ;;
     *) return 0 ;;
   esac
-  var="$(app_dsn_var "$app")"
-  if [ -n "${!var:-}" ]; then
-    printf '%s' "${!var}"
+  if [ "${#KRATOS_DSN_HOOKS[@]}" -eq 0 ]; then
     return 0
   fi
-  if [ -n "${POSTGRES_USER:-}" ] && [ -n "${POSTGRES_HOST_PORT:-}" ]; then
-    printf 'postgres://%s:%s@127.0.0.1:%s/%s?sslmode=disable' \
-      "$POSTGRES_USER" "${POSTGRES_PASSWORD:-}" "$POSTGRES_HOST_PORT" "$(db_name_for "$app")"
-  fi
+  for hook in "${KRATOS_DSN_HOOKS[@]}"; do
+    dsn="$("$hook" "$app" "$dir")"
+    if [ -n "$dsn" ]; then
+      printf '%s' "$dsn"
+      return 0
+    fi
+  done
 }
 
 # 按应用名解析目录：应用名全局唯一，按 service / admin 查找。
@@ -103,6 +120,7 @@ cmd_run() {
   fi
   local -a go_cmd
   read -r -a go_cmd <<< "$go"
+  load_project_env
   dsn="$(app_dsn "$app" "$dir")"
   cd "$dir"
   if [ -n "$dsn" ]; then
@@ -113,9 +131,8 @@ cmd_run() {
 }
 
 migrate_one() {
-  local app="$1" dir="$2" compose="$3" goose="$4" env_file="$5"
-  local dsn var db exists
-  local -a compose_cmd goose_cmd
+  local app="$1" dir="$2" compose="$3"
+  local hook dsn
   if [ -z "$dir" ]; then
     echo "未知 app: $app（可用：${UNITS:-}）" >&2
     exit 1
@@ -124,68 +141,50 @@ migrate_one() {
     echo "$app 没有 migrations 目录" >&2
     exit 1
   fi
+  if [ "${#KRATOS_PREPARE_HOOKS[@]}" -gt 0 ]; then
+    for hook in "${KRATOS_PREPARE_HOOKS[@]}"; do
+      "$hook" "$app" "$dir" "$compose"
+    done
+  fi
   dsn="$(app_dsn "$app" "$dir")"
-  var="$(app_dsn_var "$app")"
   if [ -z "$dsn" ]; then
-    echo "未找到 $app 的 DSN：请设置 $var（外部库）或运行 make setup 生成 $env_file" >&2
+    echo "未找到 $app 的 DSN：请设置 $(app_dsn_var "$app")（外部库）或安装提供本地依赖的组件并运行 make setup 生成 ${ENV_FILE:-.env.<env>}" >&2
     exit 1
   fi
-  read -r -a compose_cmd <<< "$compose"
-  read -r -a goose_cmd <<< "$goose"
-  if [ -z "${!var:-}" ]; then
-    db="$(db_name_for "$app")"
-    # Read psql output before grepping: piping into `grep -q` under
-    # `set -o pipefail` can surface SIGPIPE when grep exits early and wrongly
-    # trigger CREATE DATABASE for an existing database.
-    exists="$("${compose_cmd[@]}" exec -T postgres psql -v ON_ERROR_STOP=1 -U "${POSTGRES_USER:-app}" -d postgres -tAc \
-      "SELECT 1 FROM pg_database WHERE datname='$db'")"
-    if ! grep -q 1 <<< "$exists"; then
-      "${compose_cmd[@]}" exec -T postgres psql -v ON_ERROR_STOP=1 -U "${POSTGRES_USER:-app}" -d postgres -c \
-        "CREATE DATABASE \"$db\""
-    fi
+  if [ "${#KRATOS_MIGRATE_HOOKS[@]}" -eq 0 ]; then
+    echo "未找到 $app 的迁移实现：请安装提供迁移钩子的组件" >&2
+    exit 1
   fi
-  (
-    cd "$dir"
-    exec "${goose_cmd[@]}" -dir migrations postgres "$dsn" up
-  )
+  for hook in "${KRATOS_MIGRATE_HOOKS[@]}"; do
+    "$hook" "$app" "$dir" "$dsn"
+  done
 }
 
 cmd_migrate() {
   local app="${1:-}" dir="${APP_DIR:-}"
-  load_env_file "${ENV_FILE:-}"
-  local compose="${COMPOSE:?COMPOSE is required}" goose="${GOOSE:-go tool goose}" env_file="${ENV_FILE:-}"
+  load_project_env
+  local compose="${COMPOSE:?COMPOSE is required}"
   if [ -n "$app" ]; then
-    migrate_one "$app" "$dir" "$compose" "$goose" "$env_file"
+    migrate_one "$app" "$dir" "$compose"
     return
   fi
-  local name dir
+  local name
   for name in ${MIGRATING_APPS:-}; do
     dir="$(app_dir_for "$name")"
-    migrate_one "$name" "$dir" "$compose" "$goose" "$env_file"
+    migrate_one "$name" "$dir" "$compose"
   done
 }
 
 cmd_test_integration() {
-  load_env_file "${ENV_FILE:-}"
+  load_project_env
   local compose="${COMPOSE:?COMPOSE is required}" go="${GO:-go}"
-  local -a compose_cmd go_cmd env_args
-  read -r -a compose_cmd <<< "$compose"
+  local -a go_cmd env_args
   read -r -a go_cmd <<< "$go"
 
-  local app local_apps=()
-  for app in ${MIGRATING_APPS:-}; do
-    if ! explicit_dsn_set "$app"; then
-      local_apps+=("$app")
-    fi
-  done
-  if [ "${#local_apps[@]}" -gt 0 ]; then
-    "${compose_cmd[@]}" up -d --wait postgres
-  fi
-
-  local goose="${GOOSE:-go tool goose}" env_file="${ENV_FILE:-}" dsn dir
+  local dsn dir app
   for app in ${MIGRATING_APPS:-}; do
     dir="$(app_dir_for "$app")"
-    migrate_one "$app" "$dir" "$compose" "$goose" "$env_file"
+    migrate_one "$app" "$dir" "$compose"
   done
 
   if [ -z "${APP_DIRS:-}" ]; then
@@ -205,12 +204,13 @@ cmd_test_integration() {
   env "${env_args[@]}" "${go_cmd[@]}" test -tags=integration ./app/... -count=1
 }
 
+load_component_scripts
+
 case "$cmd" in
   env-init)
     cmd_env_init
     ;;
   run)
-    load_env_file "${ENV_FILE:-}"
     cmd_run
     ;;
   migrate)

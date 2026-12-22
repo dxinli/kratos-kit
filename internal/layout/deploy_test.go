@@ -1,11 +1,14 @@
 package layout_test
 
 import (
+	"io/fs"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/dxinli/kratos-kit/internal/component"
 )
 
 func TestDeployMigrateDatabaseExistenceCheck(t *testing.T) {
@@ -32,10 +35,12 @@ func TestDeployMigrateDatabaseExistenceCheck(t *testing.T) {
 			if err := os.MkdirAll(filepath.Join(appDir, "migrations"), 0o755); err != nil {
 				t.Fatal(err)
 			}
+			writeDevScript(t, root, "postgres", "dev/script.sh.tmpl")
+			writeDevScript(t, root, "sqlc", "dev/script.sh.tmpl")
 			bin := t.TempDir()
 			logPath := filepath.Join(bin, "calls.log")
 			compose := filepath.Join(bin, "compose")
-			goose := filepath.Join(bin, "goose")
+			goTool := filepath.Join(bin, "go")
 			if err := os.WriteFile(compose, []byte(`#!/usr/bin/env bash
 printf 'compose %s\n' "$*" >> "$FAKE_LOG"
 case "$*" in
@@ -44,8 +49,8 @@ esac
 `), 0o755); err != nil {
 				t.Fatal(err)
 			}
-			if err := os.WriteFile(goose, []byte(`#!/usr/bin/env bash
-printf 'goose %s\n' "$*" >> "$FAKE_LOG"
+			if err := os.WriteFile(goTool, []byte(`#!/usr/bin/env bash
+printf 'go %s\n' "$*" >> "$FAKE_LOG"
 `), 0o755); err != nil {
 				t.Fatal(err)
 			}
@@ -54,7 +59,7 @@ printf 'goose %s\n' "$*" >> "$FAKE_LOG"
 				"ROOT_DIR="+root,
 				"APP_DIR="+appDir,
 				"COMPOSE="+compose,
-				"GOOSE="+goose,
+				"GO="+goTool,
 				"ENV_FILE="+filepath.Join(root, ".env.dev"),
 				"POSTGRES_USER=app",
 				"POSTGRES_HOST_PORT=5432",
@@ -76,9 +81,31 @@ printf 'goose %s\n' "$*" >> "$FAKE_LOG"
 			if !strings.Contains(calls, "SELECT 1 FROM pg_database") {
 				t.Errorf("database existence query was not issued:\n%s", calls)
 			}
-			if !strings.Contains(calls, "goose -dir migrations postgres ") || !strings.HasSuffix(strings.TrimSpace(calls), "up") {
+			if !strings.Contains(calls, "go tool goose -dir migrations postgres ") || !strings.HasSuffix(strings.TrimSpace(calls), "up") {
 				t.Errorf("goose migration was not invoked:\n%s", calls)
 			}
 		})
+	}
+}
+
+// writeDevScript materializes one component-owned dev hook script into the
+// fixture project, mirroring what app component add installs.
+func writeDevScript(t *testing.T, root, name, src string) {
+	t.Helper()
+	catalog := &component.EmbeddedCatalog{}
+	fsys, err := catalog.Open(name)
+	if err != nil {
+		t.Fatalf("open component %s: %v", name, err)
+	}
+	data, err := fs.ReadFile(fsys, src)
+	if err != nil {
+		t.Fatalf("read %s/%s: %v", name, src, err)
+	}
+	target := filepath.Join(root, "deploy", "compose", "dev", name+".sh")
+	if err := os.MkdirAll(filepath.Dir(target), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(target, data, 0o644); err != nil {
+		t.Fatal(err)
 	}
 }

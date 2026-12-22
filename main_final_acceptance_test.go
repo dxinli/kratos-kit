@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"reflect"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
 
@@ -38,6 +39,10 @@ func TestFinalGeneratedProjectConsistencyAndAbsence(t *testing.T) {
 		}
 		assertNoDocLeaks(t, target, managed, forbidden...)
 		assertActivePacksRendered(t, target, activePacks)
+		assertDevFragments(t, target, []string{
+			"postgres.env", "postgres.sh", "postgres.yml",
+			"redis.yml", "rocketmq.yml", "sqlc.sh",
+		})
 		assertAgentsCoreRoutes(t, target)
 		if got := referencedPacks(readMainFile(t, filepath.Join(target, "AGENTS.md"))); len(got) != 0 {
 			t.Errorf("AGENTS.md references packs %v, want none", got)
@@ -107,6 +112,7 @@ components = []
 		assertOwnedManagedDocs(t, target, managed)
 		assertNoGeneratedProducerInputs(t, target)
 		assertActivePacksRendered(t, target, active)
+		assertDevFragments(t, target, []string{"postgres.env", "postgres.sh", "postgres.yml"})
 		assertAgentsCoreRoutes(t, target)
 		if got := referencedPacks(readMainFile(t, filepath.Join(target, "AGENTS.md"))); len(got) != 0 {
 			t.Errorf("AGENTS.md references packs %v, want none", got)
@@ -151,6 +157,38 @@ func assertNoGeneratedProducerInputs(t *testing.T, root string) {
 	})
 	if err != nil {
 		t.Fatalf("walk generated project: %v", err)
+	}
+}
+
+// assertDevFragments asserts that deploy/compose/dev contains exactly the
+// dev contributions of the installed components.
+func assertDevFragments(t *testing.T, root string, want []string) {
+	t.Helper()
+	dir := filepath.Join(root, "deploy", "compose", "dev")
+	entries, err := os.ReadDir(dir)
+	if len(want) == 0 {
+		if err != nil && !os.IsNotExist(err) {
+			t.Errorf("read dev fragments dir: %v", err)
+		}
+		if len(entries) != 0 {
+			t.Errorf("project has dev fragments %v without installed components", entries)
+		}
+		return
+	}
+	if err != nil {
+		t.Fatalf("read dev fragments dir: %v", err)
+	}
+	got := make([]string, 0, len(entries))
+	for _, entry := range entries {
+		if !entry.IsDir() {
+			got = append(got, entry.Name())
+		}
+	}
+	slices.Sort(got)
+	want = slices.Clone(want)
+	slices.Sort(want)
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("dev fragments = %v, want %v", got, want)
 	}
 }
 

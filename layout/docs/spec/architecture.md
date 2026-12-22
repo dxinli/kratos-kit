@@ -150,5 +150,5 @@ API 契约以 `api/<svc>/v1/*.proto` 为源，服务端、客户端、HTTP 与�
 
 ## 9 部署与观测
 
-- 构建产物落 `_output/bin`，由根 `Makefile` 编排；应用镜像与 Compose 片段位于 `deploy/docker/<name>.Dockerfile` 与 `deploy/compose/services/<name>.yml`；本地依赖与迁移入口见 `deploy/compose/docker-compose.dev.yml` 与 [`project-management.md`](./project-management.md) §2.1、§2.3。
+- 构建产物落 `_output/bin`，由根 `Makefile` 编排；应用镜像与 Compose 片段位于 `deploy/docker/<name>.Dockerfile` 与 `deploy/compose/services/<name>.yml`；本地依赖入口为 `deploy/compose/docker-compose.dev.yml`，具体服务由已安装组件生成到 `deploy/compose/dev/*`，迁移与集成测试入口见 [`project-management.md`](./project-management.md) §2.1、§2.3。
 - 生产运行拓扑与具体观测栈由项目补充规格或 ADR 定义，核心架构只固化本地骨架入口与部署文件位置。

@@ -2,6 +2,7 @@ package install
 
 import (
 	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"sort"
@@ -25,8 +26,12 @@ type change struct {
 	// Component is the component the change belongs to.
 	Component string
 	// Target is the app-relative path of the written file (for file and seam
-	// changes) or the declared module / tool path (for dep changes).
+	// changes), the project-relative path when Root is true, or the declared
+	// module / tool path (for dep changes).
 	Target string
+	// Root marks a project-root file (component dev infrastructure) rather
+	// than an app-relative component leaf file.
+	Root bool
 	// Create reports whether the target did not exist before this run.
 	Create bool
 	// Fragment is the seam text written into Target (seam changes only).
@@ -76,12 +81,24 @@ type changes struct {
 	entries []change
 }
 
-// addFile records one component-owned file write.
+// addFile records one component-owned app file write.
 func (c *changes) addFile(componentName, dst string, create bool, content []byte) {
 	c.entries = append(c.entries, change{
 		kind:      changeFile,
 		Component: componentName,
 		Target:    dst,
+		Create:    create,
+		Fragment:  string(content),
+	})
+}
+
+// addProjectFile records one component-owned project-root file write.
+func (c *changes) addProjectFile(componentName, dst string, create bool, content []byte) {
+	c.entries = append(c.entries, change{
+		kind:      changeFile,
+		Component: componentName,
+		Target:    dst,
+		Root:      true,
 		Create:    create,
 		Fragment:  string(content),
 	})
@@ -149,6 +166,12 @@ func (r *run) hasComponent(name string) bool {
 	return false
 }
 
+// projectFileExists reports whether a project-relative path exists.
+func (r *run) projectFileExists(rel string) bool {
+	_, err := os.Stat(filepath.Join(r.root, filepath.FromSlash(rel)))
+	return err == nil
+}
+
 // fileExists reports whether the app-relative dst exists, caching the result
 // for the planning phase so shared targets are stat-ed once.
 func (r *run) fileExists(dst string) bool {
@@ -210,6 +233,12 @@ func (r *run) buildComponentChanges(manifest component.Manifest, ch *changes) er
 		}
 	}
 
+	// Project-level dev infrastructure owned by the component: compose
+	// fragment, default env values and script hooks under deploy/compose/dev/.
+	if err := r.devChanges(manifest, fsys, ch); err != nil {
+		return err
+	}
+
 	// Component conf proto plus the shared conf.proto imports and fields.
 	if err := r.confChanges(manifest, ch); err != nil {
 		return err
@@ -232,5 +261,70 @@ func (r *run) buildComponentChanges(manifest component.Manifest, ch *changes) er
 		}
 	}
 
+	return nil
+}
+
+// devArtifact is one project-level dev file a component contributes.
+type devArtifact struct {
+	Src string
+	Dst string
+}
+
+// DevPaths returns the project-relative dev files one component contributes.
+// It is the read-only companion of devChanges for resume and drift checks.
+func DevPaths(manifest component.Manifest) []string {
+	artifacts := devArtifacts(manifest)
+	out := make([]string, 0, len(artifacts))
+	for _, artifact := range artifacts {
+		out = append(out, artifact.Dst)
+	}
+	return out
+}
+
+// devArtifacts maps the manifest's dev templates to their fixed project-root
+// destinations. The destination name is the component name, so a component
+// owns exactly one file per contribution kind.
+func devArtifacts(manifest component.Manifest) []devArtifact {
+	var out []devArtifact
+	if manifest.Dev.Compose != "" {
+		out = append(out, devArtifact{Src: manifest.Dev.Compose, Dst: "deploy/compose/dev/" + manifest.Name + ".yml"})
+	}
+	if manifest.Dev.Env != "" {
+		out = append(out, devArtifact{Src: manifest.Dev.Env, Dst: "deploy/compose/dev/" + manifest.Name + ".env"})
+	}
+	if manifest.Dev.Script != "" {
+		out = append(out, devArtifact{Src: manifest.Dev.Script, Dst: "deploy/compose/dev/" + manifest.Name + ".sh"})
+	}
+	return out
+}
+
+// devChanges plans the component's project-level dev files under the same
+// install states as leaf files: missing files are created, existing files are
+// never overwritten, and an unregistered existing file requires --adopt
+// unless it already matches the rendered contribution (for example another
+// app in the same project installed the same shared component first).
+func (r *run) devChanges(manifest component.Manifest, fsys fs.FS, ch *changes) error {
+	registered := r.hasComponent(manifest.Name)
+	for _, artifact := range devArtifacts(manifest) {
+		content, err := r.renderComponentFile(fsys, manifest.Name, artifact.Src)
+		if err != nil {
+			return err
+		}
+		exists := r.projectFileExists(artifact.Dst)
+		if exists {
+			if registered || r.opts.Adopt {
+				continue
+			}
+			current, err := os.ReadFile(filepath.Join(r.root, filepath.FromSlash(artifact.Dst)))
+			if err == nil && string(current) == content {
+				continue
+			}
+			if err != nil {
+				return fmt.Errorf("read component dev file %s: %w", artifact.Dst, err)
+			}
+			return fmt.Errorf("component %q dev file %s already exists but %s does not record it; run `kratos-kit app component add %s %s --adopt` to register the existing install", manifest.Name, artifact.Dst, meta.FileName, r.opts.App.Name, manifest.Name)
+		}
+		ch.addProjectFile(manifest.Name, artifact.Dst, true, []byte(content))
+	}
 	return nil
 }

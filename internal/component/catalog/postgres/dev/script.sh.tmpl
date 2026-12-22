@@ -1,0 +1,50 @@
+# shellcheck shell=bash
+# postgres 组件提供的本地开发钩子：DSN 派生与本地数据库准备。
+
+kratos_dev_postgres_dsn() {
+  local app="$1" dir="$2" var
+  # root 与 api 名称辅助函数由 deploy.sh 提供。
+  # shellcheck disable=SC2154
+  case "$dir" in
+    "$root"/app/service/*|"$root"/app/admin/*) ;;
+    *) return 0 ;;
+  esac
+  var="$(app_env_prefix "$app")_DATABASE_DSN"
+  if [ -n "${!var:-}" ]; then
+    printf '%s' "${!var}"
+    return 0
+  fi
+  if [ -n "${POSTGRES_USER:-}" ] && [ -n "${POSTGRES_HOST_PORT:-}" ]; then
+    printf 'postgres://%s:%s@127.0.0.1:%s/%s?sslmode=disable' \
+      "$POSTGRES_USER" "${POSTGRES_PASSWORD:-}" "$POSTGRES_HOST_PORT" "$(project_name)_$(sanitize_db "$app")"
+  fi
+}
+KRATOS_DSN_HOOKS+=("kratos_dev_postgres_dsn")
+
+kratos_dev_postgres_prepare() {
+  local app="$1" dir="$2" compose="${3:-}" var db exists dsn
+  local -a compose_cmd
+  case "$dir" in
+    "$root"/app/service/*|"$root"/app/admin/*) ;;
+    *) return 0 ;;
+  esac
+  var="$(app_env_prefix "$app")_DATABASE_DSN"
+  if [ -n "${!var:-}" ]; then
+    return 0
+  fi
+  dsn="$(kratos_dev_postgres_dsn "$app" "$dir")"
+  [ -n "$dsn" ] || return 0
+  read -r -a compose_cmd <<< "$compose"
+  "${compose_cmd[@]}" up -d --wait postgres
+  db="$(project_name)_$(sanitize_db "$app")"
+  # Read psql output before grepping: piping into `grep -q` under
+  # `set -o pipefail` can surface SIGPIPE when grep exits early and wrongly
+  # trigger CREATE DATABASE for an existing database.
+  exists="$("${compose_cmd[@]}" exec -T postgres psql -v ON_ERROR_STOP=1 -U "${POSTGRES_USER:-app}" -d postgres -tAc \
+    "SELECT 1 FROM pg_database WHERE datname='$db'")"
+  if ! grep -q 1 <<< "$exists"; then
+    "${compose_cmd[@]}" exec -T postgres psql -v ON_ERROR_STOP=1 -U "${POSTGRES_USER:-app}" -d postgres -c \
+      "CREATE DATABASE \"$db\""
+  fi
+}
+KRATOS_PREPARE_HOOKS+=("kratos_dev_postgres_prepare")

@@ -467,6 +467,12 @@ func componentsInstalled(root string, app meta.App, closure []string, catalog co
 				return false, nil
 			}
 		}
+		for _, rel := range install.DevPaths(manifest) {
+			info, err := os.Stat(filepath.Join(root, filepath.FromSlash(rel)))
+			if err != nil || info.IsDir() {
+				return false, nil
+			}
+		}
 		missing, err := install.MissingSeams(root, app, manifest, catalog)
 		if err != nil {
 			return false, err

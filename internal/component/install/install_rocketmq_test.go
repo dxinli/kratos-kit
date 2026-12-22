@@ -688,8 +688,9 @@ func TestInstallRocketMQRollsBackOnToolFailure(t *testing.T) {
 	}
 }
 
-// TestInstallRocketMQKeepsComposeUntouched proves components never own Compose:
-// the deploy tree stays byte-identical through the install.
+// TestInstallRocketMQKeepsComposeUntouched proves a component only owns its own
+// dev fragment: reinstall keeps the deploy tree byte-identical and unrelated
+// app compose service fragments stay untouched.
 func TestInstallRocketMQKeepsComposeUntouched(t *testing.T) {
 	root := newFixtureApp(t, "fulfillment")
 	writeFixtureFile(t, root, "deploy/compose/services/fulfillment.yml", "services:\n  fulfillment:\n    image: fixture/fulfillment\n")

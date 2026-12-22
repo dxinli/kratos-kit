@@ -39,7 +39,6 @@ env:
 	@echo "ROOT_DIR:   $(ROOT_DIR)"
 	@echo "OUTPUT_DIR: $(OUTPUT_DIR)"
 	@echo "GO:         $(GO)"
-	@echo "GOOSE:      $(GOOSE)"
 
 help:
 	@echo "Usage: make <target>"

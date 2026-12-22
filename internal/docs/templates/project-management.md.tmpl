@@ -36,11 +36,11 @@ flowchart LR
 | Go 工具 | 装配生成、proto 生成以及已安装组件提供的工具 | `go.mod` 的 `tool` 指令（及其 `require` 版本） | 经 `go tool <name>` 调用（约束见 `engineering.md` TOOL-02） |
 | `mise` | 生成器与 linter 等非 Go 工具 | `mise.toml` | mise 由用户安装并在 `PATH` 中；根上下文 Make 把 mise 的 PATH 拼入 |
 | Node / `pnpm` | `clients/packages/types` 的 TS 依赖与 TS 生成器 | `clients/packages/types/package.json` + `pnpm-lock.yaml` | `make setup` 安装依赖；生成时从 `node_modules/.bin` 入 PATH |
-| Docker Compose | 本地依赖服务、集成测试与迁移 | `deploy/compose/docker-compose.dev.yml` | `make up` / `down` / `migrate` / `test-integration`；环境文件由 `.env.<env>` 提供 |
+| Docker Compose | 本地依赖服务、集成测试与迁移 | 通用入口 `deploy/compose/docker-compose.dev.yml` 与组件安装生成的 `deploy/compose/dev/*` | `make up` / `down` / `migrate` / `test-integration`；环境文件由 `.env.<env>` 与组件默认值组合 |
 
 ### 2.2 安装与环境初始化
 
-`make setup` 是本地工具链的唯一安装入口，幂等：先 `tools.install`（`go mod download`、`mise install`、`pnpm --dir clients/packages/types install --frozen-lockfile`），再 `deploy.env.init` 从 `.env.example` 生成 `.env.dev`（已存在不覆盖）。前置 Go、mise、Node、pnpm 由用户安装并在 `PATH` 中；CI 复用 `make tools.install`。
+`make setup` 是本地工具链的唯一安装入口，幂等：先 `tools.install`（`go mod download`、`mise install`、`pnpm --dir clients/packages/types install --frozen-lockfile`），再 `deploy.env.init` 从 `.env.example` 生成 `.env.dev`（已存在不覆盖）。组件安装会在 `deploy/compose/dev/` 写入组件的本地服务片段、默认环境变量与迁移/DSN 钩子；前置 Go、mise、Node、pnpm 由用户安装并在 `PATH` 中；CI 复用 `make tools.install`。
 
 ### 2.3 实际应用与典型开发流程
 
@@ -59,7 +59,7 @@ flowchart LR
 
 ### 2.4 CI 与本地一致性
 
-`gates` job 在工具链 setup 后先 `make tools.install` 再 `make ci`；`integration` job 跑 `make test-integration`。两者均使用 `ENV=ci`、入库的 `.env.ci` 与同一份 compose。`buf-breaking` 基线由 workflow 传入（PR 取 base 提交、push 取推送前提交；本地优先 `main`，缺失时对比 `origin/main`）。YAML 只负责 job、step、缓存与 actions，项目工具版本从事实源文件读取，构建、生成与测试命令由 Make 目标承担。
+`gates` job 在工具链 setup 后先 `make tools.install` 再 `make ci`；`integration` job 跑 `make test-integration`。两者均使用 `ENV=ci`、入库的 `.env.ci` 与 Make 合并的同一套 compose（通用入口 + 已安装组件的 dev 片段）；组件钩子在迁移前启动所需本地依赖并准备数据库。`buf-breaking` 基线由 workflow 传入（PR 取 base 提交、push 取推送前提交；本地优先 `main`，缺失时对比 `origin/main`）。YAML 只负责 job、step、缓存与 actions，项目工具版本从事实源文件读取，构建、生成与测试命令由 Make 目标承担。
 
 ## 3 配置与环境文件
 
@@ -70,8 +70,9 @@ flowchart LR
 | `.env.example` | 本地默认值模板 | 是 | 项目维护 |
 | `.env.dev` | 本地开发环境 | 否 | `make setup` 由 `.env.example` 生成，不覆盖已有文件 |
 | `.env.ci` | CI 固定无机密配置 | 是 | 项目维护，CI 通过 `ENV=ci` 选择 |
+| `deploy/compose/dev/*.env` | 组件默认环境变量 | 由组件安装生成 | 组件目录模板；项目 `.env.<env>` 与 shell 环境变量优先 |
 
-`script/deploy.sh` 在 `run`、`migrate`、`test-integration` 前读取并导出根 `.env.<env>` 中的变量，不覆盖调用方已设置的 shell/命令行环境变量。经根 `Makefile` 或应用目录 `Makefile` 启动时，组件声明的变量在任意工作目录均可从根 `.env.<env>` 与进程环境读取。
+`script/deploy.sh` 在 `run`、`migrate`、`test-integration` 前按“shell/命令行环境变量 > 根 `.env.<env>` > 组件默认值”加载并导出变量，不覆盖调用方已设置的环境变量；DSN 派生、本地依赖准备与迁移由已安装组件提供的钩子脚本执行。经根 `Makefile` 或应用目录 `Makefile` 启动时，组件声明的变量在任意工作目录均可从根 `.env.<env>` 与进程环境读取。
 
 环境文件约束见 `engineering.md` §4；运行时配置结构与校验见 [`architecture.md`](./architecture.md) §8 与 §12，以及 `coding.md` §3。业务配置的版本、下发与回滚策略由项目自行定义。
 

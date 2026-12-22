@@ -66,7 +66,7 @@ test:
 cover:
 	@$(MAKE) go.test.cover
 
-## test-integration: Integration tests against real PostgreSQL (compose + goose migrations).
+## test-integration: Integration tests against active component dependencies (compose + migrations).
 .PHONY: test-integration
 test-integration:
 	@$(MAKE) deploy.test.integration
@@ -92,12 +92,12 @@ buf-breaking:
 ci:
 	@$(MAKE) check.ci
 
-## migrate: Run goose migrations for every app that has migrations.
+## migrate: Run component-provided migrations for every app that has migrations.
 .PHONY: migrate
 migrate:
 	@$(MAKE) deploy.migrate
 
-## up: Start local dependencies (postgres/redis/rocketmq).
+## up: Start local dependencies contributed by installed components.
 .PHONY: up
 up:
 	@$(MAKE) deploy.up

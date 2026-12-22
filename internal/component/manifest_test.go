@@ -538,3 +538,33 @@ func TestManifestRulePacks(t *testing.T) {
 		})
 	}
 }
+
+func TestParseManifestDevContribution(t *testing.T) {
+	data := validManifest("postgres") + `[dev]
+compose = "dev/compose.yml.tmpl"
+env = "dev/env.tmpl"
+script = "dev/script.sh.tmpl"
+`
+	m, err := ParseManifest([]byte(data))
+	if err != nil {
+		t.Fatalf("parse manifest: %v", err)
+	}
+	if m.Dev.Compose != "dev/compose.yml.tmpl" || m.Dev.Env != "dev/env.tmpl" || m.Dev.Script != "dev/script.sh.tmpl" {
+		t.Errorf("dev = %+v", m.Dev)
+	}
+	if err := m.Validate("postgres"); err != nil {
+		t.Fatalf("validate manifest: %v", err)
+	}
+	for _, bad := range []string{
+		`[dev]` + "\n" + `compose = "../escape.yml"`,
+		`[dev]` + "\n" + `env = "/abs.env"`,
+	} {
+		badManifest, err := ParseManifest([]byte(validManifest("postgres") + bad))
+		if err != nil {
+			t.Fatalf("parse bad dev manifest: %v", err)
+		}
+		if err := badManifest.Validate("postgres"); err == nil {
+			t.Errorf("manifest with bad dev path %q validated", bad)
+		}
+	}
+}

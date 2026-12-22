@@ -87,6 +87,16 @@ func (s Seam) AppliesTo(layer string) bool {
 	return slices.Contains(s.Layers, layer)
 }
 
+// Dev declares the project-level local development infrastructure a component
+// contributes when installed. Each value is a component-relative template path
+// rendered to deploy/compose/dev/<name>.{yml,env,sh}; layout keeps only the
+// generic compose entry and lifecycle targets.
+type Dev struct {
+	Compose string `toml:"compose"`
+	Env     string `toml:"env"`
+	Script  string `toml:"script"`
+}
+
 // Manifest is the parsed component.toml of one component. Fields with
 // no v1 content are empty; validation reports them missing only where the
 // spec requires presence (name, category, layers, description, paths).
@@ -111,6 +121,7 @@ type Manifest struct {
 	ProtoFiles  []ProtoFile  `toml:"proto_files"`
 	ProtoFields []ProtoField `toml:"proto_fields"`
 	Seams       []Seam
+	Dev         Dev `toml:"dev"`
 }
 
 // ParseManifest parses component.toml content and enforces the format
@@ -201,7 +212,30 @@ func (m Manifest) validateShape() error {
 	if err := m.validatePaths(); err != nil {
 		return err
 	}
+	if err := m.validateDevPaths(); err != nil {
+		return err
+	}
 	return m.validateProtoFields()
+}
+
+// validateDevPaths checks the optional dev contribution template paths.
+func (m Manifest) validateDevPaths() error {
+	for _, entry := range []struct {
+		what string
+		path string
+	}{
+		{"dev compose template", m.Dev.Compose},
+		{"dev env template", m.Dev.Env},
+		{"dev script template", m.Dev.Script},
+	} {
+		if entry.path == "" {
+			continue
+		}
+		if err := checkRelativePath(m.Name, entry.what, entry.path); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // validateRulePacks checks that every declared rule pack is a known capability

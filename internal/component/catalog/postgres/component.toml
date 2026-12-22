@@ -34,3 +34,8 @@ seams = [
   { target = "cmd/wire.go", marker = "wire-params", template = "seams/wire-params.txt.tmpl" },
   { target = "cmd/main.go", marker = "composition-root", template = "seams/main.txt.tmpl" },
 ]
+
+[dev]
+compose = "dev/compose.yml.tmpl"
+env = "dev/env.tmpl"
+script = "dev/script.sh.tmpl"

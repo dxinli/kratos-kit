@@ -24,3 +24,6 @@ files = [
 proto_files = []
 proto_fields = []
 seams = []
+
+[dev]
+script = "dev/script.sh.tmpl"

@@ -298,6 +298,26 @@ func TestListCheckDerivesFromManifest(t *testing.T) {
 		}
 	})
 
+	t.Run("missing project dev fragment drifts", func(t *testing.T) {
+		root := apptest.NewTestProject(t, "github.com/example/demo-project")
+		if _, stderr, code := apptest.Run(t, "new", "demo", "--service"); code != 0 {
+			t.Fatalf("app new exit code = %d; stderr:\n%s", code, stderr)
+		}
+		if _, stderr, code := apptest.RunWithCatalog(t, &apptest.FakeToolRunner{T: t, WriteArtifacts: true}, &component.EmbeddedCatalog{}, "component", "add", "demo", "postgres"); code != 0 {
+			t.Fatalf("component add exit code = %d; stderr:\n%s", code, stderr)
+		}
+		if err := os.Remove(filepath.Join(root, "deploy", "compose", "dev", "postgres.yml")); err != nil {
+			t.Fatalf("remove dev compose fragment: %v", err)
+		}
+		_, stderr, code := apptest.RunWithCatalog(t, &apptest.FakeToolRunner{T: t}, &component.EmbeddedCatalog{}, "list", "--check")
+		if code == 0 {
+			t.Fatal("app list --check passed with a missing project dev fragment")
+		}
+		if !strings.Contains(stderr, "deploy/compose/dev/postgres.yml") {
+			t.Errorf("stderr lacks the missing dev fragment:\n%s", stderr)
+		}
+	})
+
 	t.Run("missing manifest seam drifts", func(t *testing.T) {
 		root := apptest.NewTestProject(t, "github.com/example/demo-project")
 		if _, stderr, code := apptest.Run(t, "new", "demo", "--service"); code != 0 {

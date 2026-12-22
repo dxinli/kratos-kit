@@ -3,11 +3,12 @@
 ## 单元测试
 
 - 名称校验、注解解析、文件归属、追加式 AST、主键/类型映射、Compose 片段、命令解析。
-- 元数据读写与规范化（含可选 preset 来源、旧 schema=1 无 preset 兼容、未知 key 拒绝）、组件清单校验（含 `rule_packs`）、工具声明与多组件合并、装配缝插入、proto 文件头/import/字段号合并、安装状态、版本策略、路径逃逸、`app list --check` 漂移、Dockerfile 渲染。
+- 元数据读写与规范化（含可选 preset 来源、旧 schema=1 无 preset 兼容、未知 key 拒绝）、组件清单校验（含 `rule_packs`、`dev` 模板路径）、工具声明与多组件合并、装配缝插入、proto 文件头/import/字段号合并、安装状态、版本策略、路径逃逸、`app list --check` 漂移、Dockerfile 渲染。
 - `Data` 消息按需创建（骨架无 Data，首个数据组件创建，后续组件幂等）；下游适配器按 RPC service 命名、同名升级、`Data` 无连接 map。
 - MQ 组件：`Envelope` 编解码（protobuf 与 JSON，payload 在 JSON 中均为 base64）、订阅校验与按 group 聚合、消费者 `Start` 失败传播、生产者惰性构造/启动与失败重试、`app-params` / `app-servers` 装配缝插入与订阅桩不覆盖。
 - preset：manifest schema/默认值/未知 key/名称/路径逃逸/策略键类型、`extends` 合并（profile 覆盖、空列表清空、策略合并、extra_packs 并集、apps 替换）、循环/深度限制、内建 default/minimal 内容、组件层限制、`preset list/show` 输出与 JSON 形状、外部本地路径/git URL 解析（临时目录清理、不写项目）。
 - blueprint：schema/未知 key/默认值、全局名称唯一、端口范围与冲突、组件存在/层限制/DAG 闭包、依赖方向与环、悬空 app/external/frontend/ADR 引用、数据所有权、策略覆盖类型、`blueprint validate` 错误集合/排序与 JSON、`blueprint plan` 步骤顺序与状态、缺省 vs 显式 `[]` 的未知语义。
+- 组件本地开发贡献：`dev.compose/env/script` 渲染到 `deploy/compose/dev/<component>.*`，安装幂等/缺失补齐/未登记冲突/`--adopt`/回滚/`--check` 漂移；layout 通用 compose、`.env.example`、`.env.ci` 不含具体组件服务或默认栈；preset 只选择组件，不重复定义 compose/env/DSN 事实。
 - 规则包：组件目录 `rule_packs` 合法性、激活集合（组件映射 + interface 层 + preset extra_packs）与规范顺序、孤儿包/路由一致性、规则 ID 前缀与唯一性、策略占位符替换与缺失报错、AGENTS 静态核心路由不含包名/标记、规则索引任务→包路由只含激活包与无包空态、大小预算。
 - 文档渲染：模板渲染确定性与排序、无时间戳/版本、所有权头、Mermaid 节点/边/转义/未知注释规则、TODO 标记、配置段推导、ADR 索引、跳过已存在/`--force`/stale 包处理、`docs render --preset` opt-in 写元数据与回滚、`docs check --adr`（frontmatter 校验、缺 frontmatter 跳过、重复 id、id/文件名不一致、supersedes 悬空/自引用、未知字段、目录缺失）、消费者文件不触碰。
 - skill 安装：global/workspace 目标路径、`--agent` 映射、manifest 清单、幂等重装、仅更新清单文件、未知文件冲突与 `--force`、dry-run/json、不修改元数据与文档。

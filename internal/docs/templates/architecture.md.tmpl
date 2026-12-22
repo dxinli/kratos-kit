@@ -95,4 +95,4 @@
 - 配置与启动：每个应用的 `internal/conf/conf.proto` 与 `configs/config.yaml` 是配置结构与默认值事实源，密钥、
   DSN 与下游地址由环境变量注入；`Bootstrap.Validate()` 在 wire 装配前完成启动校验。
 - 部署与观测：构建产物落 `_output/bin`；镜像与 Compose 片段位于 `deploy/docker/<name>.Dockerfile` 与
-  `deploy/compose/services/<name>.yml`；本地依赖服务见 `deploy/compose/docker-compose.dev.yml`。
+  `deploy/compose/services/<name>.yml`；本地依赖服务由已安装组件生成到 `deploy/compose/dev/*`，通用入口为 `deploy/compose/docker-compose.dev.yml`。

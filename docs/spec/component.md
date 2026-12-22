@@ -26,6 +26,7 @@ internal/component/catalog/postgres/
 - `proto_files`：组件自有 `conf_<component>.proto`；组件只提供 message 体，kit 生成文件头。
 - `proto_fields`：插入 `Data` / `Bootstrap` 的字段名、类型、固定字段号。
 - `seams`：目标文件、标记名、插入模板；可选 `layers` 限定只在某些层安装（空表示组件允许的所有层，必须是组件 `layers` 的子集）。
+- `dev`：可选。组件自有的项目级本地开发贡献模板（相对组件目录）：`compose` → `deploy/compose/dev/<component>.yml`、`env` → `deploy/compose/dev/<component>.env`、`script` → `deploy/compose/dev/<component>.sh`。组件只声明自身需要的服务/默认变量/钩子，preset 只选择组件，不重复定义这些事实。
 
 ## v1 组件目录
 
@@ -41,6 +42,13 @@ internal/component/catalog/postgres/
 | `auth` | contrib | service / admin / interface | — | — | — |
 
 后续 Kratos contrib 或基础设施能力按同一机制扩展组件目录；当前表只列 v1 已交付的组件。组件目录仍是组件依赖（DAG / `requires`）解析的权威；preset 与 blueprint 不重复声明依赖闭包，计划与安装使用同一解析器。存在任意 `interface` 层应用时 `interface-client` 包也会因层规则激活（即使尚未安装 `grpc-client`）。
+
+### 本地开发贡献（`dev`）
+
+- 组件目录拥有本地开发模板：`postgres` 提供 compose 服务、默认 env 与 DSN/数据库准备脚本；`redis` 提供服务片段；`rocketmq` 提供 NameServer/Broker/Proxy 服务片段；`sqlc` 提供 goose 迁移脚本。`layout/deploy/compose/docker-compose.dev.yml` 只保留通用入口，`Makefile` 合并 `deploy/compose/dev/*.yml` 与 `*.env`，`script/deploy.sh` 通用加载 `*.env` 与 `*.sh` 钩子。
+- 单一方向：preset/blueprint 选择组件 → 组件清单声明本地开发贡献 → `app component add` 按安装状态渲染到项目根 `deploy/compose/dev/<component>.{yml,env,sh}`；不修改 layout 的通用 compose 文件，也不在 preset 中另写服务或环境变量事实。
+- 已有文件不覆盖；未登记组件但目标文件已存在时报错，需 `--adopt`；`--dry-run` 列出将写的 dev 文件，`--check` 发现缺失时报告漂移；安装失败回滚包含这些文件。
+
 
 ## `app component list`
 
@@ -73,7 +81,7 @@ internal/component/catalog/postgres/
 
 ### 安装内容
 
-- 按组件清单写叶子文件、`conf_<component>.proto`、共享 `conf.proto` 的 import 与字段（含首个数据组件按需创建 `Data` 消息）、`config.yaml` 的 data / clients / 组件配置段、`data.go` 装配项、`wire.go` / `main.go` / server 中间件链与构造器参数（含 `newApp` 的 `app-params` / `app-servers`）、`server.ProviderSet`、`go.mod`（require 与 tool） / `mise.toml`。
+- 按组件清单写叶子文件、`conf_<component>.proto`、共享 `conf.proto` 的 import 与字段（含首个数据组件按需创建 `Data` 消息）、`config.yaml` 的 data / clients / 组件配置段、`data.go` 装配项、`wire.go` / `main.go` / server 中间件链与构造器参数（含 `newApp` 的 `app-params` / `app-servers`）、`server.ProviderSet`、`go.mod`（require 与 tool） / `mise.toml`，以及组件声明的项目级 `deploy/compose/dev/<component>.{yml,env,sh}`。
 - `redis` 启动探测失败时释放客户端并显式忽略关闭错误（`_ = client.Close()`），避免生成项目启用 errcheck 时告警；探测成功返回客户端交由 `Data.Close` 关闭。
 - `grpc-client` 只安装 Clients 壳与接缝：`conf_grpc_client.proto` 的空 `Clients` 消息、`Bootstrap` 字段 3、`configs/config.yaml` 的 `clients: {}` 根（内联空映射，YAML null 会让 required 的 `Clients` 校验失败）、`data.go` 的 `data-downstreams` 标记与 `clientsCfg *conf.Clients` 参数、`data-init` 处的 `_ = clientsCfg`（无下游时避免未使用参数告警，有下游后保留无副作用）、`wire.go` / `main.go` 接线；不装 leaf 文件、不装 `data-close`，也不手写 `clientsCfg` 的 nil 校验。它不在 `Data` 里放连接 map，也不统一关闭；强类型下游字段、适配器、连接与 endpoint 由 `gen data --downstream` 生成。
 
@@ -125,7 +133,7 @@ logging、tracing、auth 共用：
 - 生产者：`Data` 的同包字段 `d.rocketmq` 暴露 `Publish(ctx, topic, tag, key, env)`；配置在启动校验中验证，v5 客户端在首次 `Publish` 才按首个 topic 构造并 `Start()`（v5 无 topic 的 `Start()` 在代理不可达时会一直等待 settings），endpoint 解析或连接失败在 `Publish` 返回 error 且下次调用重建客户端重试；`Close` 只在已启动时 `GracefulStop`。业务在 `biz` 定义端口，在 `internal/data` 写薄适配器调用它。
 - 消费者：组件安装 `internal/data/rocketmq.go`，提供实现 Kratos `transport.Server` 的 `*data.RocketMQConsumer`；通过 service / admin `cmd/main.go` 的 `app-params` / `app-servers` 装配缝注册进 `newApp` 的 `kratos.Server(...)`；每个订阅 `RocketMQSubscription{Group, Topic, Tag, Handler func(ctx, *Envelope) error}`，同 group 共用一条 PushConsumer 按 topic 路由；构造期校验 Group/Topic/Tag 非空、Handler 非 nil、同 group 内 topic 不重复；handler error 记 slog 并返回 `FAILURE` 交 broker 重投，nil ack；`Start(ctx)` 连接/订阅失败即启动失败；`Stop(ctx)` 取消 ctx 并 `GracefulStop`。
 - 订阅桩：组件只写一次 `internal/data/rocketmq_handlers.go`，内含导出用户桩 `NewRocketMQSubscriptions(...) []RocketMQSubscription`（wire 生成在 `cmd` 包，跨包只能引用导出标识符）；经 `providers` 缝把它登记进 `data.ProviderSet`；用户直接给该函数加 biz usecase 参数由 wire 自动注入，已存在的桩文件不被覆盖。
-- 能力边界：只提供标准同步发送与 push 消费；不提供异步发送、延迟消息、FIFO、事务消息、SimpleConsumer；不做 outbox、事件契约生成或 `gen` 命令；组件安装不修改 layout 的 dev compose（本地 RocketMQ 5.x 由内建 layout 的 dev compose 提供）。组件声明 `rule_packs = ["messaging"]`，安装后显式 `docs render` 才会把 messaging 规则写入消费者项目。
+- 能力边界：只提供标准同步发送与 push 消费；不提供异步发送、延迟消息、FIFO、事务消息、SimpleConsumer；不做 outbox、事件契约生成或 `gen` 命令；组件的本地 RocketMQ 5.x（含 NameServer / Broker / gRPC Proxy，代理暴露 `8081`）服务片段由组件 `dev.compose` 安装到 `deploy/compose/dev/rocketmq.yml`，layout 只保留通用 compose 入口。组件声明 `rule_packs = ["messaging"]`，安装后显式 `docs render` 才会把 messaging 规则写入消费者项目。
 
 ## 外部组件
 
@@ -136,6 +144,6 @@ v1 不启用外部组件安装：不暴露 `--from`，只读内置组件目录�
 1. 受信来源：allowlist，或签名 commit/tag + 钉死 commit。
 2. 安装到 staging，强制 diff 审查，显式 `--apply` 才写项目。
 3. 禁止 hooks 与外部生成器；只允许清单、模板、依赖与装配缝声明。
-4. 路径逃逸校验：只允许 app 目录、`deploy/docker/<app>.Dockerfile`、`deploy/compose/services/<app>.yml` 与声明的 modules/tools 结构化修改（外部组件启用后生效）。
+4. 路径逃逸校验：只允许 app 目录、`deploy/docker/<app>.Dockerfile`、`deploy/compose/services/<app>.yml`、`deploy/compose/dev/<component>.*` 与声明的 modules/tools 结构化修改（外部组件启用后生效）。
 
 沙箱/签名只解决来源与安装进程隔离，不能证明生成的 Go 代码安全；真正的闸门是 allowlist + diff 审查 + 代码 review。
