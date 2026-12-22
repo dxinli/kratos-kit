@@ -30,7 +30,7 @@ flowchart LR
 
 | 工具 / 类别 | 职责 | 版本事实源 | 安装与调用 |
 | --- | --- | --- | --- |
-| `kratos-kit` | 项目初始化、新增应用（`--service\|--admin\|--interface`）、安装组件、生成 proto/api/data 代码、渲染文档 | 不在项目版本体系内，由团队按发布版本统一管理 | 开发期外部 CLI，按发布版本安装后调用 |
+| `kratos-kit` | 项目初始化、新增应用（`--service\|--admin\|--interface`）、安装组件、生成 proto/api/data 代码、渲染文档 | 不在项目版本体系内，由团队统一管理 | 开发期外部 CLI，安装后调用 |
 | `make` | 全仓唯一构建入口，编排生成、构建、测试、部署辅助与门禁 | 仓库内 `Makefile`、`Makefile.svc` 与 `script/make-rules/*.mk` | `make <target>`；分类规则见 [`engineering.md`](../agents/rules/engineering.md) §1 |
 | Go 工具链 | 编译、测试、依赖管理 | `go.mod` 的 `toolchain` 行 | Go 自身按 `go.mod` 选择；CI 用 setup-go 读 `go.mod` |
 | Go 工具 | 装配生成、proto 生成以及已安装组件提供的工具 | `go.mod` 的 `tool` 指令（及其 `require` 版本） | 经 `go tool <name>` 调用（约束见 `engineering.md` TOOL-02） |

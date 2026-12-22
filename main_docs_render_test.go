@@ -14,6 +14,7 @@ import (
 
 	"github.com/dxinli/kratos-kit/internal/component"
 	"github.com/dxinli/kratos-kit/internal/docs"
+	"github.com/dxinli/kratos-kit/internal/rulepack"
 )
 
 type docsRenderResultJSON struct {
@@ -322,10 +323,18 @@ func TestProjectNewOrchestratedDocsConcreteAndClean(t *testing.T) {
 			t.Errorf("AGENTS.md missing %q", want)
 		}
 	}
-	for _, pack := range []string{"service-data", "messaging", "interface-client", "api-policies"} {
-		if strings.Contains(agents, pack) {
-			t.Errorf("AGENTS.md mentions pack %q without active pack routing in #72", pack)
+	activePacks := []string{"service-data", "messaging", "interface-client", "api-policies"}
+	for _, pack := range activePacks {
+		path := docs.PackPath(pack)
+		if !strings.Contains(agents, "@"+path) {
+			t.Errorf("AGENTS.md missing active pack path %s", path)
 		}
+		if !strings.Contains(agents, "`"+pack+"`") {
+			t.Errorf("AGENTS.md missing task routing row for %s", pack)
+		}
+	}
+	if strings.Contains(agents, "kratos-kit:") {
+		t.Errorf("AGENTS.md still contains a slot marker:\n%s", agents)
 	}
 	readme := readMainFile(t, filepath.Join(target, "README.md"))
 	for _, want := range []string{"# xianke", "github.com/example/xianke", "`fulfillment`", "`staff`", "AGENTS.md"} {
@@ -341,13 +350,21 @@ func TestProjectNewOrchestratedDocsConcreteAndClean(t *testing.T) {
 	// Absence assertions across every rendered doc.
 	forbidden := []string{
 		"kratos-kit:", "<!-- kratos-kit:", "模板与 kratos-kit 的分工", "尚未生成的部分", "由 kratos-kit 发布版本",
-		"docs/agents/rules/packs/", "POLICY-", "DATA-", "MQ-", "IFACE-",
-		"API-auth-", "API-idem-", "API-page-", "API-lim-", "API-open-",
+		"若安装", "如果安装", "按需", "只有安装",
+		"API-auth-", "API-idem-", "API-page-", "API-lim-", "API-open-", "API-cb-", "API-gen-",
 		"builtin", "preset.toml", "/presets/", "2026-",
 	}
 	assertNoDocLeaks(t, target, managed, forbidden...)
-	if _, err := os.Stat(filepath.Join(target, "docs/agents/rules/packs")); !os.IsNotExist(err) {
-		t.Errorf("pack directory exists in intermediate #72 output: %v", err)
+	assertActivePacksRendered(t, target, activePacks)
+	apiPolicies := readMainFile(t, filepath.Join(target, docs.PackPath("api-policies")))
+	if !strings.Contains(apiPolicies, "默认 10、上限 100") {
+		t.Errorf("api-policies pack did not apply blueprint policy override:\n%s", apiPolicies)
+	}
+	coreCoding := readMainFile(t, filepath.Join(target, "docs/agents/rules/coding.md"))
+	for _, forbiddenCore := range []string{"DATA-", "MQ-", "IFACE-", "POLICY-", "sqlc", "postgres", "rocketmq", "grpc-client", "outbox"} {
+		if strings.Contains(coreCoding, forbiddenCore) {
+			t.Errorf("core coding.md contains capability-only text %q", forbiddenCore)
+		}
 	}
 
 	// Deterministic repeat render: --force twice is byte-identical and does
@@ -392,7 +409,7 @@ func TestDocsRenderSkipExistingForceAndJSONShapes(t *testing.T) {
 	target := createDocProject(t, base, false)
 	t.Chdir(target)
 
-	allManaged := docs.ManagedPaths(nil)
+	allManaged := docs.ManagedPaths([]string{"service-data", "messaging", "interface-client", "api-policies"})
 	assertOwnedManagedDocs(t, target, allManaged)
 
 	// Edit a managed doc and add a consumer doc.
@@ -758,6 +775,14 @@ description = "Company preset"
 doc_template = "docs/architecture.md.tmpl"
 extra_packs = ["api-policies"]
 
+[policies]
+"api.page.default_size" = 20
+"api.page.max_size" = 100
+"api.export.sync_max_rows" = 50000
+"api.idempotency.ttl" = "24h"
+"api.batch.max_items" = 200
+"api.upload.temp_ttl" = "24h"
+
 [profiles.service]
 port = 9000
 components = []
@@ -822,7 +847,7 @@ responsibility = "商品目录"
 		}
 	}
 	// The preset name and source path never leak into rendered documents.
-	assertNoDocLeaks(t, target, docs.ManagedPaths(nil), "company", "preset.toml", filepath.ToSlash(presetDir))
+	assertNoDocLeaks(t, target, docs.ManagedPaths([]string{"api-policies"}), "company", "preset.toml", filepath.ToSlash(presetDir))
 
 	// Metadata records the external preset path relative to the project root.
 	rec, err := metaLoad(target)
@@ -891,6 +916,7 @@ func TestDocsRenderMinimalProjectHasNoInactivePackContent(t *testing.T) {
 		"service-data", "messaging", "interface-client", "api-policies",
 		"sqlc", "postgres", "PostgreSQL", "redis", "RocketMQ", "rocketmq", "grpc-client", "outbox",
 		"kratos-kit:", "docs/agents/rules/packs/", "API-auth-", "API-idem-", "API-page-", "API-lim-", "API-open-",
+		"DATA-", "MQ-", "IFACE-", "POLICY-", "若安装", "如果安装", "按需",
 	)
 	if _, err := os.Stat(filepath.Join(target, "docs/agents/rules/packs")); !os.IsNotExist(err) {
 		t.Errorf("minimal project has pack directory: %v", err)
@@ -922,6 +948,7 @@ func TestLegacyProjectNewRendersInitialDocs(t *testing.T) {
 		"kratos-kit:", "模板与 kratos-kit 的分工", "尚未生成的部分", "由 kratos-kit 发布版本",
 		"service-data", "messaging", "interface-client", "api-policies",
 		"sqlc", "postgres", "redis", "rocketmq", "grpc-client", "outbox",
+		"docs/agents/rules/packs/", "DATA-", "MQ-", "IFACE-", "POLICY-",
 	)
 }
 
@@ -944,8 +971,13 @@ func TestProjectNewResumeRendersFinishedDocsAfterSkeleton(t *testing.T) {
 		t.Fatalf("failing project new exited 0:\n%s", stdout.String())
 	}
 	// Skeleton layout copies exist, but they are not finished docs.
-	allManaged := docs.ManagedPaths(nil)
-	assertNoOwnershipHeaders(t, target, allManaged)
+	allManaged := docs.ManagedPaths([]string{"service-data", "messaging", "interface-client", "api-policies"})
+	assertNoOwnershipHeaders(t, target, docs.ManagedPaths(nil))
+	for _, pack := range []string{"service-data", "messaging", "interface-client", "api-policies"} {
+		if _, err := os.Stat(filepath.Join(target, docs.PackPath(pack))); !os.IsNotExist(err) {
+			t.Errorf("skeleton unexpectedly contains pack file %s: %v", pack, err)
+		}
+	}
 
 	stdout.Reset()
 	stderr.Reset()
@@ -1006,5 +1038,234 @@ func assertNoOwnershipHeaders(t *testing.T, root string, paths []string) {
 		if line == docs.OwnershipHeader {
 			t.Errorf("%s unexpectedly has ownership header before initial docs render", rel)
 		}
+	}
+}
+
+// assertActivePacksRendered asserts the project carries exactly the active
+// capability pack files, each with the ownership header, and AGENTS.md routes
+// every active pack without mentioning inactive known packs.
+func assertActivePacksRendered(t *testing.T, root string, active []string) {
+	t.Helper()
+	activeSet := map[string]bool{}
+	for _, pack := range active {
+		activeSet[pack] = true
+		path := filepath.Join(root, filepath.FromSlash(docs.PackPath(pack)))
+		data, err := os.ReadFile(path)
+		if err != nil {
+			t.Errorf("active pack %s missing: %v", pack, err)
+			continue
+		}
+		if !docs.HasOwnershipHeader(data) {
+			t.Errorf("active pack %s lacks ownership header", pack)
+		}
+		if strings.Contains(string(data), "{{policy:") {
+			t.Errorf("active pack %s still contains a policy placeholder", pack)
+		}
+	}
+	packDir := filepath.Join(root, "docs", "agents", "rules", "packs")
+	entries, err := os.ReadDir(packDir)
+	if err != nil && !os.IsNotExist(err) {
+		t.Fatalf("read pack dir: %v", err)
+	}
+	if len(active) == 0 && len(entries) != 0 {
+		t.Errorf("inactive project has pack files: %v", entries)
+	}
+	if len(active) > 0 && len(entries) != len(active) {
+		t.Errorf("pack files = %d, want %d", len(entries), len(active))
+	}
+	for _, entry := range entries {
+		name := strings.TrimSuffix(entry.Name(), ".md")
+		if !activeSet[name] {
+			t.Errorf("inactive pack file present: %s", entry.Name())
+		}
+	}
+	agents := readMainFile(t, filepath.Join(root, "AGENTS.md"))
+	if strings.Contains(agents, "kratos-kit:") {
+		t.Errorf("AGENTS.md contains a slot marker")
+	}
+	for _, pack := range []string{"service-data", "messaging", "interface-client", "api-policies"} {
+		mentioned := strings.Contains(agents, docs.PackPath(pack)) || strings.Contains(agents, "`"+pack+"`")
+		if activeSet[pack] && !mentioned {
+			t.Errorf("AGENTS.md does not route active pack %s", pack)
+		}
+		if !activeSet[pack] && mentioned {
+			t.Errorf("AGENTS.md mentions inactive pack %s", pack)
+		}
+	}
+	for _, pack := range active {
+		meta, ok := rulepack.Meta(pack)
+		if !ok {
+			t.Fatalf("unknown active pack %s", pack)
+		}
+		if !strings.Contains(agents, "| "+meta.Task+" | `"+pack+"` |") {
+			t.Errorf("AGENTS.md task route table missing row for %s", pack)
+		}
+		if !strings.Contains(agents, meta.Task+"：@"+docs.PackPath(pack)) {
+			t.Errorf("AGENTS.md pack index missing entry for %s", pack)
+		}
+	}
+}
+
+func TestDocsRenderPartialActivationRoutesOnlyActivePacks(t *testing.T) {
+	base := t.TempDir()
+	target := filepath.Join(base, "partial")
+	writeMainFixture(t, target, "blueprint.toml", `schema = 1
+preset = "minimal"
+
+[[app]]
+name = "svc"
+layer = "service"
+port = 9001
+components = ["postgres"]
+
+[[app]]
+name = "gate"
+layer = "interface"
+port = 8080
+components = []
+`)
+	t.Chdir(base)
+	var stdout, stderr bytes.Buffer
+	code := executeWith([]string{
+		"project", "new", target,
+		"--module", "github.com/example/partial",
+		"--name", "partial",
+		"--preset", "minimal",
+		"--json",
+	}, &stdout, &stderr, Deps{ToolRunner: &fakeToolRunner{writeArtifacts: true}, Catalog: &component.EmbeddedCatalog{}})
+	if code != 0 {
+		t.Fatalf("partial project new exit = %d; stderr:\n%s\nstdout:\n%s", code, stderr.String(), stdout.String())
+	}
+	out := decodeProjectNew(t, stdout.String())
+	wantPacks := []string{"service-data", "interface-client"}
+	if !reflect.DeepEqual(out.Packs, wantPacks) {
+		t.Fatalf("packs = %v, want %v", out.Packs, wantPacks)
+	}
+	managed := docs.ManagedPaths(wantPacks)
+	assertOwnedManagedDocs(t, target, managed)
+	assertActivePacksRendered(t, target, wantPacks)
+	assertNoDocLeaks(t, target, managed,
+		"messaging", "api-policies", "RocketMQ", "outbox", "POLICY-", "MQ-",
+		"api.page.default_size", "idempotency_key", "幂等快照", "X-Request-Id", "{{policy:", "kratos-kit:",
+	)
+	agents := readMainFile(t, filepath.Join(target, "AGENTS.md"))
+	if strings.Contains(agents, "api-policies") || strings.Contains(agents, "messaging") {
+		t.Errorf("AGENTS.md mentions inactive packs:\n%s", agents)
+	}
+	if strings.Contains(agents, "POLICY-") || strings.Contains(agents, "MQ-") {
+		t.Errorf("AGENTS.md leaks inactive pack rules:\n%s", agents)
+	}
+	architecture := readMainFile(t, filepath.Join(target, "docs/spec/architecture.md"))
+	if !strings.Contains(architecture, "`service-data`, `interface-client`") {
+		t.Errorf("architecture packs list missing active packs:\n%s", architecture)
+	}
+}
+
+func TestDocsRenderPolicyOverrideAndMissingKey(t *testing.T) {
+	t.Run("blueprint override reaches rendered pack", func(t *testing.T) {
+		base := t.TempDir()
+		target := createDocProject(t, base, false)
+		t.Chdir(target)
+		blueprint := readMainFile(t, filepath.Join(target, "blueprint.toml"))
+		prefix, _, found := strings.Cut(blueprint, "[policies]")
+		if !found {
+			t.Fatalf("sample blueprint has no [policies] table:\n%s", blueprint)
+		}
+		prefix = strings.TrimRight(prefix, "\n")
+		rebuild := prefix + `
+[policies]
+"api.page.default_size" = 7
+"api.batch.max_items" = 25
+"api.idempotency.ttl" = "1h"
+`
+		writeMainFixture(t, target, "blueprint.toml", rebuild)
+		mustRunDocsRender(t, "--force", "--json")
+		apiPolicies := readMainFile(t, filepath.Join(target, docs.PackPath("api-policies")))
+		for _, want := range []string{"默认 7、上限 100", "不超过 25", "持久化 1h"} {
+			if !strings.Contains(apiPolicies, want) {
+				t.Errorf("rendered api-policies missing %q:\n%s", want, apiPolicies)
+			}
+		}
+		if strings.Contains(apiPolicies, "{{") {
+			t.Errorf("rendered api-policies contains placeholders")
+		}
+	})
+
+	t.Run("missing policy key fails render without writes", func(t *testing.T) {
+		base := t.TempDir()
+		target := createLegacyProject(t, base)
+		presetDir := filepath.Join(base, "missing-policy")
+		writeMainFixture(t, presetDir, "preset.toml", `schema = 1
+name = "missing-policy"
+description = "Missing policy key"
+extra_packs = ["api-policies"]
+
+[policies]
+"api.page.default_size" = 10
+`)
+		t.Chdir(target)
+		before := snapshotTree(t, target)
+		stdout, _, code := runDocsRenderAt(t, "--preset", presetDir, "--json")
+		if code == 0 {
+			t.Fatalf("render with missing policy key succeeded:\n%s", stdout)
+		}
+		failure := decodeDocsRenderError(t, stdout)
+		if failure.Error.Code != "render_failed" {
+			t.Errorf("error.code = %q, want render_failed", failure.Error.Code)
+		}
+		if !strings.Contains(failure.Error.Message, "api.page.max_size") {
+			t.Errorf("error.message = %q, want missing key named", failure.Error.Message)
+		}
+		if after := snapshotTree(t, target); after != before {
+			t.Errorf("failed render modified the tree")
+		}
+		if _, err := os.Stat(filepath.Join(target, "docs/agents/rules/packs/api-policies.md")); !os.IsNotExist(err) {
+			t.Errorf("failed render wrote a pack file: %v", err)
+		}
+		if strings.Contains(readMainFile(t, filepath.Join(target, "AGENTS.md")), "{{policy:") {
+			t.Errorf("failed render leaked a placeholder into AGENTS.md")
+		}
+	})
+}
+
+func TestRenderedRuleBudgets(t *testing.T) {
+	base := t.TempDir()
+	target := createDocProject(t, base, false)
+	read := func(rel string) int {
+		info, err := os.Stat(filepath.Join(target, filepath.FromSlash(rel)))
+		if err != nil {
+			t.Fatalf("stat %s: %v", rel, err)
+		}
+		return int(info.Size())
+	}
+	budgets := map[string]int{
+		"AGENTS.md":                                   12 * 1024,
+		"docs/agents/rules/coding.md":                 12 * 1024,
+		"docs/agents/rules/engineering.md":            8 * 1024,
+		"docs/agents/rules/adr.md":                    4 * 1024,
+		"docs/agents/rules/packs/service-data.md":     8 * 1024,
+		"docs/agents/rules/packs/messaging.md":        8 * 1024,
+		"docs/agents/rules/packs/interface-client.md": 8 * 1024,
+		"docs/agents/rules/packs/api-policies.md":     8 * 1024,
+	}
+	coreTotal := 0
+	for rel, budget := range budgets {
+		size := read(rel)
+		if size > budget {
+			t.Errorf("%s is %d bytes, want <= %d", rel, size, budget)
+		}
+		if strings.HasPrefix(rel, "docs/agents/rules/") && !strings.Contains(rel, "/packs/") {
+			coreTotal += size
+		}
+	}
+	if coreTotal > 24*1024 {
+		t.Errorf("rendered core rules total %d bytes, want <= 24576", coreTotal)
+	}
+	activeTotal := coreTotal
+	for _, pack := range []string{"service-data", "messaging", "interface-client", "api-policies"} {
+		activeTotal += read(docs.PackPath(pack))
+	}
+	if activeTotal > 48*1024 {
+		t.Errorf("rendered active rules total %d bytes, want <= 49152", activeTotal)
 	}
 }

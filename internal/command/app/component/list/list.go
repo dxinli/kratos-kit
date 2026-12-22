@@ -26,8 +26,8 @@ func NewCommand(catalog component.Catalog) *cobra.Command {
 		Use:   "list [<app>]",
 		Short: "List available components or an app's installed components",
 		Long: `List the component catalog's available components (name, category,
-layers, requires, generator, description), or — with an app name — the
-components installed into that app (name, source, status).
+layers, requires, generator, rule_packs, description), or — with an app name —
+the components installed into that app (name, source, status).
 
 --json prints the same fields as a stable JSON array.`,
 		Args: cobra.MaximumNArgs(1),
@@ -50,6 +50,7 @@ type jsonAvailableComp struct {
 	Layers      []string `json:"layers"`
 	Requires    []string `json:"requires"`
 	Generator   string   `json:"generator"`
+	RulePacks   []string `json:"rule_packs"`
 	Description string   `json:"description"`
 }
 
@@ -84,12 +85,17 @@ func listAvailable(opts componentListOptions, catalog component.Catalog, stdout 
 		if err != nil {
 			return fmt.Errorf("load component %q: %w", name, err)
 		}
+		rulePacks := m.RulePacks
+		if rulePacks == nil {
+			rulePacks = []string{}
+		}
 		comps = append(comps, jsonAvailableComp{
 			Name:        m.Name,
 			Category:    m.Category,
 			Layers:      m.Layers,
 			Requires:    m.Requires,
 			Generator:   m.Generator,
+			RulePacks:   rulePacks,
 			Description: m.Description,
 		})
 	}
@@ -116,13 +122,13 @@ func printAvailableTable(comps []jsonAvailableComp, w io.Writer) {
 	if hasGenerator {
 		header += "GENERATOR\t"
 	}
-	header += "DESCRIPTION"
+	header += "RULE_PACKS\tDESCRIPTION"
 	tw := tabwriter.NewWriter(w, 0, 0, 2, ' ', 0)
 	_, _ = fmt.Fprintln(tw, header)
 	for _, c := range comps {
-		_, _ = fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t%s\t%s\n",
+		_, _ = fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t%s\t%s\t%s\n",
 			c.Name, c.Category, strings.Join(c.Layers, ", "), joinOrEmpty(c.Requires, ", "),
-			generatorCell(hasGenerator, c.Generator), c.Description)
+			generatorCell(hasGenerator, c.Generator), joinOrEmpty(c.RulePacks, ", "), c.Description)
 	}
 	_ = tw.Flush()
 }

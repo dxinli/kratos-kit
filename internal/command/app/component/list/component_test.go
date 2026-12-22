@@ -52,10 +52,11 @@ func (f manifestCatalog) Manifest(name string) (component.Manifest, error) {
 
 func v1Manifests() []component.Manifest {
 	return []component.Manifest{
-		{Name: "postgres", Category: "data", Layers: []string{"service", "admin"}, Description: "Postgres integration."},
-		{Name: "sqlc", Category: "codegen", Layers: []string{"service", "admin"}, Requires: []string{"postgres"}, Generator: "data", Description: "sqlc data backend."},
-		{Name: "redis", Category: "data", Layers: []string{"service", "admin", "interface"}, Description: "Redis integration."},
-		{Name: "grpc-client", Category: "client", Layers: []string{"interface"}, Description: "Downstream gRPC clients."},
+		{Name: "postgres", Category: "data", Layers: []string{"service", "admin"}, Description: "Postgres integration.", RulePacks: []string{"service-data"}},
+		{Name: "sqlc", Category: "codegen", Layers: []string{"service", "admin"}, Requires: []string{"postgres"}, Generator: "data", Description: "sqlc data backend.", RulePacks: []string{"service-data"}},
+		{Name: "redis", Category: "data", Layers: []string{"service", "admin", "interface"}, Description: "Redis integration.", RulePacks: []string{"service-data"}},
+		{Name: "rocketmq", Category: "data", Layers: []string{"service", "admin"}, Description: "RocketMQ integration.", RulePacks: []string{"messaging"}},
+		{Name: "grpc-client", Category: "client", Layers: []string{"interface"}, Description: "Downstream gRPC clients.", RulePacks: []string{"interface-client"}},
 		{Name: "auth", Category: "contrib", Layers: []string{"service", "admin", "interface"}, Description: "JWT auth middleware."},
 		{Name: "logging", Category: "contrib", Layers: []string{"service", "admin", "interface"}, Description: "Request logging middleware."},
 		{Name: "tracing", Category: "contrib", Layers: []string{"service", "admin", "interface"}, Description: "OpenTelemetry tracing."},
@@ -99,11 +100,12 @@ func TestComponentListAvailableTable(t *testing.T) {
 		t.Fatalf("app component list exit code = %d; stdout:\n%s", code, stdout)
 	}
 	for _, want := range []string{
-		"NAME", "CATEGORY", "LAYERS", "REQUIRES", "GENERATOR",
-		"postgres", "data", "service",
+		"NAME", "CATEGORY", "LAYERS", "REQUIRES", "GENERATOR", "RULE_PACKS",
+		"postgres", "data", "service", "service-data",
 		"redis", "service, admin, interface",
 		"sqlc", "codegen", "postgres",
-		"grpc-client", "client", "interface",
+		"rocketmq", "messaging",
+		"grpc-client", "client", "interface", "interface-client",
 		"auth", "contrib",
 		"logging", "tracing",
 	} {
@@ -144,13 +146,14 @@ func TestComponentListAvailableJSON(t *testing.T) {
 		Layers      []string `json:"layers"`
 		Requires    []string `json:"requires"`
 		Generator   string   `json:"generator"`
+		RulePacks   []string `json:"rule_packs"`
 		Description string   `json:"description"`
 	}
 	if err := json.Unmarshal([]byte(stdout), &comps); err != nil {
 		t.Fatalf("decode JSON: %v; stdout:\n%s", err, stdout)
 	}
-	if len(comps) != 7 {
-		t.Fatalf("components = %d, want 7", len(comps))
+	if len(comps) != 8 {
+		t.Fatalf("components = %d, want 8", len(comps))
 	}
 	if comps[0].Name != "auth" || comps[0].Category != "contrib" {
 		t.Errorf("first = %#v, want sorted auth", comps[0])
@@ -160,6 +163,7 @@ func TestComponentListAvailableJSON(t *testing.T) {
 		layers    []string
 		requires  []string
 		generator string
+		rulePacks []string
 	}{}
 	for _, c := range comps {
 		byName[c.Name] = struct {
@@ -167,10 +171,14 @@ func TestComponentListAvailableJSON(t *testing.T) {
 			layers    []string
 			requires  []string
 			generator string
-		}{c.Category, c.Layers, c.Requires, c.Generator}
+			rulePacks []string
+		}{c.Category, c.Layers, c.Requires, c.Generator, c.RulePacks}
 	}
 	if byName["postgres"].category != "data" || !reflect.DeepEqual(byName["postgres"].layers, []string{"service", "admin"}) {
 		t.Errorf("postgres = %#v", byName["postgres"])
+	}
+	if !reflect.DeepEqual(byName["postgres"].rulePacks, []string{"service-data"}) {
+		t.Errorf("postgres rule_packs = %#v", byName["postgres"].rulePacks)
 	}
 	if byName["sqlc"].generator != "data" || !reflect.DeepEqual(byName["sqlc"].requires, []string{"postgres"}) {
 		t.Errorf("sqlc = %#v", byName["sqlc"])
@@ -178,11 +186,17 @@ func TestComponentListAvailableJSON(t *testing.T) {
 	if byName["redis"].category != "data" || !reflect.DeepEqual(byName["redis"].layers, []string{"service", "admin", "interface"}) {
 		t.Errorf("redis = %#v", byName["redis"])
 	}
-	if byName["grpc-client"].category != "client" {
+	if byName["rocketmq"].rulePacks[0] != "messaging" {
+		t.Errorf("rocketmq rule_packs = %#v", byName["rocketmq"].rulePacks)
+	}
+	if byName["grpc-client"].category != "client" || byName["grpc-client"].rulePacks[0] != "interface-client" {
 		t.Errorf("grpc-client = %#v", byName["grpc-client"])
 	}
-	// The generator field is always present in every element, empty when
-	// the component declares none.
+	if byName["auth"].rulePacks == nil || len(byName["auth"].rulePacks) != 0 {
+		t.Errorf("auth rule_packs = %#v, want []", byName["auth"].rulePacks)
+	}
+	// The generator and rule_packs fields are always present in every element;
+	// rule_packs is an empty array when the component declares none.
 	var rawComps []map[string]json.RawMessage
 	if err := json.Unmarshal([]byte(stdout), &rawComps); err != nil {
 		t.Fatalf("decode raw JSON: %v", err)
@@ -190,6 +204,9 @@ func TestComponentListAvailableJSON(t *testing.T) {
 	for _, raw := range rawComps {
 		if _, ok := raw["generator"]; !ok {
 			t.Errorf("JSON element %v has no generator field, want it always present", raw)
+		}
+		if _, ok := raw["rule_packs"]; !ok {
+			t.Errorf("JSON element %v has no rule_packs field, want it always present", raw)
 		}
 	}
 }
@@ -297,5 +314,29 @@ func TestComponentListRequiresMetadata(t *testing.T) {
 	}
 	if _, err := os.Stat(filepath.Join(apptest.MustGetwd(t), "kratos-kit.toml")); err == nil {
 		t.Fatal("app component list created metadata itself")
+	}
+}
+
+// TestComponentListAvailableNeedsNoProject proves the no-app catalog query is a
+// pure read that works before any project exists and without metadata.
+func TestComponentListAvailableNeedsNoProject(t *testing.T) {
+	root := t.TempDir()
+	t.Chdir(root)
+	stdout, stderr, code := apptest.RunWithCatalog(t, &apptest.FakeToolRunner{T: t}, manifestCatalog{manifests: v1Manifests()}, "component", "list", "--json")
+	if code != 0 {
+		t.Fatalf("app component list outside project exit = %d; stderr:\n%s", code, stderr)
+	}
+	var comps []struct {
+		Name      string   `json:"name"`
+		RulePacks []string `json:"rule_packs"`
+	}
+	if err := json.Unmarshal([]byte(stdout), &comps); err != nil {
+		t.Fatalf("decode JSON: %v; stdout:\n%s", err, stdout)
+	}
+	if len(comps) != len(v1Manifests()) {
+		t.Errorf("components = %d, want %d", len(comps), len(v1Manifests()))
+	}
+	if _, err := os.Stat(filepath.Join(root, "kratos-kit.toml")); !os.IsNotExist(err) {
+		t.Errorf("component list created metadata")
 	}
 }

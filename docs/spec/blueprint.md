@@ -167,5 +167,5 @@ kratos-kit blueprint plan [<path>] [--preset <ref>] [--preset-ref <ref>] [--adr-
 
 ## 实现澄清（#72）
 
-- `docs_render.files` 继续使用 `internal/docs.ManagedPaths`；在 #74 规则包资产落地前该列表只含固定基础受管输出，不含 `docs/agents/rules/packs/<pack>.md`；#74 恢复后计划自动包含激活包路径。
+- `docs_render.files` 使用 `internal/docs.ManagedPaths`，包含固定基础受管输出与当前计划激活规则包的 `docs/agents/rules/packs/<pack>.md` 路径（按路径排序；激活包源与渲染规则见 [rule-packs.md](rule-packs.md) 与本文件计划激活集合）。
 - `docs render` 的目标上下文校验：蓝图应用未在元数据登记或 `layer` / `port` 与元数据不一致时在任何写入前失败，错误码 `invalid_blueprint`，`details[].code = metadata_mismatch`；元数据中多出但蓝图未声明的应用仍渲染并以固定 TODO 标记缺失信息；组件始终以元数据已安装记录为准。
