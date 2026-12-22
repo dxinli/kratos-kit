@@ -46,7 +46,7 @@
 ### 其余骨架文件
 
 - `configs/config.yaml`：只含 `server`；不含 `data`。数据配置由组件安装。
-- `internal/conf/helpers.go`：只提供层的 timeout 方法（service / admin `ServerGRPC.GRPCTimeout()`，interface `ServerHTTP.HTTPTimeout()`）；`Database.ConnLifetime()` 由 postgres 组件在 `// kratos-kit:conf-helpers` 标记处追加到同一文件，helper 不按组件拆文件。
+- `internal/conf/helpers.go`：只提供层的 timeout 方法（service / admin `ServerGRPC.GRPCTimeout()`，interface `ServerHTTP.HTTPTimeout()`）；`Database.ConnLifetime()` 由 postgres 组件在 `// kratos-kit:conf-helpers` 标记处追加到同一文件，helper 不按组件拆文件；追加的导出方法前保留空行，避免标记注释并入方法文档注释而触发 lint。
 - `internal/server`：从 conf getter 取传输配置，调用层 timeout 方法，错误直接 `panic`；中间件链固定为 `recovery.Recovery()` → `middleware-tracing` 槽位 → `middleware-logging` 槽位 → `middleware-auth` 槽位 → `validationMiddleware()`，`validationMiddleware()` 定义在模板生成的 `internal/server/validation.go`。构造器是多行签名，参数列表末尾带 `// kratos-kit:server-params`，`server.go` 的 `ProviderSet` 带 `// kratos-kit:server-providers`；骨架本身不做 nil 兜底分支。interface 的 `/healthz` 用 `srv.HandleFunc` 返回 200。
 - `internal/data/data.go`：最小、与组件无关的装配缝：`Data` 结构体、`NewData`、`Close`、`ProviderSet`；带 `// kratos-kit:data-fields`、`// kratos-kit:data-params`、`// kratos-kit:providers` 等标记；不含 pgx、conf.Data、下游连接。
 - `cmd/wire.go`：`wireApp(*conf.Server, *slog.Logger)`，包含 `server.ProviderSet`、`data.ProviderSet`、`biz.ProviderSet`、`service.ProviderSet`；不传 `*conf.Data`。组件安装时通过标记追加参数。

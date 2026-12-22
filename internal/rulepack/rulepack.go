@@ -74,6 +74,34 @@ func Sort(names []string) []string {
 	return out
 }
 
+// ComponentPacks resolves one component name to the capability rule packs its
+// manifest declares.
+type ComponentPacks func(name string) ([]string, error)
+
+// DeriveFromComponents resolves each unique component through lookup and
+// derives the active capability packs together with the app layers and explicit
+// extra packs. It is the catalog-driven entry point shared by preset queries,
+// blueprint validation and documentation rendering.
+func DeriveFromComponents(components, layers, extraPacks []string, lookup ComponentPacks) ([]string, error) {
+	seen := make(map[string]bool, len(components))
+	componentPacks := make([]string, 0, len(components))
+	for _, name := range components {
+		if seen[name] {
+			continue
+		}
+		seen[name] = true
+		if lookup == nil {
+			return nil, fmt.Errorf("component catalog is unavailable")
+		}
+		packs, err := lookup(name)
+		if err != nil {
+			return nil, err
+		}
+		componentPacks = append(componentPacks, packs...)
+	}
+	return Derive(componentPacks, layers, extraPacks)
+}
+
 // Derive returns the capability packs activated by the union of the given
 // component contributions, app layers and explicit extra packs, deduplicated
 // and ordered canonically. An unknown pack name is an error.

@@ -83,7 +83,7 @@ func Render(input Input) ([]RenderedFile, error) {
 	if adrDir == "" && input.ProjectRoot != "" {
 		adrDir = filepath.Join(input.ProjectRoot, "docs", "adr")
 	}
-	adrs := loadADRIndex(adrDir)
+	adrs := adr.LoadIndex(adrDir)
 
 	relApps := make(map[string]RelationApp, len(input.Relations.Apps))
 	for _, app := range input.Relations.Apps {
@@ -104,9 +104,6 @@ func Render(input Input) ([]RenderedFile, error) {
 	if model.ProjectName == "" {
 		model.ProjectName = filepath.Base(input.ProjectRoot)
 	}
-	model.Name = model.ProjectName
-	model.Project = TemplateProject{Name: model.ProjectName, Module: model.Module}
-	model.HasBlueprint = model.Blueprint
 
 	adrRefSet := map[string]bool{}
 	for _, app := range apps {
@@ -223,10 +220,6 @@ func Render(input Input) ([]RenderedFile, error) {
 
 	model.Components = componentSummary(apps, manifestFor)
 	model.ADRReferences = buildADRReferences(adrRefSet, adrs)
-	model.ADRs = model.ADRReferences
-	model.Apps = model.Applications
-	model.Externals = model.ExternalSystems
-	model.Ownership = model.DataOwnership
 	model.Topology = buildTopology(model, relApps)
 	relFrontends := make(map[string]RelationFrontend, len(input.Relations.Frontends))
 	for _, frontend := range input.Relations.Frontends {
@@ -266,11 +259,11 @@ func Render(input Input) ([]RenderedFile, error) {
 	if !ok {
 		adrTemplateRaw = fallbackADRTemplate
 	}
-	model.CodingRules = NormalizeContent(codingRaw)
-	model.EngineeringRules = NormalizeContent(engineeringRaw)
-	model.ADRRules = NormalizeContent(adrRuleRaw)
-	model.ADRReadme = NormalizeContent(adrReadmeRaw)
-	model.ADRTemplate = NormalizeContent(adrTemplateRaw)
+	codingDoc := NormalizeContent(codingRaw)
+	engineeringDoc := NormalizeContent(engineeringRaw)
+	adrRuleDoc := NormalizeContent(adrRuleRaw)
+	adrReadmeDoc := NormalizeContent(adrReadmeRaw)
+	adrTemplateDoc := NormalizeContent(adrTemplateRaw)
 
 	activePacks := model.Packs
 	paths := ManagedPaths(activePacks)
@@ -291,12 +284,8 @@ func Render(input Input) ([]RenderedFile, error) {
 	}
 	archTemp := "templates/architecture.md.tmpl"
 	customArch := false
-	if input.Preset != nil && input.Preset.DocTemplatePath != "" {
-		data, err := os.ReadFile(input.Preset.DocTemplatePath)
-		if err != nil {
-			return nil, &RenderError{Code: "invalid_doc_template", Message: fmt.Sprintf("read preset doc_template: %v", err), Err: err}
-		}
-		archTemp = string(data)
+	if input.Preset != nil && input.Preset.DocTemplate != "" {
+		archTemp = string(input.Preset.DocTemplateContent)
 		customArch = true
 	}
 
@@ -312,15 +301,15 @@ func Render(input Input) ([]RenderedFile, error) {
 			}
 			contents[rel] = body
 		case "docs/agents/rules/coding.md":
-			contents[rel] = model.CodingRules
+			contents[rel] = codingDoc
 		case "docs/agents/rules/engineering.md":
-			contents[rel] = model.EngineeringRules
+			contents[rel] = engineeringDoc
 		case "docs/agents/rules/adr.md":
-			contents[rel] = model.ADRRules
+			contents[rel] = adrRuleDoc
 		case "docs/adr/README.md":
-			contents[rel] = model.ADRReadme
+			contents[rel] = adrReadmeDoc
 		case "docs/adr/_template.md":
-			contents[rel] = model.ADRTemplate
+			contents[rel] = adrTemplateDoc
 		case "docs/spec/architecture.md":
 			var body string
 			var err error
@@ -740,33 +729,34 @@ func formatPolicyValue(value any) string {
 	}
 }
 
-func adrText(refs []string, adrs adrIndex) string {
+func adrText(refs []string, adrs adr.Index) string {
 	if len(refs) == 0 {
 		return todoADR
 	}
 	parts := make([]string, 0, len(refs))
 	for _, ref := range refs {
-		file, id, title, status, ok := adrs.resolve(ref)
+		entry, ok := adrs.Resolve(ref)
 		if !ok {
 			parts = append(parts, todoADR)
 			continue
 		}
+		id := entry.ID
 		if id == "" {
 			id = ref
 		}
 		label := "ADR " + id
-		if title != "" {
-			label += " " + title
+		if entry.Title != "" {
+			label += " " + entry.Title
 		}
-		if status != "" {
-			label += " (" + status + ")"
+		if entry.Status != "" {
+			label += " (" + entry.Status + ")"
 		}
-		parts = append(parts, fmt.Sprintf("[%s](../adr/%s)", label, file))
+		parts = append(parts, fmt.Sprintf("[%s](../adr/%s)", label, entry.File))
 	}
 	return strings.Join(parts, ", ")
 }
 
-func buildADRReferences(refSet map[string]bool, adrs adrIndex) []TemplateADR {
+func buildADRReferences(refSet map[string]bool, adrs adr.Index) []TemplateADR {
 	refs := make([]string, 0, len(refSet))
 	for ref := range refSet {
 		refs = append(refs, ref)
@@ -774,19 +764,20 @@ func buildADRReferences(refSet map[string]bool, adrs adrIndex) []TemplateADR {
 	slices.Sort(refs)
 	out := make([]TemplateADR, 0, len(refs))
 	for _, ref := range refs {
-		file, id, title, status, ok := adrs.resolve(ref)
+		entry, ok := adrs.Resolve(ref)
 		if !ok {
 			continue
 		}
+		id := entry.ID
 		if id == "" {
 			id = ref
 		}
 		out = append(out, TemplateADR{
 			ID:     id,
-			Title:  title,
-			Status: status,
-			File:   file,
-			Link:   "../adr/" + file,
+			Title:  entry.Title,
+			Status: entry.Status,
+			File:   entry.File,
+			Link:   "../adr/" + entry.File,
 		})
 	}
 	return out
@@ -827,62 +818,4 @@ func buildTopology(model TemplateModel, relApps map[string]RelationApp) []string
 		}
 	}
 	return lines
-}
-
-type adrIndex struct {
-	dir     string
-	entries []string
-	meta    map[string]adrMeta
-}
-
-type adrMeta struct {
-	id     string
-	title  string
-	status string
-}
-
-func loadADRIndex(dir string) adrIndex {
-	idx := adrIndex{dir: dir, meta: map[string]adrMeta{}}
-	if dir == "" {
-		return idx
-	}
-	entries, err := os.ReadDir(dir)
-	if err != nil {
-		return idx
-	}
-	for _, entry := range entries {
-		if entry.IsDir() || !strings.HasSuffix(entry.Name(), ".md") {
-			continue
-		}
-		idx.entries = append(idx.entries, entry.Name())
-	}
-	slices.Sort(idx.entries)
-	return idx
-}
-
-func (idx adrIndex) resolve(ref string) (file, id, title, status string, ok bool) {
-	for _, name := range idx.entries {
-		stem := strings.TrimSuffix(name, ".md")
-		if stem != ref && !strings.HasPrefix(stem, ref+"-") && !strings.HasPrefix(stem, ref+"_") {
-			continue
-		}
-		meta := idx.frontmatter(name)
-		return name, meta.id, meta.title, meta.status, true
-	}
-	return "", "", "", "", false
-}
-
-func (idx adrIndex) frontmatter(name string) adrMeta {
-	if cached, ok := idx.meta[name]; ok {
-		return cached
-	}
-	meta := adrMeta{}
-	record, has, errs, err := adr.ParseFile(filepath.Join(idx.dir, name))
-	if err == nil && has && len(errs) == 0 {
-		meta.id = record.ID
-		meta.title = record.Title
-		meta.status = record.Status
-	}
-	idx.meta[name] = meta
-	return meta
 }

@@ -2,7 +2,6 @@
 package install
 
 import (
-	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -11,6 +10,7 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"github.com/dxinli/kratos-kit/internal/jsonout"
 	"github.com/dxinli/kratos-kit/internal/skill"
 )
 
@@ -79,7 +79,7 @@ non-zero.`,
 				return err
 			}
 			if opts.jsonOutput {
-				return encode(stdout, result)
+				return jsonout.Encode(stdout, result)
 			}
 			printHuman(stdout, opts.dryRun, result)
 			return nil
@@ -128,11 +128,6 @@ type errorBody struct {
 	Details []errorDetail `json:"details,omitempty"`
 }
 
-type failureEnvelope struct {
-	OK    bool      `json:"ok"`
-	Error errorBody `json:"error"`
-}
-
 func writeFailure(w io.Writer, err error) error {
 	body := errorBody{Code: "install_failed", Message: err.Error()}
 	if target, ok := errors.AsType[*skill.Error](err); ok {
@@ -150,14 +145,5 @@ func writeFailure(w io.Writer, err error) error {
 			})
 		}
 	}
-	return encode(w, failureEnvelope{OK: false, Error: body})
-}
-
-func encode(w io.Writer, v any) error {
-	enc := json.NewEncoder(w)
-	enc.SetIndent("", "  ")
-	if err := enc.Encode(v); err != nil {
-		return fmt.Errorf("encode JSON: %w", err)
-	}
-	return nil
+	return jsonout.WriteFailure(w, body)
 }

@@ -22,9 +22,7 @@ import (
 // returns stdout, stderr and the exit code.
 func runPreset(t *testing.T, args ...string) (string, string, int) {
 	t.Helper()
-	var stdout, stderr bytes.Buffer
-	code := executeWith(args, &stdout, &stderr, Deps{Catalog: &component.EmbeddedCatalog{}})
-	return stdout.String(), stderr.String(), code
+	return runMainAt(t, nil, nil, args...)
 }
 
 // mustRunPreset executes the root command and fails the test unless it exits 0.
@@ -1278,5 +1276,72 @@ func TestPresetShowExtendsBareNestedParent(t *testing.T) {
 	}
 	if !reflect.DeepEqual(show.ExtendsChain, []string{"base"}) {
 		t.Errorf("extends_chain = %v, want [base]", show.ExtendsChain)
+	}
+}
+
+func TestPresetExtendsDescriptionInheritance(t *testing.T) {
+	cwd := t.TempDir()
+	t.Chdir(cwd)
+	writePreset(t, filepath.Join(cwd, "child", "base"), `schema = 1
+name = "base"
+description = "Base description"
+`)
+	writePreset(t, filepath.Join(cwd, "child"), `schema = 1
+name = "child"
+extends = "./base"
+`)
+	show := decodeShow(t, mustRunPreset(t, "preset", "show", "./child", "--json"))
+	if show.Description != "Base description" {
+		t.Errorf("inherited description = %q, want Base description", show.Description)
+	}
+
+	writePreset(t, filepath.Join(cwd, "override", "base"), `schema = 1
+name = "base"
+description = "Base description"
+`)
+	writePreset(t, filepath.Join(cwd, "override"), `schema = 1
+name = "override"
+description = "Child description"
+extends = "./base"
+`)
+	override := decodeShow(t, mustRunPreset(t, "preset", "show", "./override", "--json"))
+	if override.Description != "Child description" {
+		t.Errorf("overridden description = %q, want Child description", override.Description)
+	}
+
+	writePreset(t, filepath.Join(cwd, "root"), `schema = 1
+name = "root"
+`)
+	stdout, _, code := runPreset(t, "preset", "show", "./root", "--json")
+	if code == 0 {
+		t.Fatalf("root preset without description exited 0:\n%s", stdout)
+	}
+	var envelope presetErrorEnvelope
+	if err := json.Unmarshal([]byte(stdout), &envelope); err != nil {
+		t.Fatalf("invalid JSON error: %v\n%s", err, stdout)
+	}
+	if !hasDetailCode(envelope, "invalid_description") || !hasDetailPath(envelope, "description") {
+		t.Errorf("details = %+v, want invalid_description at description", envelope.Error.Details)
+	}
+
+	writePreset(t, filepath.Join(cwd, "empty-child", "base"), `schema = 1
+name = "base"
+description = "Base description"
+`)
+	writePreset(t, filepath.Join(cwd, "empty-child"), `schema = 1
+name = "empty-child"
+description = ""
+extends = "./base"
+`)
+	stdout, _, code = runPreset(t, "preset", "show", "./empty-child", "--json")
+	if code == 0 {
+		t.Fatalf("child preset with explicit empty description exited 0:\n%s", stdout)
+	}
+	envelope = presetErrorEnvelope{}
+	if err := json.Unmarshal([]byte(stdout), &envelope); err != nil {
+		t.Fatalf("invalid JSON error: %v\n%s", err, stdout)
+	}
+	if !hasDetailCode(envelope, "invalid_description") {
+		t.Errorf("details = %+v, want invalid_description", envelope.Error.Details)
 	}
 }

@@ -75,7 +75,7 @@ func runInitialDocs(input docsRenderInput) error {
 			return err
 		}
 	}
-	relations := docs.Relations{}
+	relations := docs.RelationsFromPreset(input.Preset)
 	if input.Blueprint != nil {
 		relations = input.Blueprint.DocsRelations()
 	}

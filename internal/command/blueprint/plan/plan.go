@@ -12,6 +12,7 @@ import (
 	"github.com/dxinli/kratos-kit/internal/blueprint"
 	"github.com/dxinli/kratos-kit/internal/command/blueprint/internal/blueprintcmd"
 	"github.com/dxinli/kratos-kit/internal/component"
+	"github.com/dxinli/kratos-kit/internal/jsonout"
 )
 
 type options struct {
@@ -92,7 +93,7 @@ func run(path string, opts options, catalog component.Catalog, stdout io.Writer)
 		return err
 	}
 	if opts.jsonOutput {
-		return blueprintcmd.Encode(stdout, plan)
+		return jsonout.Encode(stdout, plan)
 	}
 	printHuman(stdout, plan)
 	return nil

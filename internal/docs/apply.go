@@ -19,31 +19,18 @@ import (
 // metadata (installed components and app layers) plus the resolved preset's
 // explicit extra packs.
 func DerivePacks(apps []meta.App, presetResult *preset.Result, catalog component.Catalog) ([]string, error) {
-	var componentPacks []string
-	var layers []string
-	seenComponents := map[string]bool{}
+	var components, layers []string
 	for _, app := range apps {
 		layers = append(layers, app.Layer)
 		for _, comp := range app.Components {
-			if seenComponents[comp.Name] {
-				continue
-			}
-			seenComponents[comp.Name] = true
-			if catalog == nil {
-				return nil, fmt.Errorf("component catalog is unavailable")
-			}
-			manifest, err := catalog.Manifest(comp.Name)
-			if err != nil {
-				return nil, fmt.Errorf("load component %q: %w", comp.Name, err)
-			}
-			componentPacks = append(componentPacks, manifest.RulePacks...)
+			components = append(components, comp.Name)
 		}
 	}
 	var extra []string
 	if presetResult != nil {
 		extra = presetResult.ExtraPacks
 	}
-	packs, err := rulepack.Derive(componentPacks, layers, extra)
+	packs, err := rulepack.DeriveFromComponents(components, layers, extra, component.PackLookup(catalog))
 	if err != nil {
 		return nil, err
 	}

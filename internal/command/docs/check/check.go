@@ -13,6 +13,7 @@ import (
 
 	"github.com/dxinli/kratos-kit/internal/adr"
 	"github.com/dxinli/kratos-kit/internal/command/docs/internal/docscmd"
+	"github.com/dxinli/kratos-kit/internal/jsonout"
 	"github.com/dxinli/kratos-kit/internal/meta"
 )
 
@@ -62,66 +63,64 @@ stable check result object on validation failures and the unified
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			cmd.SilenceUsage = true
 			cmd.Root().SilenceUsage = true
-			stdout := cmd.OutOrStdout()
-			if !opts.adr {
-				err := docscmd.Fail("invalid_input", "docs check requires --adr; only the ADR frontmatter check is supported")
-				if opts.jsonOutput {
-					if werr := docscmd.WriteFailure(stdout, err); werr != nil {
-						return werr
-					}
-				}
-				return err
-			}
-			dir, displayDir, err := resolveDir(opts.adrDir)
-			if err != nil {
-				if opts.jsonOutput {
-					if werr := docscmd.WriteFailure(stdout, err); werr != nil {
-						return werr
-					}
-				}
-				return err
-			}
-			result, err := adr.LoadDir(dir)
-			if err != nil {
-				readErr := docscmd.Fail("invalid_input", "read ADR directory %s: %v", filepath.ToSlash(dir), err)
-				if opts.jsonOutput {
-					if werr := docscmd.WriteFailure(stdout, readErr); werr != nil {
-						return werr
-					}
-				}
-				return readErr
-			}
-			issues := make([]issueJSON, 0, len(result.Errors))
-			for _, entry := range result.Errors {
-				file := entry.File
-				if displayDir != "" {
-					file = displayFile(displayDir, entry.File)
-				}
-				issues = append(issues, issueJSON{File: file, Field: entry.Field, Message: entry.Message})
-			}
-			out := resultJSON{
-				OK:      len(issues) == 0,
-				Checked: result.Checked,
-				Skipped: result.Skipped,
-				Errors:  issues,
-			}
-			if opts.jsonOutput {
-				if err := docscmd.Encode(stdout, out); err != nil {
-					return err
-				}
-			} else {
-				printHuman(stdout, out)
-			}
-			if len(issues) > 0 {
-				return docscmd.Fail("adr_invalid", "ADR check failed with %d error(s)", len(issues))
-			}
-			return nil
+			return runCheck(opts, cmd.OutOrStdout())
 		},
 	}
 	cmd.Flags().BoolVar(&opts.adr, "adr", false, "run the ADR frontmatter check (required to opt in)")
 	cmd.Flags().StringVar(&opts.adrDir, "adr-dir", "", "ADR directory to check (default: <project root>/docs/adr)")
 	cmd.Flags().BoolVar(&opts.jsonOutput, "json", false, "print the check result as JSON")
 	return cmd
+}
+
+// runCheck executes the opt-in ADR check and centralizes the unified JSON
+// failure output for usage, metadata and directory-read errors. Validation
+// failures print the check result object instead of the error envelope.
+func runCheck(opts options, stdout io.Writer) error {
+	if !opts.adr {
+		return writeCheckFailure(opts, stdout, docscmd.Fail("invalid_input", "docs check requires --adr; only the ADR frontmatter check is supported"))
+	}
+	dir, displayDir, err := resolveDir(opts.adrDir)
+	if err != nil {
+		return writeCheckFailure(opts, stdout, err)
+	}
+	result, err := adr.LoadDir(dir)
+	if err != nil {
+		return writeCheckFailure(opts, stdout, docscmd.Fail("invalid_input", "read ADR directory %s: %v", filepath.ToSlash(dir), err))
+	}
+	issues := make([]issueJSON, 0, len(result.Errors))
+	for _, entry := range result.Errors {
+		file := entry.File
+		if displayDir != "" {
+			file = displayFile(displayDir, entry.File)
+		}
+		issues = append(issues, issueJSON{File: file, Field: entry.Field, Message: entry.Message})
+	}
+	out := resultJSON{
+		OK:      len(issues) == 0,
+		Checked: result.Checked,
+		Skipped: result.Skipped,
+		Errors:  issues,
+	}
+	if opts.jsonOutput {
+		if err := jsonout.Encode(stdout, out); err != nil {
+			return err
+		}
+	} else {
+		printHuman(stdout, out)
+	}
+	if len(issues) > 0 {
+		return docscmd.Fail("adr_invalid", "ADR check failed with %d error(s)", len(issues))
+	}
+	return nil
+}
+
+func writeCheckFailure(opts options, stdout io.Writer, err error) error {
+	if opts.jsonOutput {
+		if werr := docscmd.WriteFailure(stdout, err); werr != nil {
+			return werr
+		}
+	}
+	return err
 }
 
 func resolveDir(flag string) (dir, displayDir string, err error) {
@@ -132,29 +131,11 @@ func resolveDir(flag string) (dir, displayDir string, err error) {
 	if err != nil {
 		return "", "", docscmd.Fail("invalid_input", "resolve working directory: %v", err)
 	}
-	root := findProjectRootUp(cwd)
+	root := meta.FindProjectRoot(cwd)
 	if root == "" {
 		return "", "", docscmd.Fail("metadata_missing", "project metadata %s not found in %s or any parent directory; run inside a kratos-kit project or pass --adr-dir", meta.FileName, cwd)
 	}
 	return filepath.Join(root, "docs", "adr"), "docs/adr", nil
-}
-
-func findProjectRootUp(start string) string {
-	dir, err := filepath.Abs(start)
-	if err != nil {
-		return ""
-	}
-	for {
-		info, err := os.Stat(filepath.Join(dir, meta.FileName))
-		if err == nil && !info.IsDir() {
-			return dir
-		}
-		parent := filepath.Dir(dir)
-		if parent == dir {
-			return ""
-		}
-		dir = parent
-	}
 }
 
 func displayFile(dir, name string) string {

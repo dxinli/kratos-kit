@@ -292,3 +292,39 @@ func TestCoreRuleSourcesMeetBudgetsPrefixesAndCleanliness(t *testing.T) {
 		}
 	}
 }
+
+func TestDeriveFromComponentsUsesLookupOncePerComponent(t *testing.T) {
+	calls := map[string]int{}
+	lookup := func(name string) ([]string, error) {
+		calls[name]++
+		switch name {
+		case "a":
+			return []string{"messaging", "service-data"}, nil
+		case "b":
+			return []string{"service-data"}, nil
+		default:
+			return nil, nil
+		}
+	}
+	got, err := rulepack.DeriveFromComponents(
+		[]string{"a", "a", "b"},
+		[]string{"service", "interface"},
+		[]string{"api-policies"},
+		lookup,
+	)
+	if err != nil {
+		t.Fatalf("DeriveFromComponents: %v", err)
+	}
+	want := []string{"service-data", "messaging", "interface-client", "api-policies"}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("packs = %v, want %v", got, want)
+	}
+	if calls["a"] != 1 || calls["b"] != 1 {
+		t.Errorf("lookup calls = %v, want once per unique component", calls)
+	}
+	if _, err := rulepack.DeriveFromComponents([]string{"bad"}, nil, nil, func(string) ([]string, error) {
+		return nil, os.ErrNotExist
+	}); err == nil {
+		t.Fatal("lookup error was ignored")
+	}
+}

@@ -453,3 +453,24 @@ func TestPresetSourceRoundTripAndValidation(t *testing.T) {
 		t.Errorf("legacy metadata gained preset fields: %+v", rec.Project)
 	}
 }
+
+func TestFindProjectRootWalksUp(t *testing.T) {
+	root := t.TempDir()
+	nested := filepath.Join(root, "a", "b")
+	if err := os.MkdirAll(nested, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(ProjectRoot(root), []byte("schema = 1\n\n[project]\nname = \"x\"\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if got := FindProjectRoot(nested); got != root {
+		t.Errorf("FindProjectRoot(%q) = %q, want %q", nested, got, root)
+	}
+	if got := FindProjectRoot(root); got != root {
+		t.Errorf("FindProjectRoot(root) = %q, want %q", got, root)
+	}
+	empty := t.TempDir()
+	if got := FindProjectRoot(filepath.Join(empty, "child")); got != "" {
+		t.Errorf("FindProjectRoot(no registry) = %q, want empty", got)
+	}
+}

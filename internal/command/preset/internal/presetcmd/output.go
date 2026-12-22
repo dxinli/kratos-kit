@@ -3,11 +3,10 @@
 package presetcmd
 
 import (
-	"encoding/json"
 	"errors"
-	"fmt"
 	"io"
 
+	"github.com/dxinli/kratos-kit/internal/jsonout"
 	"github.com/dxinli/kratos-kit/internal/preset"
 )
 
@@ -24,11 +23,6 @@ func NewProfiles(def preset.Definition) Profiles {
 	return Profiles{Service: p.Service, Admin: p.Admin, Interface: p.Interface}
 }
 
-type errorEnvelope struct {
-	OK    bool          `json:"ok"`
-	Error *preset.Error `json:"error"`
-}
-
 // WriteFailure writes the unified JSON error object for a failed --json
 // command. Unexpected errors are wrapped under invalid_preset.
 func WriteFailure(w io.Writer, err error) error {
@@ -39,15 +33,5 @@ func WriteFailure(w io.Writer, err error) error {
 	if pe.Details == nil {
 		pe.Details = []preset.Detail{}
 	}
-	return Encode(w, errorEnvelope{OK: false, Error: pe})
-}
-
-// Encode writes v as indented JSON followed by a newline.
-func Encode(w io.Writer, v any) error {
-	enc := json.NewEncoder(w)
-	enc.SetIndent("", "  ")
-	if err := enc.Encode(v); err != nil {
-		return fmt.Errorf("encode JSON: %w", err)
-	}
-	return nil
+	return jsonout.WriteFailure(w, pe)
 }

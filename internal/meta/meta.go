@@ -333,6 +333,27 @@ func ProjectRoot(projectRoot string) string {
 	return filepath.Join(projectRoot, FileName)
 }
 
+// FindProjectRoot walks up from start for the nearest directory containing
+// kratos-kit.toml. It returns "" when the path cannot be resolved or no
+// registry file is found.
+func FindProjectRoot(start string) string {
+	dir, err := filepath.Abs(start)
+	if err != nil {
+		return ""
+	}
+	for {
+		info, err := os.Stat(filepath.Join(dir, FileName))
+		if err == nil && !info.IsDir() {
+			return dir
+		}
+		parent := filepath.Dir(dir)
+		if parent == dir {
+			return ""
+		}
+		dir = parent
+	}
+}
+
 // LoadApp locates the project root from the current directory, loads the
 // registry and returns the named application. A missing registry keeps Load's
 // project-init hint; an unknown app reports the standard app-list hint.

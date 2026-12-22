@@ -156,6 +156,7 @@ func LoadDir(dir string) (Result, error) {
 	})
 	presentIDs := map[string]bool{}
 	var valid []Record
+	var idRecords []Record
 	var errs []Error
 	for _, entry := range entries {
 		name := entry.Name()
@@ -185,14 +186,19 @@ func LoadDir(dir string) (Result, error) {
 			continue
 		}
 		res.Checked++
+		if rec.ID != "" {
+			idRecords = append(idRecords, rec)
+		}
 		if len(fileErrs) > 0 {
 			errs = append(errs, fileErrs...)
 			continue
 		}
 		valid = append(valid, rec)
 	}
+	// Duplicate IDs are a cross-file property: collect the declared ID from
+	// every eligible file even when other fields in that file are invalid.
 	seenIDs := map[string]string{}
-	for _, rec := range valid {
+	for _, rec := range idRecords {
 		if prev, dup := seenIDs[rec.ID]; dup {
 			errs = append(errs, Error{
 				File:    rec.File,
@@ -372,7 +378,7 @@ func parseYAMLSubset(lines []string, file string) (map[string]fieldValue, []Erro
 				itemRaw := strings.TrimSpace(trim[1:])
 				item, err := parseScalar(itemRaw)
 				if err != nil {
-					add(key, "invalid list item: %v", err)
+					add("frontmatter", "invalid YAML list item for %q: %v", key, err)
 				} else {
 					items = append(items, item)
 				}
@@ -389,7 +395,7 @@ func parseYAMLSubset(lines []string, file string) (map[string]fieldValue, []Erro
 		if strings.HasPrefix(clean, "[") {
 			items, err := parseFlowList(clean)
 			if err != nil {
-				add(key, "invalid YAML list: %v", err)
+				add("frontmatter", "invalid YAML list for %q: %v", key, err)
 				continue
 			}
 			fields[key] = fieldValue{kind: kindList, list: items}
@@ -397,7 +403,7 @@ func parseYAMLSubset(lines []string, file string) (map[string]fieldValue, []Erro
 		}
 		scalar, err := parseScalar(rest)
 		if err != nil {
-			add(key, "invalid YAML scalar: %v", err)
+			add("frontmatter", "invalid YAML scalar for %q: %v", key, err)
 			continue
 		}
 		fields[key] = fieldValue{kind: kindScalar, scalar: scalar}
@@ -461,6 +467,14 @@ func parseScalar(raw string) (string, error) {
 		return "", nil
 	}
 	switch raw[0] {
+	case '|', '>':
+		return "", fmt.Errorf("multiline scalars are not supported")
+	case '&':
+		return "", fmt.Errorf("anchors are not supported")
+	case '*':
+		return "", fmt.Errorf("aliases are not supported")
+	case '!':
+		return "", fmt.Errorf("tags are not supported")
 	case '"':
 		end := -1
 		for i := 1; i < len(raw); i++ {

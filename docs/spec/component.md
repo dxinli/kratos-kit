@@ -74,6 +74,7 @@ internal/component/catalog/postgres/
 ### 安装内容
 
 - 按组件清单写叶子文件、`conf_<component>.proto`、共享 `conf.proto` 的 import 与字段（含首个数据组件按需创建 `Data` 消息）、`config.yaml` 的 data / clients / 组件配置段、`data.go` 装配项、`wire.go` / `main.go` / server 中间件链与构造器参数（含 `newApp` 的 `app-params` / `app-servers`）、`server.ProviderSet`、`go.mod`（require 与 tool） / `mise.toml`。
+- `redis` 启动探测失败时释放客户端并显式忽略关闭错误（`_ = client.Close()`），避免生成项目启用 errcheck 时告警；探测成功返回客户端交由 `Data.Close` 关闭。
 - `grpc-client` 只安装 Clients 壳与接缝：`conf_grpc_client.proto` 的空 `Clients` 消息、`Bootstrap` 字段 3、`configs/config.yaml` 的 `clients: {}` 根（内联空映射，YAML null 会让 required 的 `Clients` 校验失败）、`data.go` 的 `data-downstreams` 标记与 `clientsCfg *conf.Clients` 参数、`data-init` 处的 `_ = clientsCfg`（无下游时避免未使用参数告警，有下游后保留无副作用）、`wire.go` / `main.go` 接线；不装 leaf 文件、不装 `data-close`，也不手写 `clientsCfg` 的 nil 校验。它不在 `Data` 里放连接 map，也不统一关闭；强类型下游字段、适配器、连接与 endpoint 由 `gen data --downstream` 生成。
 
 ### 执行顺序、回滚与模式

@@ -19,6 +19,7 @@ import (
 	"github.com/dxinli/kratos-kit/internal/docs"
 	"github.com/dxinli/kratos-kit/internal/gitsource"
 	"github.com/dxinli/kratos-kit/internal/gomod"
+	"github.com/dxinli/kratos-kit/internal/jsonout"
 	"github.com/dxinli/kratos-kit/internal/meta"
 	"github.com/dxinli/kratos-kit/internal/preset"
 	"github.com/dxinli/kratos-kit/internal/snapshot"
@@ -118,7 +119,7 @@ func runRender(opts options, catalog component.Catalog, stdout io.Writer) error 
 	if err != nil {
 		return docscmd.Fail("invalid_input", "resolve working directory: %v", err)
 	}
-	root := findProjectRootUp(cwd)
+	root := meta.FindProjectRoot(cwd)
 	if root == "" {
 		return docscmd.Fail("metadata_missing", "project metadata %s not found in %s or any parent directory; run inside a kratos-kit project or create one with `kratos-kit project new`", meta.FileName, cwd)
 	}
@@ -155,7 +156,7 @@ func runRender(opts options, catalog component.Catalog, stdout io.Writer) error 
 	if bpResult != nil {
 		defer func() { _ = bpResult.Close() }()
 	}
-	relations := docs.Relations{}
+	relations := docs.RelationsFromPreset(presetResult)
 	if bpResult != nil {
 		relations = bpResult.DocsRelations()
 	}
@@ -257,7 +258,7 @@ func runRender(opts options, catalog component.Catalog, stdout io.Writer) error 
 		Warnings:  warnings,
 	}
 	if opts.jsonOutput {
-		return docscmd.Encode(stdout, result)
+		return jsonout.Encode(stdout, result)
 	}
 	printHuman(stdout, result, opts.dryRun)
 	return nil
@@ -284,7 +285,7 @@ func resolvePreset(root string, project meta.Project, opts options, catalog comp
 			_ = metaResult.Close()
 			return nil, false, err
 		}
-		if !docscmd.SameSource(metaResult.Source, cliResult.Source) {
+		if !metaResult.Source.Equivalent(cliResult.Source) {
 			_ = metaResult.Close()
 			_ = cliResult.Close()
 			return nil, false, docscmd.Fail("invalid_preset", "preset %q resolves to %s, which conflicts with metadata preset source %s", opts.preset, cliResult.Source.Describe(), metaResult.Source.Describe())
@@ -353,7 +354,7 @@ func resolveBlueprint(root string, rec meta.Record, presetResult *preset.Result,
 	if err != nil {
 		return nil, "", err
 	}
-	if bp.Preset != nil && !docscmd.SameSource(bp.Preset.Source, presetResult.Source) {
+	if bp.Preset != nil && !bp.Preset.Source.Equivalent(presetResult.Source) {
 		_ = bp.Close()
 		return nil, "", docscmd.Fail("invalid_preset", "blueprint preset %s conflicts with project preset source %s", bp.Preset.Source.Describe(), presetResult.Source.Describe())
 	}
@@ -424,24 +425,6 @@ func applyPresetSource(project *meta.Project, root string, source preset.Source)
 		project.Preset = source.Value
 		project.PresetRef = source.Ref
 		project.PresetCommit = source.Commit
-	}
-}
-
-func findProjectRootUp(start string) string {
-	dir, err := filepath.Abs(start)
-	if err != nil {
-		return ""
-	}
-	for {
-		info, err := os.Stat(filepath.Join(dir, meta.FileName))
-		if err == nil && !info.IsDir() {
-			return dir
-		}
-		parent := filepath.Dir(dir)
-		if parent == dir {
-			return ""
-		}
-		dir = parent
 	}
 }
 

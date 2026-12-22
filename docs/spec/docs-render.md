@@ -37,14 +37,14 @@
 
 - **结构事实**（权威）：`kratos-kit.toml` 的 project 与 apps（name/layer/port/image/components）用于描述实际已生成项目；`go.mod` 提供 module 路径。
 - **配置段**：从元数据已安装组件与组件目录声明推导（`server` 始终存在的传输段；数据组件对应 `data.<component>`；`grpc-client` 及下游应用对应 `clients.<downstream>` 等）；不扫描消费者自定义文档。
-- **关系与意图**：蓝图提供 `depends_on`、`frontends`、`external_system`、`data_ownership`、`responsibility`、`adrs` 与 `[policies]` 覆盖；preset 提供 profile 缺省与策略默认值；规则包按激活集合提供规则。
+- **关系与意图**：蓝图提供 `depends_on`、`frontends`、`external_system`、`data_ownership`、`responsibility`、`adrs` 与 `[policies]` 覆盖；preset 提供 profile 缺省、策略默认值与预设应用的 `responsibility`/`depends_on` 声明；规则包按激活集合提供规则。无蓝图但 preset 声明了 `apps` 时，这些声明的职责与调用关系按声明渲染（省略的 `depends_on` 仍为未知 TODO，显式 `[]` 为已声明无依赖）；蓝图存在时以蓝图的（或蓝图未列 app 时经校验的 preset）有效应用清单为准。
 - 缺失时显式标记 `TODO`，绝不编造内容。固定措辞：
   - 职责：`TODO: 职责未在 blueprint 声明`
   - 调用关系：`TODO: 调用关系未在 blueprint 声明`
   - 数据所有权：`TODO: 数据所有权未在 blueprint 声明`
   - ADR：`TODO: 未关联 ADR`
   - 前端依赖：`TODO: 前端依赖未在 blueprint 声明`
-  - 蓝图未提供/无蓝图：关系与职责按上述 TODO 标记，应用结构仍按元数据完整渲染。
+  - 蓝图未提供/无蓝图：未在 blueprint 或预设应用声明中给出的关系与职责按上述 TODO 标记，应用结构仍按元数据完整渲染。
 - 蓝图提供的 app 必须已在元数据登记且 layer/port 一致，否则渲染前报错（不悄悄忽略或覆盖）；元数据中多出的 app 仍渲染并使用 TODO 补全信息。组件以元数据已安装记录为准，蓝图中的 `components` 只用于编排计划，不作为已安装事实。
 
 ## Mermaid 架构图
@@ -171,7 +171,7 @@ kratos-kit docs check --adr [--adr-dir <dir>] [--json]
 ## 渲染细节
 
 - **能力规则包输出**：`internal/rulepack` 内嵌 `packs/<pack>.md` 包内容并提供 `Read`/`Render`/`Meta`。`internal/docs.ManagedPaths(packs)` 输出固定基础受管文件与每个激活包的 `docs/agents/rules/packs/<pack>.md`（按路径排序）；`blueprint plan` / `project new` 的 `docs:render` 文件列表、`docs render --json` 的 `files` 与 `--resume` 的 satisfied 判定使用同一集合。激活包仍按元数据已安装组件/应用层与 preset `extra_packs` 推导，出现在 `docs render --json` 的 `packs` 与架构文档“生效规则包”的纯名称列表中。`AGENTS.md` 只路由三个核心规则文件与当前激活包（包索引与任务→包路由行仅输出激活包），不含槽位标记或未激活包名。激活包渲染按 preset 默认值叠加 blueprint `[policies]` 覆盖替换 `{{policy:"<key>"}}`，缺 key 或非法占位符报 `render_failed` 且不写文件。残留已知包文件的 `stale` 扫描仍默认告警不删除，`--force` 只删除首行带所有权头的已知包文件，未知文件名永不触碰。
-- **自定义 `doc_template` 数据模型**：`text/template`，`missingkey=error`，输出自动前置所有权头并规范为 LF、单个末尾换行。白名单字段：`ProjectName`、`Module`、`Blueprint`（bool）、`Applications`（`Name`/`Layer`/`Port`/`Path`/`Transport`/`Components`/`Responsibility`/`DependsOn`/`DependsOnText`/`DataOwnership`/`DataOwnershipText`/`ADRs`/`ADRText`/`ConfigSections`）、`Frontends`（`Name`/`Framework`/`Kind`/`Responsibility`/`DependsOn`/`DependsOnText`/`ADRs`/`ADRText`）、`ExternalSystems`（`Name`/`Kind`/`Description`）、`DataOwnership`（`Subject`/`Owner`/`Description`）、`ConfigSections`（`App`/`Sections`/`Text`）、`Components`（`Name`/`Category`/`Description`/`Apps`）、`Packs`、`Policies`（`Key`/`Value`）、`ADRReferences`（`ID`/`Title`/`Status`/`File`/`Link`）、`Topology`（`[]string`）。只提供安全函数 `join`、`codeList`、`cell`、`default`；不提供路径、环境变量、时间或任意代码执行；引用不存在的字段/键渲染失败（错误码 `invalid_doc_template`）。模型不包含 preset 名称、来源或模板路径。
+- **自定义 `doc_template` 数据模型**：`text/template`，`missingkey=error`，输出自动前置所有权头并规范为 LF、单个末尾换行。白名单字段**仅限**：`ProjectName`、`Module`、`Blueprint`（bool）、`Applications`（`Name`/`Layer`/`Port`/`Path`/`Transport`/`Components`/`Responsibility`/`DependsOn`/`DependsOnText`/`DataOwnership`/`DataOwnershipText`/`ADRs`/`ADRText`/`ConfigSections`）、`Frontends`（`Name`/`Framework`/`Kind`/`Responsibility`/`DependsOn`/`DependsOnText`/`ContractText`/`ADRs`/`ADRText`）、`ExternalSystems`（`Name`/`Kind`/`Description`）、`DataOwnership`（`Subject`/`Owner`/`Description`）、`ConfigSections`（`App`/`Sections`/`Text`）、`Components`（`Name`/`Category`/`Description`/`Apps`）、`Packs`、`Policies`（`Key`/`Value`）、`ADRReferences`（`ID`/`Title`/`Status`/`File`/`Link`）、`Topology`（`[]string`）、`ArchitectureDiagram`（Mermaid 图正文，不含围栏）。顶层模型不存在除上述列表外的其他字段或别名（如 `Name`、`Project`、`HasBlueprint`、`Apps`、`Externals`、`Ownership`、`ADRs` 或核心规则内容字段）；嵌套对象字段也仅限上述列出项。只提供安全函数 `join`、`codeList`、`cell`、`default`；不提供路径、环境变量、时间或任意代码执行；引用不存在的字段/键渲染失败（错误码 `invalid_doc_template`）。模型不包含 preset 名称、来源或模板路径。
 - **核心文档与规则来源**：从项目 layout（内置或元数据记录的外部本地路径）读取 `docs/agents/rules/{coding,engineering,adr}.md`、`docs/adr/README.md` 与 `docs/adr/_template.md`，缺失时回退内置 layout；`AGENTS.md` 读取 layout 源并按激活包替换插入标记，外部旧 layout 缺少标记时回退内置核心路由模板；其它受管输出由 kit 模板生成完成态内容。核心规则直接使用清理后的 layout 源，不再按前缀或已安装组件过滤。
 - **`docs render` 错误码**：`metadata_missing`、`metadata_invalid`、`invalid_project`、`invalid_preset`、`preset_not_found`、`invalid_blueprint`、`blueprint_not_found`、`invalid_doc_template`、`render_failed`、`metadata_write_failed`、`invalid_input`。蓝图应用未在元数据登记或层/端口不一致在任何写入前报 `invalid_blueprint`，`details[].code = metadata_mismatch`。元数据没有 preset 且未给 `--preset` 报 `invalid_preset` 并提示 `project new --preset` 与 `docs render --preset`；显式 `--preset` opt-in 成功后才写元数据，失败连同文档回滚。
 - **初始创建模式**：`project new`（含无 preset/blueprint 的 legacy 流程）在骨架/应用/组件后调用同一渲染器：无 preset/蓝图时输出核心规则与空/ TODO 文档；骨架中的 layout 文档副本被完成态文档替换；目标预置的 `blueprint.toml`、`docs/adr/*.md` 与已存在受管文件按 `skip-existing` 保留；文档步骤先在内存完成全部渲染，写盘前快照受影响文档，失败回滚且不删除已完成的骨架/应用前缀。
@@ -186,7 +186,6 @@ kratos-kit docs check --adr [--adr-dir <dir>] [--json]
   - 未声明 `depends_on` 的应用/前端在所有边之后输出注释行 `%% TODO: <对象名> 调用关系未在 blueprint 声明`，按对象名字典序（应用无蓝图或蓝图未列出、字段缺省均视为未声明）；`depends_on = []` 已声明无依赖，不画边也不输出注释。无对应对象时（如无前端/无应用）不输出该对象的注释。
 - **ADR 关联渲染**：渲染索引复用 `internal/adr` 的 frontmatter 解析；仅索引文件名符合 `docs/adr/<4 位数字>-<slug>.md` 且 frontmatter 字段合法的文件。应用/前端的 ADR 单元格按引用解析到目录中实际存在的文件，存在有效 frontmatter 时链接文本为 `ADR <id> <title> (<status>)`（无标题/状态时仅 `ADR <id>`），链接目标为从 `docs/spec/` 出发的相对路径 `../adr/<file>`；无 frontmatter 的自由格式文件仍按文件名链接（无标题/状态）。引用为空或全部无法解析时渲染固定 `TODO: 未关联 ADR`，绝不生成断链。渲染遇到非法 frontmatter 不失败，按无 frontmatter 处理（只按存在的文件链接）。“决策记录”表仅列被引用且已解析的 ADR 元数据，未解析引用不生成链接。
 - **`docs check --adr` YAML 子集与校验语义**：仅支持 frontmatter 顶层标量、内联字符串数组 `[...]`、块列表（`- item`）、整行/行尾 `#` 注释、单/双引号标量与空数组；不支持嵌套 map/数组、多行标量、锚点/别名/标签；违反子集报 YAML 错误。标量按字符串读取（引号去除），`id` 与 `supersedes` 元素必须恰为 4 位 ASCII 数字；`scope` 元素匹配 `^[A-Za-z0-9][A-Za-z0-9._-]*$`；未知字段逐项报错；字段错误按 `file`/`field`/`message` 输出，结构/YAML 错误的 `field` 为 `frontmatter`。正式 ADR 文件 = 文件名匹配 `^[0-9]{4}-[a-z0-9]+(?:-[a-z0-9]+)*\.md$`；`README.md`、`_template.md`、非正式命名 `.md` 与无 frontmatter 的正式文件计入 `skipped`，不检查也不报错；带 frontmatter 的正式文件计入 `checked`（含校验失败者）。`supersedes` 引用的 ID 只需目录中存在以该 4 位 ID 开头的正式 ADR 文件；重复 ID 在排序靠后的文件上报错。
-- **自定义 `doc_template` 字段**：模型提供 `ArchitectureDiagram`（Mermaid 图正文，不含围栏）与 `Frontends[].ContractText` 等白名单字段，完整列表见本文「渲染细节」；既有字段语义不变。
 - **`docs check --adr` 命令行为**：无 `--adr` 返回 `invalid_input`（`--json` 输出统一错误对象）并非零退出；默认目录为向上最近 `kratos-kit.toml` 项目根的 `docs/adr`，无元数据报 `metadata_missing`；显式 `--adr-dir` 不要求元数据；目录不存在成功且 `checked 0, skipped 0`；目录读取失败报 `invalid_input`。`--json` 校验失败使用检查结果对象 `{ok:false, checked, skipped, errors:[...]}`（非统一错误封装）并零写入；`errors[].file` 在默认项目根时为相对项目根的 `docs/adr/<name>`，显式 `--adr-dir` 时为该参数路径与文件名拼接。人类模式成功输出 `checked N, skipped M`；失败逐行列出文件、字段与原因（并返回非零）。检查只读，不写文件、元数据或文档。
 
 消费者从旧项目显式启用 preset 与文档渲染的迁移方式见 [migration.md](../migration.md)。

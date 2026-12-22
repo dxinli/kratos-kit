@@ -109,7 +109,7 @@ func resolveProjectState(opts Options, cwd string) (projectState, error) {
 			record:     rec,
 		}, nil
 	}
-	root := findProjectRootUp(cwd)
+	root := meta.FindProjectRoot(cwd)
 	if root == "" {
 		return projectState{displayDir: ".", exists: false}, nil
 	}

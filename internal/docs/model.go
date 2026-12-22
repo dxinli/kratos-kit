@@ -1,6 +1,8 @@
 package docs
 
 import (
+	"slices"
+
 	"github.com/dxinli/kratos-kit/internal/component"
 	"github.com/dxinli/kratos-kit/internal/meta"
 	"github.com/dxinli/kratos-kit/internal/preset"
@@ -34,6 +36,28 @@ type Relations struct {
 	ExternalSystems []RelationExternalSystem
 	DataOwnership   []RelationDataOwnership
 	Policies        map[string]any
+}
+
+// RelationsFromPreset converts preset-declared apps into the relation intent
+// used when no blueprint is supplied. Present stays false because no blueprint
+// exists; responsibility and explicit depends_on declarations render as
+// declared values, while omitted depends_on still renders as TODO.
+func RelationsFromPreset(result *preset.Result) Relations {
+	rel := Relations{}
+	if result == nil {
+		return rel
+	}
+	rel.Apps = make([]RelationApp, 0, len(result.Apps))
+	for _, app := range result.Apps {
+		rel.Apps = append(rel.Apps, RelationApp{
+			Name:                   app.Name,
+			DependsOn:              slices.Clone(app.DependsOn),
+			DependsOnDeclared:      app.DependsOnDeclared,
+			Responsibility:         app.Responsibility,
+			ResponsibilityDeclared: app.Responsibility != "",
+		})
+	}
+	return rel
 }
 
 // RelationApp is one blueprint app declaration.
@@ -132,27 +156,6 @@ type TemplateModel struct {
 	Topology        []string
 
 	ArchitectureDiagram string
-
-	// Convenience aliases for preset doc_template authors.
-	Name         string
-	Project      TemplateProject
-	HasBlueprint bool
-	Apps         []TemplateApp
-	Externals    []TemplateExternalSystem
-	Ownership    []TemplateDataOwnership
-	ADRs         []TemplateADR
-
-	CodingRules      string
-	EngineeringRules string
-	ADRRules         string
-	ADRReadme        string
-	ADRTemplate      string
-}
-
-// TemplateProject is the project identity view for custom templates.
-type TemplateProject struct {
-	Name   string
-	Module string
 }
 
 // TemplateApp is one application row in the template model.

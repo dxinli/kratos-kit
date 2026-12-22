@@ -5,6 +5,7 @@ import (
 	"path/filepath"
 	"strings"
 
+	"github.com/dxinli/kratos-kit/internal/gitsource"
 	"github.com/dxinli/kratos-kit/internal/meta"
 )
 
@@ -40,7 +41,7 @@ func Record(projectRoot string, src *Source) (meta.Project, error) {
 // resolveCommit resolves the current commit of a cloned layout so git URL
 // registrations are pinned like local registrations are.
 func resolveCommit(root string) (string, error) {
-	out, err := gitOutput(root, "rev-parse", "--verify", "HEAD^{commit}")
+	out, err := gitsource.GitOutput(root, "rev-parse", "--verify", "HEAD^{commit}")
 	if err != nil {
 		return "", fmt.Errorf("layout does not resolve to a commit: %v", err)
 	}

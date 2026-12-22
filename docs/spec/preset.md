@@ -17,7 +17,7 @@
 ```toml
 schema = 1
 name = "default"                 # 必填，^[a-z][a-z0-9-]*$
-description = "推荐组合"          # 必填，非空单行字符串
+description = "推荐组合"          # 根预设必填；声明 extends 的子预设可省略以继承父预设，非空单行字符串
 extends = "minimal"              # 可选；继承引用（名称、本地相对路径或 git URL）
 doc_template = "docs/architecture.md.tmpl" # 可选；相对预设目录的模板路径
 extra_packs = ["api-policies"]   # 可选；显式激活的规则包（不含 core）
@@ -54,10 +54,11 @@ responsibility = "履约与库存"     # 可选
 字段规则：
 
 - `schema = 1` 是唯一支持版本；未知顶层/表内 key、未知值类型一律报错。
+- `description`：根预设（未声明 `extends`）必填，非空单行字符串；声明 `extends` 的子预设可省略该字段以继承父预设，显式给出（包括空值或含换行）时仍按根预设规则校验并覆盖父值。
 - `profiles` 只允许 `service`、`admin`、`interface` 三个键（与 `app new` 当前支持层一致）；未知层报错。`port` 范围为 `1..65535`。`components` 中的名字必须在**组件目录**中存在且允许该层；不要求 preset 重复写传递依赖（`requires` 的 DAG 解析由组件目录/`app component add` 负责）。
 - `extra_packs` 取值必须是已知能力规则包名（`service-data`、`messaging`、`interface-client`、`api-policies`）；不允许 `core`；重复项报错。
 - `policies` 键格式 `"<domain>.<snake_case>"`（`^[a-z][a-z0-9-]*(\.[a-z][a-z0-9_]*)+$`，首段可含连字符，后续段用下划线，允许多段点分但至少两段）；值只能是字符串、整数或布尔值，不允许嵌套表/数组。`policies` 是文档渲染与规则包引用的默认值，不写入项目配置文件、不改变代码生成行为；蓝图的 `[policies]` 可覆盖预设已有 key。
-- `apps` 条目：`name` 不可与 profile 键冲突，符合应用名规则 `^[a-z][a-z0-9-]*$`；`layer` 必须是三层之一；`components` 按层校验；`depends_on` 引用同一 preset `apps` 中的应用名（蓝图中应用清单完全替换 preset `apps`）。preset `apps` 不包含 `adrs`、`external_deps` 等消费者专有字段。
+- `apps` 条目：`name` 不可与 profile 键冲突，符合应用名规则 `^[a-z][a-z0-9-]*$`；`layer` 必须是三层之一；`components` 按层校验；`depends_on` 引用同一 preset `apps` 中的应用名（蓝图中应用清单完全替换 preset `apps`），缺省（未写）表示调用关系未知、文档渲染为 TODO，显式 `[]` 表示已声明无出站依赖；`responsibility` 缺省渲染为 TODO。preset `apps` 不包含 `adrs`、`external_deps`、`data_ownership` 等消费者专有字段。
 - `doc_template` 必须是预设目录内的常规文件（不得 `..` 逃逸或符号链接逃逸），否则报错；缺省使用 kit 内置的架构文档模板。模板只能使用渲染数据模型中的白名单变量，不能读取预设源路径或环境。
 - `extends` 解析规则见下；循环继承、未知父预设、父预设校验失败都报错。
 
@@ -78,7 +79,7 @@ responsibility = "履约与库存"     # 可选
 `extends` 解析为父预设后，子预设按“字段覆盖、策略合并、包集合合并”规则生成最终预设：
 
 1. 先递归解析父预设（同样校验 schema/name/路径/循环）；最大继承深度 8，超限、循环或父校验失败报错。
-2. `description`、`doc_template`：子给出即覆盖父；否则继承父。
+2. `description`、`doc_template`：子显式给出即覆盖父；子省略时继承父（因此声明 `extends` 的子预设可以省略 `description`）。
 3. `profiles`：按层合并。子声明某层的 `port` 或 `components` 时覆盖父对应字段；声明 `profiles.<layer>` 时缺省字段继承父层值。子显式 `components = []` 表示清空父列表（解析器需区分缺省与空列表）。
 4. `policies`：按 key 覆盖；不同 key 保留父值；类型以子为准，若覆盖值与父类型不同报错。
 5. `extra_packs`：父子并集，去重；输出按规则包规范顺序（`service-data`、`messaging`、`interface-client`、`api-policies`）排序。

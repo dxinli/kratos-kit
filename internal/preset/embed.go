@@ -8,7 +8,11 @@ import (
 )
 
 //go:embed all:builtin/**
-var builtinFS embed.FS
+var embeddedBuiltin embed.FS
+
+// builtinFS is the filesystem the builtin presets are read from; tests can
+// replace it to exercise embedded preset assets without touching the embed.
+var builtinFS fs.FS = embeddedBuiltin
 
 // builtinNames returns the embedded builtin preset directory names, sorted.
 func builtinNames() ([]string, error) {

@@ -11,6 +11,8 @@ import (
 	"io/fs"
 	"strings"
 	"sync"
+
+	"github.com/dxinli/kratos-kit/internal/rulepack"
 )
 
 //go:embed all:catalog/**
@@ -32,6 +34,21 @@ type Catalog interface {
 	// Manifest returns the manifest of the named component, reporting a
 	// descriptive error for an unknown name.
 	Manifest(name string) (Manifest, error)
+}
+
+// PackLookup adapts a Catalog to rulepack's component lookup, reporting a
+// missing catalog or unknown component as an error.
+func PackLookup(catalog Catalog) rulepack.ComponentPacks {
+	return func(name string) ([]string, error) {
+		if catalog == nil {
+			return nil, fmt.Errorf("component catalog is unavailable")
+		}
+		manifest, err := catalog.Manifest(name)
+		if err != nil {
+			return nil, fmt.Errorf("load component %q: %v", name, err)
+		}
+		return manifest.RulePacks, nil
+	}
 }
 
 // EmbeddedCatalog is the production Catalog: the components embedded in the

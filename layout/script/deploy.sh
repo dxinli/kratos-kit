@@ -134,6 +134,9 @@ migrate_one() {
   read -r -a goose_cmd <<< "$goose"
   if [ -z "${!var:-}" ]; then
     db="$(db_name_for "$app")"
+    # Read psql output before grepping: piping into `grep -q` under
+    # `set -o pipefail` can surface SIGPIPE when grep exits early and wrongly
+    # trigger CREATE DATABASE for an existing database.
     exists="$("${compose_cmd[@]}" exec -T postgres psql -v ON_ERROR_STOP=1 -U "${POSTGRES_USER:-app}" -d postgres -tAc \
       "SELECT 1 FROM pg_database WHERE datname='$db'")"
     if ! grep -q 1 <<< "$exists"; then

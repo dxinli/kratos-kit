@@ -11,7 +11,6 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/dxinli/kratos-kit/internal/component"
 	"github.com/dxinli/kratos-kit/internal/skill"
 	"github.com/spf13/cobra"
 	"github.com/spf13/pflag"
@@ -49,12 +48,7 @@ type skillsResultJSON struct {
 
 func runSkillsAt(t *testing.T, args ...string) (string, string, int) {
 	t.Helper()
-	var stdout, stderr bytes.Buffer
-	code := executeWith(append([]string{"skills"}, args...), &stdout, &stderr, Deps{
-		ToolRunner: &fakeToolRunner{},
-		Catalog:    &component.EmbeddedCatalog{},
-	})
-	return stdout.String(), stderr.String(), code
+	return runMainAt(t, &fakeToolRunner{}, nil, append([]string{"skills"}, args...)...)
 }
 
 func decodeSkills(t *testing.T, stdout string) skillsResultJSON {

@@ -54,7 +54,7 @@ func (s *Source) Cleanup() error {
 // Resolve turns a --layout value into a Source. Git URLs are cloned into a
 // system temporary directory; callers must invoke Cleanup when done.
 func Resolve(spec, ref string) (*Source, error) {
-	if looksLikeGitURL(spec) {
+	if gitsource.LooksLikeURL(spec) {
 		return cloneGitLayout(spec, ref)
 	}
 	if ref != "" {
@@ -93,13 +93,13 @@ func loadLocalLayout(path string) (*Source, error) {
 		return nil, fmt.Errorf("layout %s is not a directory", path)
 	}
 
-	top, err := gitOutput(abs, "rev-parse", "--show-toplevel")
+	top, err := gitsource.GitOutput(abs, "rev-parse", "--show-toplevel")
 	if err != nil {
 		return nil, fmt.Errorf("layout %s is not a git work tree: %v", path, err)
 	}
 	topAbs := strings.TrimSpace(string(top))
-	canonical := canonicalPath(abs)
-	if canonicalPath(topAbs) != canonical {
+	canonical := gitsource.CanonicalPath(abs)
+	if gitsource.CanonicalPath(topAbs) != canonical {
 		return nil, fmt.Errorf("layout %s is not a git work tree root (repository root is %s)", path, topAbs)
 	}
 	return &Source{root: canonical}, nil

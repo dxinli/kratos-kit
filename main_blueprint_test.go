@@ -1,7 +1,6 @@
 package main
 
 import (
-	"bytes"
 	"encoding/json"
 	"os"
 	"path/filepath"
@@ -9,16 +8,12 @@ import (
 	"slices"
 	"strings"
 	"testing"
-
-	"github.com/dxinli/kratos-kit/internal/component"
 )
 
 // runBlueprint executes the root command with the embedded component catalog.
 func runBlueprint(t *testing.T, args ...string) (string, string, int) {
 	t.Helper()
-	var stdout, stderr bytes.Buffer
-	code := executeWith(args, &stdout, &stderr, Deps{Catalog: &component.EmbeddedCatalog{}})
-	return stdout.String(), stderr.String(), code
+	return runMainAt(t, nil, nil, args...)
 }
 
 // mustRunBlueprint executes the root command and fails the test unless it exits 0.

@@ -8,6 +8,7 @@
 
 - **旧元数据**：`kratos-kit.toml` 仍为 `schema = 1`；没有 `preset` / `preset_ref` / `preset_commit` 字段的数据库照常解析与读写。`preset` 是可选字段，不会因升级被自动写入或改写。
 - **旧命令**：`project init`、`app new`、`app list`、`app component list/add`、`gen data`、`gen proto`、`gen api` 的参数、校验、幂等、回滚与元数据形状不变。
+- **新建项目的 legacy 流程**：不带 preset/blueprint 的 `project new` 保持原命令行参数与摘要输出；按最终文档规格（[docs-render.md](spec/docs-render.md) 初始创建模式），新创建的项目会写出完成态核心受管文档（无应用、关系为 TODO），替换骨架中的 layout 文档副本。这是早期“legacy 不渲染文档”设想的显式取代；它只影响之后新建的项目，已有旧项目仍默认不写 `docs/`。
 - **外部 `--layout`**：`project new --layout <path|url>` 与 `project init --layout <path|url>` 继续工作；旧外部 layout 的骨架文件仍被复制和改写，核心文档/规则缺失时渲染回退到内建内容。
 - **文档默认不动**：旧项目升级 kit 后，只有显式执行 `kratos-kit docs render` 才会写 `docs/`；`app new`、`app component add`、`gen data`、`gen proto`、`gen api` 永远不写、不重新渲染、不检查 `docs/`。
 - **消费者自有文档**：自写的 `docs/**`（如 `docs/spec/data-model.md`）、自写 ADR 与自由格式文档不被 kit 读取、校验、覆盖或删除；`app list --check` 仍只检查元数据 ↔ 应用/组件结构。

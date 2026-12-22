@@ -14,7 +14,7 @@
 - 项目：`{{.ProjectName}}`
 - Go module：`{{.Module}}`
 - 应用数量：{{len .Applications}}
-- 拓扑关系来自 blueprint：{{if .Blueprint}}是{{else}}否（未提供 blueprint 时职责与关系以 TODO 标记）{{end}}
+- 拓扑关系来自 blueprint：{{if .Blueprint}}是{{else}}否（未在 blueprint 或预设应用声明中给出的职责与关系以 TODO 标记）{{end}}
 
 后端为 Go + Kratos v3 monorepo，全仓库共用一个 `go.mod`。应用按层组织：领域服务分为 `app/service/<svc>` 与
 `app/admin/<svc>`（只开 gRPC），接入层为 `app/interface/<svc>`（BFF，只暴露 HTTP）。服务间只走 gRPC，
@@ -22,7 +22,7 @@
 
 ## 2 架构图
 
-架构图由应用元数据、blueprint 声明与组件目录确定性生成；未在 blueprint 声明的调用关系不推断，并以 Mermaid 注释标记。
+架构图由应用元数据、blueprint 或预设应用声明与组件目录确定性生成；未声明的调用关系不推断，并以 Mermaid 注释标记。
 
 ```mermaid
 {{.ArchitectureDiagram}}

@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"io/fs"
 	"os"
-	"path"
 	"path/filepath"
 	"regexp"
 	"slices"
@@ -16,6 +15,7 @@ import (
 
 	"github.com/dxinli/kratos-kit/internal/component"
 	"github.com/dxinli/kratos-kit/internal/naming"
+	"github.com/dxinli/kratos-kit/internal/policy"
 	"github.com/dxinli/kratos-kit/internal/rulepack"
 )
 
@@ -46,7 +46,7 @@ type rawApp struct {
 	Layer          string    `toml:"layer"`
 	Port           *int      `toml:"port"`
 	Components     *[]string `toml:"components"`
-	DependsOn      []string  `toml:"depends_on"`
+	DependsOn      *[]string `toml:"depends_on"`
 	Responsibility string    `toml:"responsibility"`
 }
 
@@ -56,26 +56,28 @@ type profileOverride struct {
 }
 
 type appDraft struct {
-	name           string
-	layer          string
-	port           *int
-	components     *[]string
-	dependsOn      []string
-	responsibility string
+	name              string
+	layer             string
+	port              *int
+	components        *[]string
+	dependsOn         []string
+	dependsOnDeclared bool
+	responsibility    string
 }
 
 type layerParsed struct {
-	name            string
-	description     string
-	extends         string
-	docTemplateSet  bool
-	docTemplate     string
-	docTemplatePath string
-	profiles        map[string]profileOverride
-	extraPacks      []string
-	policies        map[string]any
-	apps            []appDraft
-	appsDeclared    bool
+	name               string
+	description        string
+	descriptionSet     bool
+	extends            string
+	docTemplateSet     bool
+	docTemplate        string
+	docTemplateContent []byte
+	profiles           map[string]profileOverride
+	extraPacks         []string
+	policies           map[string]any
+	apps               []appDraft
+	appsDeclared       bool
 }
 
 func defaultPort(layer string) int {
@@ -120,20 +122,26 @@ func parseLayer(data []byte, dir *presetDir, catalog component.Catalog, rootRef 
 	if !naming.ValidName(raw.Name) {
 		fail.add(file, "name", "invalid_name", "name %q must match %s", raw.Name, naming.NamePattern)
 	}
-	if strings.TrimSpace(raw.Description) == "" {
+	descriptionSet := md.IsDefined("description")
+	switch {
+	case !descriptionSet && raw.Extends != "":
+		// A child preset with extends inherits the parent description when it
+		// omits the field; it may still override it explicitly.
+	case strings.TrimSpace(raw.Description) == "":
 		fail.add(file, "description", "invalid_description", "description is required")
-	} else if strings.ContainsAny(raw.Description, "\r\n") {
+	case strings.ContainsAny(raw.Description, "\r\n"):
 		fail.add(file, "description", "invalid_description", "description must be a single-line string")
 	}
 
 	parsed := &layerParsed{
-		name:        raw.Name,
-		description: raw.Description,
-		extends:     raw.Extends,
-		profiles:    map[string]profileOverride{},
-		extraPacks:  []string{},
-		policies:    map[string]any{},
-		apps:        []appDraft{},
+		name:           raw.Name,
+		description:    raw.Description,
+		descriptionSet: descriptionSet,
+		extends:        raw.Extends,
+		profiles:       map[string]profileOverride{},
+		extraPacks:     []string{},
+		policies:       map[string]any{},
+		apps:           []appDraft{},
 	}
 
 	parsed.extraPacks = validateExtraPacks(raw.ExtraPacks, file, fail)
@@ -142,13 +150,13 @@ func parseLayer(data []byte, dir *presetDir, catalog component.Catalog, rootRef 
 	validateApps(raw.Apps, catalog, file, parsed, fail)
 
 	if raw.DocTemplate != nil {
-		display, resolved, err := validateDocTemplate(dir, *raw.DocTemplate)
+		display, content, err := validateDocTemplate(dir, *raw.DocTemplate)
 		if err != nil {
 			fail.add(file, "doc_template", "invalid_doc_template", "%v", err)
 		} else {
 			parsed.docTemplateSet = true
 			parsed.docTemplate = display
-			parsed.docTemplatePath = resolved
+			parsed.docTemplateContent = content
 		}
 	}
 
@@ -210,7 +218,7 @@ func validatePolicies(raw map[string]any, file string, e *Error) map[string]any 
 			e.add(file, path, "invalid_policy_key", "policy key %q must match %s", key, policyKeyRegexp.String())
 			continue
 		}
-		value, ok := normalizePolicyValue(raw[key])
+		value, ok := policy.NormalizeValue(raw[key])
 		if !ok {
 			e.add(file, path, "invalid_policy_value", "policy %q must be a string, integer or boolean", key)
 			continue
@@ -218,34 +226,6 @@ func validatePolicies(raw map[string]any, file string, e *Error) map[string]any 
 		out[key] = value
 	}
 	return out
-}
-
-func normalizePolicyValue(value any) (any, bool) {
-	switch typed := value.(type) {
-	case string:
-		return typed, true
-	case bool:
-		return typed, true
-	case int64:
-		return typed, true
-	case int:
-		return int64(typed), true
-	default:
-		return nil, false
-	}
-}
-
-func policyKind(value any) string {
-	switch value.(type) {
-	case string:
-		return "string"
-	case bool:
-		return "bool"
-	case int64, int:
-		return "int"
-	default:
-		return fmt.Sprintf("%T", value)
-	}
 }
 
 func validateProfiles(raw map[string]rawProfile, catalog component.Catalog, file string, parsed *layerParsed, e *Error) {
@@ -308,8 +288,11 @@ func validateApps(rawApps []rawApp, catalog component.Catalog, file string, pars
 		draft := appDraft{
 			name:           raw.Name,
 			layer:          raw.Layer,
-			dependsOn:      slices.Clone(raw.DependsOn),
 			responsibility: raw.Responsibility,
+		}
+		if raw.DependsOn != nil {
+			draft.dependsOn = slices.Clone(*raw.DependsOn)
+			draft.dependsOnDeclared = true
 		}
 		if draft.dependsOn == nil {
 			draft.dependsOn = []string{}
@@ -377,52 +360,61 @@ func validateComponentList(catalog component.Catalog, file, fieldPath, layer str
 }
 
 // validateDocTemplate checks that raw is a relative path inside dir pointing
-// at a regular file, without .. or symlink escapes, and returns the display
-// path plus the resolved template path.
-func validateDocTemplate(dir *presetDir, raw string) (string, string, error) {
+// at a readable regular file, without .. or symlink escapes, and returns the
+// display path plus the loaded template content. Loading through the preset
+// filesystem makes embedded builtin presets render like local directories.
+func validateDocTemplate(dir *presetDir, raw string) (string, []byte, error) {
 	if raw == "" {
-		return "", "", fmt.Errorf("doc_template must not be empty")
+		return "", nil, fmt.Errorf("doc_template must not be empty")
 	}
 	if filepath.IsAbs(raw) || strings.HasPrefix(raw, "/") || strings.HasPrefix(raw, "\\") {
-		return "", "", fmt.Errorf("doc_template %q must be relative to the preset directory", raw)
+		return "", nil, fmt.Errorf("doc_template %q must be relative to the preset directory", raw)
 	}
 	segments := strings.FieldsFunc(raw, func(r rune) bool { return r == '/' || r == '\\' })
 	if slices.Contains(segments, "..") {
-		return "", "", fmt.Errorf("doc_template %q must not contain parent-directory segments", raw)
+		return "", nil, fmt.Errorf("doc_template %q must not contain parent-directory segments", raw)
 	}
 	if dir.osRoot == "" {
 		if !fs.ValidPath(raw) {
-			return "", "", fmt.Errorf("doc_template %q is not a valid preset-relative path", raw)
+			return "", nil, fmt.Errorf("doc_template %q is not a valid preset-relative path", raw)
 		}
 		info, err := fs.Stat(dir.fsys, raw)
 		if err != nil {
-			return "", "", fmt.Errorf("doc_template %q does not exist in the preset directory", raw)
+			return "", nil, fmt.Errorf("doc_template %q does not exist in the preset directory", raw)
 		}
 		if !info.Mode().IsRegular() {
-			return "", "", fmt.Errorf("doc_template %q is not a regular file", raw)
+			return "", nil, fmt.Errorf("doc_template %q is not a regular file", raw)
 		}
-		return raw, "embedded:" + path.Join(dir.embedBase, raw), nil
+		content, err := fs.ReadFile(dir.fsys, raw)
+		if err != nil {
+			return "", nil, fmt.Errorf("read doc_template %q: %v", raw, err)
+		}
+		return raw, content, nil
 	}
 	base := dir.osRoot
 	candidate := filepath.Join(base, filepath.FromSlash(raw))
 	resolved, err := filepath.EvalSymlinks(candidate)
 	if err != nil {
 		if os.IsNotExist(err) {
-			return "", "", fmt.Errorf("doc_template %q does not exist in the preset directory", raw)
+			return "", nil, fmt.Errorf("doc_template %q does not exist in the preset directory", raw)
 		}
-		return "", "", fmt.Errorf("resolve doc_template %q: %v", raw, err)
+		return "", nil, fmt.Errorf("resolve doc_template %q: %v", raw, err)
 	}
 	if !pathWithin(base, resolved) {
-		return "", "", fmt.Errorf("doc_template %q escapes the preset directory", raw)
+		return "", nil, fmt.Errorf("doc_template %q escapes the preset directory", raw)
 	}
 	info, err := os.Stat(resolved)
 	if err != nil {
-		return "", "", fmt.Errorf("stat doc_template %q: %v", raw, err)
+		return "", nil, fmt.Errorf("stat doc_template %q: %v", raw, err)
 	}
 	if !info.Mode().IsRegular() {
-		return "", "", fmt.Errorf("doc_template %q is not a regular file", raw)
+		return "", nil, fmt.Errorf("doc_template %q is not a regular file", raw)
 	}
-	return raw, resolved, nil
+	content, err := os.ReadFile(resolved)
+	if err != nil {
+		return "", nil, fmt.Errorf("read doc_template %q: %v", raw, err)
+	}
+	return raw, content, nil
 }
 
 func pathWithin(base, candidate string) bool {

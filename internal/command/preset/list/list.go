@@ -11,6 +11,7 @@ import (
 
 	"github.com/dxinli/kratos-kit/internal/command/preset/internal/presetcmd"
 	"github.com/dxinli/kratos-kit/internal/component"
+	"github.com/dxinli/kratos-kit/internal/jsonout"
 	"github.com/dxinli/kratos-kit/internal/preset"
 )
 
@@ -87,7 +88,7 @@ func runList(opts listOptions, catalog component.Catalog, stdout io.Writer) erro
 		})
 	}
 	if opts.jsonOutput {
-		return presetcmd.Encode(stdout, entries)
+		return jsonout.Encode(stdout, entries)
 	}
 	printTable(stdout, entries)
 	return nil
