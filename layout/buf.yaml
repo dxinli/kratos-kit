@@ -1,7 +1,7 @@
 version: v2
 # 两个模块共用一套 lint/breaking；模块路径即 proto 根，生成时按模块根裁剪路径。
 modules:
-  # 对外契约：api/<svc>/v1，Go/TS/openapi 的唯一输入。
+  # 对外契约：api/<svc>/v1，服务端契约生成的唯一输入。
   - path: api
   # 内部启动配置结构：app/<layer>/<svc>/internal/conf，包名是 <svc>.conf.v1。
   - path: app

@@ -66,7 +66,7 @@ test:
 cover:
 	@$(MAKE) go.test.cover
 
-## test-integration: Integration tests against active component dependencies (compose + migrations).
+## test-integration: Integration tests against active component dependencies.
 .PHONY: test-integration
 test-integration:
 	@$(MAKE) deploy.test.integration

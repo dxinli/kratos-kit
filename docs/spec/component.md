@@ -57,7 +57,7 @@ internal/component/catalog/postgres/
 - `gen.script` 安装到 `script/gen.d/<component>.sh`；`setup.script` 安装到 `script/setup.d/<component>.sh`；`gen.files` 按项目根相对路径安装。三者与 `dev` 共享同一套项目级文件安装状态：缺失创建、已有不覆盖、未登记冲突需 `--adopt`、多应用共用同一组件时内容一致复用、失败回滚、`--check` 报告缺失。
 - layout 只保留通用入口：`gen.mk` 的 `gen.components` 遍历 `script/gen.d/*.sh`（顺序为组件名排序），`tools.mk` 的 `tools.install.components` 遍历 `script/setup.d/*.sh`；脚本以项目根为参数执行，不写死 `sqlc`、`client-contract`、`migrations/` 或 `clients/packages/types` 等组件事实。
 - `sqlc`：`gen.script` 对含 `sqlc.yaml` 的 service/admin 应用执行 `go tool sqlc generate`；`dev.script` 同时提供迁移适用性判断（`migrations/` 存在）与 `go tool goose` 迁移钩子，layout 的 `migrate` 目标不再自己扫描 `migrations/`。
-- `client-contract`：独立客户端契约组件（允许 interface 层，`rule_packs = ["interface-client"]`），`gen.files` 安装 `buf.gen.client.yaml` 与 `clients/packages/types/{package.json,pnpm-lock.yaml}`，`gen.script` 按 `app/interface/*` 生成 TS/OpenAPI，`setup.script` 安装 pnpm 依赖，`tools` 声明 mise 的 `protoc-gen-openapi`。规则正文仍归 `interface-client` 能力规则包（“能力包”仅指规则包，不承载文件/工具）。
+- `client-contract`：独立客户端契约组件（允许 interface 层，`rule_packs = ["interface-client"]`），`gen.files` 安装 `buf.gen.client.yaml` 与 `clients/packages/types/{package.json,pnpm-lock.yaml,.gitignore}`，`gen.script` 按 `app/interface/*` 生成 TS/OpenAPI，`setup.script` 安装 pnpm 依赖，`tools` 声明 mise 的 `protoc-gen-openapi`。规则正文仍归 `interface-client` 能力规则包（“能力包”仅指规则包，不承载文件/工具）。
 - 迁移适用性与 DSN/本地依赖准备由组件钩子声明；`deploy.sh` 只做通用调度，不再硬编码 `migrations/`、`goose` 或 `_DATABASE_DSN`。
 
 

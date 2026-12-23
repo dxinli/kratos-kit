@@ -3,7 +3,7 @@
 本文记录研发协作、环境与工具链、生成物与元数据、质量门禁与文档维护的设计与落点；规范性要求见
 [`docs/agents/rules/engineering.md`](../agents/rules/engineering.md) 与
 [`docs/agents/rules/coding.md`](../agents/rules/coding.md)，架构设计见 [`architecture.md`](./architecture.md)，术语见 [`GLOSSARY.md`](../../GLOSSARY.md)。
-Makefile、脚本、`go.mod`、`mise.toml`、`package.json`、`pnpm-lock.yaml` 与 `kratos-kit.toml` 是最终事实源。
+Makefile、脚本、`go.mod`、`mise.toml`、`kratos-kit.toml` 与组件安装的依赖清单是最终事实源。
 
 **何时读**：上手、配置本地环境、安装或升级工具、准备分支/PR/发布、调整 CI 或文档结构。
 **何时改**：协作流程、工具职责与版本事实源、安装/升级方式、环境文件模型、生成物/元数据维护方式、文档分层变化时；同步检查 `engineering.md` 与 `AGENTS.md` 路由。
@@ -35,7 +35,6 @@ flowchart LR
 | Go 工具链 | 编译、测试、依赖管理 | `go.mod` 的 `toolchain` 行 | Go 自身按 `go.mod` 选择；CI 用 setup-go 读 `go.mod` |
 | Go 工具（`wire`、proto 插件及组件声明的工具） | 装配生成、proto 生成与组件能力 | `go.mod` 的 `tool` 指令（及其 `require` 版本） | 经 `go tool <name>` 调用（约束见 `engineering.md` TOOL-02） |
 | `mise` | 生成器与 linter 等非 Go 工具 | `mise.toml` | mise 由用户安装并在 `PATH` 中；根上下文 Make 把 mise 的 PATH 拼入 |
-| Node / `pnpm` | 客户端契约组件安装的 TS 依赖与生成器 | 组件安装的 `package.json` + `pnpm-lock.yaml` | 组件 setup 钩子在 `make setup` 安装依赖，生成钩子把 `node_modules/.bin` 纳入 PATH |
 | Docker Compose | 本地依赖服务、集成测试与迁移 | 通用入口 `deploy/compose/docker-compose.dev.yml` 与组件安装生成的 `deploy/compose/dev/*` | `make up` / `down` / `migrate` / `test-integration`；环境文件由 `.env.<env>` 与组件默认值组合 |
 
 ### 2.2 安装与环境初始化

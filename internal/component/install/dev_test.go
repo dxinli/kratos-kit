@@ -139,6 +139,7 @@ func TestInstallClientContractWritesProjectContributions(t *testing.T) {
 		"buf.gen.client.yaml":                   "title=fixture-api",
 		"clients/packages/types/package.json":   `"name": "@fixture/types"`,
 		"clients/packages/types/pnpm-lock.yaml": "lockfileVersion: '9.0'",
+		"clients/packages/types/.gitignore":     "node_modules/",
 		"script/gen.d/client-contract.sh":       "buf generate --template buf.gen.client.yaml",
 		"script/setup.d/client-contract.sh":     "pnpm --dir",
 		"mise.toml":                             "protoc-gen-openapi",
@@ -212,6 +213,7 @@ func TestInstallClientContractRollsBackProjectFiles(t *testing.T) {
 		"buf.gen.client.yaml",
 		"clients/packages/types/package.json",
 		"clients/packages/types/pnpm-lock.yaml",
+		"clients/packages/types/.gitignore",
 		"script/gen.d/client-contract.sh",
 		"script/setup.d/client-contract.sh",
 	} {

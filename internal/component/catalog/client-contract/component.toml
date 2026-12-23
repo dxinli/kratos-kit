@@ -19,6 +19,7 @@ files = [
   { src = "files/buf.gen.client.yaml.tmpl", dst = "buf.gen.client.yaml" },
   { src = "files/clients/packages/types/package.json.tmpl", dst = "clients/packages/types/package.json" },
   { src = "files/clients/packages/types/pnpm-lock.yaml.tmpl", dst = "clients/packages/types/pnpm-lock.yaml" },
+  { src = "files/clients/packages/types/gitignore.tmpl", dst = "clients/packages/types/.gitignore" },
 ]
 
 [setup]

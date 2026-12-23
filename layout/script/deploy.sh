@@ -89,7 +89,7 @@ app_env_args() {
   done
 }
 
-# 迁移适用性由组件钩子判断（例如组件拥有 migrations 目录约定）。
+# 迁移适用性由组件钩子判断。
 app_migration_applies() {
   local dir="$1" hook
   if [ "${#KRATOS_MIGRATE_APPLIES_HOOKS[@]}" -eq 0 ]; then

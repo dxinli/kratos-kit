@@ -22,7 +22,7 @@ Go + Kratos v3 的 monorepo，全仓一个 Go module。应用按运行形态组�
 | 出站依赖 | 经 `biz` 定义的端口与已安装数据组件访问外部依赖 | 经 gRPC 客户端契约调用下游服务 |
 | `internal/data` | 仓储、事务与外部端口实现 | 每下游 RPC service 一个适配器 |
 | `internal/server` | gRPC server、中间件链 | HTTP server、中间件链与健康检查 |
-| API 契约生成物 | Go 契约，不含 HTTP 映射 | Go/HTTP 契约及前端/OpenAPI 产物 |
+| API 契约生成物 | Go 契约，不含 HTTP 映射 | Go/HTTP 契约及组件声明的派生产物 |
 | 健康检查 | gRPC health | `/healthz` 只回答进程活着 |
 
 领域服务的出站依赖（含调用其他服务时的下游客户端）归本服务 `internal/data`，不另外新建 client 层；依赖边界见 [`coding.md`](../agents/rules/coding.md) §1.2–§1.3。
@@ -32,7 +32,7 @@ Go + Kratos v3 的 monorepo，全仓一个 Go module。应用按运行形态组�
 
 ### 3.1 根目录
 
-代码在 `api/`（§3.3）、`app/`（§3.2）、`pkg/`（跨服务机制）与 `clients/`（前端与共享 TS）；`deploy/` 放 Compose 与 Docker 定义，`_output/` 是不提交的构建产物。根目录同时放置 `Makefile`、`script/`、buf 配置、`docs/`、CI 与工具版本文件，维护约定见 [`project-management.md`](./project-management.md)。
+代码在 `api/`（§3.3）、`app/`（§3.2）、`pkg/`（跨服务机制）与 `clients/`（前端与共享包）；`deploy/` 放 Compose 与 Docker 定义，`_output/` 是不提交的构建产物。根目录同时放置 `Makefile`、`script/`、buf 配置、`docs/`、CI 与工具版本文件，维护约定见 [`project-management.md`](./project-management.md)。
 
 ### 3.2 应用单元
 
@@ -68,7 +68,7 @@ api/
         └── error_reason.proto / .pb.go  # 业务 reason enum
 ```
 
-`api` 只放 `v1` proto 与生成的 Go；安装客户端契约组件（`client-contract`）后，接入层契约生成 TS 到 `clients/packages/types/src/gen`、OpenAPI 到 `docs/openapi/openapi.yaml`。API 契约与生成约束见 [`coding.md`](../agents/rules/coding.md) §2。
+`api` 只放 `v1` proto 与生成的 Go；其他契约或文档产物由已安装组件的生成钩子产出，不写入 `api`。API 契约与生成约束见 [`coding.md`](../agents/rules/coding.md) §2。
 
 ## 4 请求链路与依赖
 
@@ -90,7 +90,7 @@ api/
 
 ## 5 契约与 API
 
-API 契约以 `api/<svc>/v1/*.proto` 为源，服务端、客户端、HTTP 与前端类型由生成流程产出；契约与生成约束见 [`coding.md`](../agents/rules/coding.md) §2。
+API 契约以 `api/<svc>/v1/*.proto` 为源，服务端、客户端、HTTP 与派生产物由生成流程产出；契约与生成约束见 [`coding.md`](../agents/rules/coding.md) §2。
 
 ### 5.1 生成流程
 
@@ -98,8 +98,7 @@ API 契约以 `api/<svc>/v1/*.proto` 为源，服务端、客户端、HTTP 与�
 | --- | --- | --- | --- |
 | `api/**/*.proto` | `buf.gen.yaml` | Go / gRPC / HTTP 生成代码 | `buf.yaml` 负责 lint 与 breaking |
 | `app/**/internal/conf/*.proto` | `buf.gen.config.yaml` | 启动配置 `conf*.pb.go` | 配置结构与校验 proto |
-| 接入层 `api/<svc>/v1/*.proto`（安装 `client-contract` 时） | 组件生成的模板 + `--path` | `clients/packages/types/src/gen`、`docs/openapi/openapi.yaml` | 只暴露接入层契约 |
-| 各类数据与代码生成器 | 对应配置文件 | 组件声明的生成物 | 按组件与规则文档约定 |
+| 组件生成器 | 组件提供的配置或模板 | 组件声明的生成物 | 由已安装组件的生成钩子执行，按组件与规则文档约定 |
 | 各层 `ProviderSet` | wire | `wire_gen.go` | 注入图装配 |
 
 `make gen` 按 proto/配置 → 组件生成器 → wire 编排（见 [`project-management.md`](./project-management.md) §4）。启动配置的校验规则以 `buf.validate` CEL 写在 proto 中，请求校验的规则与入口约束见 `coding.md` §2、§3。
@@ -134,10 +133,10 @@ API 契约以 `api/<svc>/v1/*.proto` 为源，服务端、客户端、HTTP 与�
 | 应用框架 | Kratos（v3 线） | 生命周期、配置、传输、中间件、错误模型 |
 | 依赖注入 | `google/wire` | 组合根与 `ProviderSet` |
 | 契约 | Protocol Buffers；buf 做 lint/breaking | proto-first，服务间 gRPC |
-| 契约生成 | 核心 `protoc-gen-go` / `-go-grpc` / `-go-http`；客户端契约组件按安装提供 `protoc-gen-es` / `protoc-gen-openapi` | Go/gRPC/HTTP/TS/OpenAPI |
+| 契约生成 | 核心 `protoc-gen-go` / `-go-grpc` / `-go-http`；其他生成器由组件提供 | Go/gRPC/HTTP 核心契约及组件声明的派生产物 |
 | 校验 | protovalidate + `buf.validate` CEL | 请求与启动配置的运行时校验 |
-| 前端 | TypeScript / pnpm；安装客户端契约组件后共享类型在 `clients/packages/types` | 端侧与共享类型，端侧框架由项目补充 |
-| 构建 | 后端 `make`；TS 依赖用 pnpm | 后端目标由根 `Makefile` 编排，端侧构建由项目补充 |
+| 前端 | 由项目补充 | 端侧与共享包，端侧框架与包管理由项目定义 |
+| 构建 | 后端 `make`；端侧由项目补充 | 后端目标由根 `Makefile` 编排，端侧构建由项目定义 |
 
 ### 8.2 基础边界
 

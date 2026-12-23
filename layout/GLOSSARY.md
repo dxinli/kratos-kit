@@ -28,7 +28,7 @@ Kratos 的应用类型分类：`interface`、`service`、`admin`、`job`、`task
 
 ## API 契约
 
-`api/<svc>/v1/*.proto` 中声明的 API 契约；是服务端 Go 代码、HTTP 映射以及客户端/OpenAPI 产物的输入。**避免**：接口文档、DTO。
+`api/<svc>/v1/*.proto` 中声明的 API 契约；是服务端 Go 代码、HTTP 映射以及派生产物的输入。**避免**：接口文档、DTO。
 
 ## ProviderSet
 

@@ -284,7 +284,7 @@ func TestEmbeddedCatalogGenAndSetupAssets(t *testing.T) {
 		genFiles               int
 	}{
 		"sqlc":            {true, false, 0},
-		"client-contract": {true, true, 3},
+		"client-contract": {true, true, 4},
 	}
 	for name, expect := range want {
 		m, err := catalog.Manifest(name)
