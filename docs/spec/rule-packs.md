@@ -53,7 +53,7 @@
 1. **组件映射**（权威在组件目录 `component.toml` 的 `rule_packs = [...]`，可空）：
    - `postgres`、`sqlc`、`redis` → `service-data`
    - `rocketmq` → `messaging`
-   - `grpc-client` → `interface-client`
+   - `grpc-client`、`client-contract` → `interface-client`
    - `logging`、`tracing`、`auth` → 无（空列表）
 2. **应用层映射**：存在任意 `interface` 层应用 → 激活 `interface-client`。
 3. **preset 显式声明**：解析后的 preset `extra_packs` 中的包（如 `default` 的 `api-policies`）。

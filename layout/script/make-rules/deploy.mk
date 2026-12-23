@@ -11,9 +11,8 @@ COMPOSE_ENV := $(foreach f,$(COMPOSE_DEV_ENV),--env-file $(f)) $(if $(wildcard $
 COMPOSE_FLAGS := -f $(COMPOSE_FILE) $(foreach f,$(COMPOSE_FRAGMENTS),-f $(f))
 COMPOSE := docker compose $(COMPOSE_ENV) $(COMPOSE_FLAGS)
 
-# 领域服务（service / admin）同形态；admin 同样拥有 migrations。
+# 领域服务（service / admin）同形态；具体迁移适用性由组件钩子判断。
 SERVICE_APPS := $(notdir $(patsubst %/,%,$(filter $(ROOT_DIR)/app/service/% $(ROOT_DIR)/app/admin/%,$(APP_DIRS))))
-MIGRATING_APPS := $(strip $(foreach a,$(SERVICE_APPS),$(if $(wildcard $(call APP_DIR_FOR,$(a))migrations),$(a))))
 
 DEPLOY_SCRIPT := $(ROOT_DIR)/script/deploy.sh
 
@@ -33,15 +32,15 @@ deploy.compose-config:
 
 deploy.test.integration:
 	@ROOT_DIR="$(ROOT_DIR)" ENV_FILE="$(ENV_FILE)" COMPOSE="$(COMPOSE)" GO="$(GO)" \
-		SERVICE_APPS="$(SERVICE_APPS)" MIGRATING_APPS="$(MIGRATING_APPS)" APP_DIRS="$(strip $(APP_DIRS))" UNITS="$(UNITS)" \
+		SERVICE_APPS="$(SERVICE_APPS)" APP_DIRS="$(strip $(APP_DIRS))" UNITS="$(UNITS)" \
 		bash $(DEPLOY_SCRIPT) test-integration
 
 deploy.migrate:
 	@ROOT_DIR="$(ROOT_DIR)" ENV_FILE="$(ENV_FILE)" COMPOSE="$(COMPOSE)" GO="$(GO)" \
-		MIGRATING_APPS="$(MIGRATING_APPS)" UNITS="$(UNITS)" \
+		SERVICE_APPS="$(SERVICE_APPS)" UNITS="$(UNITS)" \
 		bash $(DEPLOY_SCRIPT) migrate
 
 deploy.migrate.%:
 	@ROOT_DIR="$(ROOT_DIR)" ENV_FILE="$(ENV_FILE)" COMPOSE="$(COMPOSE)" GO="$(GO)" \
-		APP="$*" APP_DIR="$(call APP_DIR_FOR,$*)" UNITS="$(UNITS)" \
+		APP="$*" APP_DIR="$(call APP_DIR_FOR,$*)" SERVICE_APPS="$(SERVICE_APPS)" UNITS="$(UNITS)" \
 		bash $(DEPLOY_SCRIPT) migrate "$*"

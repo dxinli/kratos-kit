@@ -16,10 +16,10 @@
 
 ## 2 工具链约束
 
-- **TOOL-01**：工具版本号只允许出现在对应版本事实源（`go.mod`、`mise.toml`、`clients/packages/types/package.json`、`pnpm-lock.yaml`）；YAML、文档与 README 禁止另写版本号。
+- **TOOL-01**：工具版本号只允许出现在对应版本事实源（`go.mod`、`mise.toml`、组件安装的 `package.json`、`pnpm-lock.yaml`）；YAML、文档与 README 禁止另写版本号。
 - **TOOL-02**：Go 工具由 `go.mod` 管理，一律通过 `go tool <name>` 调用。
 - **TOOL-03**：非 Go 工具由 `mise.toml` 管理；版本变更只改对应事实源，本地重新运行 `make setup` 生效。
-- **TOOL-04**：Node、pnpm 版本与 JS 依赖由 `clients/packages/types/package.json` 与 `pnpm-lock.yaml` 管理；依赖变更后重新安装依赖再生成。
+- **TOOL-04**：Node、pnpm 版本与 JS 依赖由组件安装的 `package.json` 与 `pnpm-lock.yaml` 管理；依赖变更后重新安装依赖再生成。
 - **TOOL-05**：Go 工具升级须同步更新 `go.mod` / `go.sum` 与受影响的生成物，并逐个工具升级。
 - **TOOL-06**：`kratos-kit` 是开发期外部 CLI，不属于项目依赖，不写入 `go.mod` 或 `mise.toml`；其版本由团队统一管理。
 - **TOOL-07**：项目元数据 `kratos-kit.toml` 由 kratos-kit 唯一写入，人和 agent 只读；项目结构、应用与组件只通过 kratos-kit 命令变更。

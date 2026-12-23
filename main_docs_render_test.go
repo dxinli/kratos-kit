@@ -909,7 +909,7 @@ func TestDocsRenderMinimalProjectHasNoInactivePackContent(t *testing.T) {
 	}
 	assertNoDocLeaks(t, target, managed,
 		"service-data", "messaging", "interface-client", "api-policies",
-		"sqlc", "postgres", "PostgreSQL", "redis", "RocketMQ", "rocketmq", "grpc-client", "outbox",
+		"sqlc", "postgres", "PostgreSQL", "redis", "RocketMQ", "rocketmq", "grpc-client", "client-contract", "outbox",
 		"kratos-kit:", "docs/agents/rules/packs/", "API-auth-", "API-idem-", "API-page-", "API-lim-", "API-open-",
 		"DATA-", "MQ-", "IFACE-", "POLICY-", "若安装", "如果安装", "按需",
 	)
@@ -944,7 +944,7 @@ func TestLegacyProjectNewRendersInitialDocs(t *testing.T) {
 	assertNoDocLeaks(t, target, managed,
 		"kratos-kit:", "模板与 kratos-kit 的分工", "尚未生成的部分", "由 kratos-kit 发布版本",
 		"service-data", "messaging", "interface-client", "api-policies",
-		"sqlc", "postgres", "redis", "rocketmq", "grpc-client", "outbox",
+		"sqlc", "postgres", "redis", "rocketmq", "grpc-client", "client-contract", "outbox",
 		"docs/agents/rules/packs/", "DATA-", "MQ-", "IFACE-", "POLICY-",
 	)
 	assertActivePacksRendered(t, target, nil)

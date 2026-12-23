@@ -304,11 +304,11 @@ components = []
 		{ID: "app:billing", Kind: "app_new", App: "billing", Layer: "service", Port: 9002, Components: []string{"sqlc"}, Status: "pending"},
 		{ID: "app:catalog", Kind: "app_new", App: "catalog", Layer: "service", Port: 9005, Components: []string{"postgres", "sqlc", "rocketmq"}, Status: "pending"},
 		{ID: "app:ops", Kind: "app_new", App: "ops", Layer: "admin", Port: 9001, Components: []string{"postgres", "sqlc"}, Status: "pending"},
-		{ID: "app:webgate", Kind: "app_new", App: "webgate", Layer: "interface", Port: 8080, Components: []string{"redis", "grpc-client"}, Status: "pending"},
+		{ID: "app:webgate", Kind: "app_new", App: "webgate", Layer: "interface", Port: 8080, Components: []string{"redis", "grpc-client", "client-contract"}, Status: "pending"},
 		{ID: "components:billing", Kind: "component_add", App: "billing", Components: []string{"postgres", "sqlc"}, Status: "pending"},
 		{ID: "components:catalog", Kind: "component_add", App: "catalog", Components: []string{"postgres", "sqlc", "rocketmq"}, Status: "pending"},
 		{ID: "components:ops", Kind: "component_add", App: "ops", Components: []string{"postgres", "sqlc"}, Status: "pending"},
-		{ID: "components:webgate", Kind: "component_add", App: "webgate", Components: []string{"redis", "grpc-client"}, Status: "pending"},
+		{ID: "components:webgate", Kind: "component_add", App: "webgate", Components: []string{"redis", "grpc-client", "client-contract"}, Status: "pending"},
 		{ID: "docs:render", Kind: "docs_render", Files: expectedManagedDocs(wantPacks), Status: "pending"},
 	}
 	if !reflect.DeepEqual(plan.Steps, wantSteps) {

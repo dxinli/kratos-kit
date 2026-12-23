@@ -27,6 +27,8 @@ internal/component/catalog/postgres/
 - `proto_fields`：插入 `Data` / `Bootstrap` 的字段名、类型、固定字段号。
 - `seams`：目标文件、标记名、插入模板；可选 `layers` 限定只在某些层安装（空表示组件允许的所有层，必须是组件 `layers` 的子集）。
 - `dev`：可选。组件自有的项目级本地开发贡献模板（相对组件目录）：`compose` → `deploy/compose/dev/<component>.yml`、`env` → `deploy/compose/dev/<component>.env`、`script` → `deploy/compose/dev/<component>.sh`。组件只声明自身需要的服务/默认变量/钩子，preset 只选择组件，不重复定义这些事实。
+- `gen`：可选。`script` 模板安装到 `script/gen.d/<component>.sh`，由 `make gen` 的通用 `gen.components` 阶段按组件名顺序执行；`files` 为 `src → dst` 的项目根文件，例如生成模板与客户端契约包清单。组件只声明自己的生成贡献，不向 layout 写死生成命令。
+- `setup`：可选。`script` 模板安装到 `script/setup.d/<component>.sh`，由 `make setup` / `make tools.install` 的通用组件 setup 阶段执行，用于安装组件自有依赖（如 pnpm 依赖）。
 
 ## v1 组件目录
 
@@ -37,6 +39,7 @@ internal/component/catalog/postgres/
 | `redis` | data | service / admin / interface | — | — | service-data |
 | `rocketmq` | data | service / admin | — | — | messaging |
 | `grpc-client` | client | interface | — | — | interface-client |
+| `client-contract` | client | interface | — | — | interface-client |
 | `logging` | contrib | service / admin / interface | — | — | — |
 | `tracing` | contrib | service / admin / interface | — | — | — |
 | `auth` | contrib | service / admin / interface | — | — | — |
@@ -47,7 +50,15 @@ internal/component/catalog/postgres/
 
 - 组件目录拥有本地开发模板：`postgres` 提供 compose 服务、默认 env 与 DSN/数据库准备脚本；`redis` 提供服务片段；`rocketmq` 提供 NameServer/Broker/Proxy 服务片段；`sqlc` 提供 goose 迁移脚本。`layout/deploy/compose/docker-compose.dev.yml` 只保留通用入口，`Makefile` 合并 `deploy/compose/dev/*.yml` 与 `*.env`，`script/deploy.sh` 通用加载 `*.env` 与 `*.sh` 钩子。
 - 单一方向：preset/blueprint 选择组件 → 组件清单声明本地开发贡献 → `app component add` 按安装状态渲染到项目根 `deploy/compose/dev/<component>.{yml,env,sh}`；不修改 layout 的通用 compose 文件，也不在 preset 中另写服务或环境变量事实。
-- 已有文件不覆盖；未登记组件但目标文件已存在时报错，需 `--adopt`；`--dry-run` 列出将写的 dev 文件，`--check` 发现缺失时报告漂移；安装失败回滚包含这些文件。
+- 已有文件不覆盖；未登记组件但目标文件已存在时报错，需 `--adopt`；`--dry-run` 列出将写的项目级文件，`--check` 发现缺失时报告漂移；安装失败回滚包含这些文件。
+
+### 生成与安装贡献（`gen` / `setup`）
+
+- `gen.script` 安装到 `script/gen.d/<component>.sh`；`setup.script` 安装到 `script/setup.d/<component>.sh`；`gen.files` 按项目根相对路径安装。三者与 `dev` 共享同一套项目级文件安装状态：缺失创建、已有不覆盖、未登记冲突需 `--adopt`、多应用共用同一组件时内容一致复用、失败回滚、`--check` 报告缺失。
+- layout 只保留通用入口：`gen.mk` 的 `gen.components` 遍历 `script/gen.d/*.sh`（顺序为组件名排序），`tools.mk` 的 `tools.install.components` 遍历 `script/setup.d/*.sh`；脚本以项目根为参数执行，不写死 `sqlc`、`client-contract`、`migrations/` 或 `clients/packages/types` 等组件事实。
+- `sqlc`：`gen.script` 对含 `sqlc.yaml` 的 service/admin 应用执行 `go tool sqlc generate`；`dev.script` 同时提供迁移适用性判断（`migrations/` 存在）与 `go tool goose` 迁移钩子，layout 的 `migrate` 目标不再自己扫描 `migrations/`。
+- `client-contract`：独立客户端契约组件（允许 interface 层，`rule_packs = ["interface-client"]`），`gen.files` 安装 `buf.gen.client.yaml` 与 `clients/packages/types/{package.json,pnpm-lock.yaml}`，`gen.script` 按 `app/interface/*` 生成 TS/OpenAPI，`setup.script` 安装 pnpm 依赖，`tools` 声明 mise 的 `protoc-gen-openapi`。规则正文仍归 `interface-client` 能力规则包（“能力包”仅指规则包，不承载文件/工具）。
+- 迁移适用性与 DSN/本地依赖准备由组件钩子声明；`deploy.sh` 只做通用调度，不再硬编码 `migrations/`、`goose` 或 `_DATABASE_DSN`。
 
 
 ## `app component list`
@@ -62,7 +73,7 @@ internal/component/catalog/postgres/
 
 - 依赖按 DAG 自动解析；`sqlc` 自动带 `postgres`；循环依赖报错。
 - 组件名在单个 app 内唯一；v1 只支持内置组件，外部组件安装与 `--replace` 留待外部组件协议启用后实现。
-- 层限制：`postgres` / `sqlc` / `rocketmq` 只允许 service / admin；`grpc-client` 只允许 interface；`redis`、`logging`、`tracing`、`auth` 在 service / admin / interface 都可以。`admin` 与 `service` 允许相同组件且安装到 `app/admin/<name>`。装配缝可声明 `layers`，只在本层安装；未声明表示组件允许的所有层。违反时报错。
+- 层限制：`postgres` / `sqlc` / `rocketmq` 只允许 service / admin；`grpc-client` / `client-contract` 只允许 interface；`redis`、`logging`、`tracing`、`auth` 在 service / admin / interface 都可以。`admin` 与 `service` 允许相同组件且安装到 `app/admin/<name>`。装配缝可声明 `layers`，只在本层安装；未声明表示组件允许的所有层。违反时报错。
 
 ### 安装状态
 
@@ -81,7 +92,7 @@ internal/component/catalog/postgres/
 
 ### 安装内容
 
-- 按组件清单写叶子文件、`conf_<component>.proto`、共享 `conf.proto` 的 import 与字段（含首个数据组件按需创建 `Data` 消息）、`config.yaml` 的 data / clients / 组件配置段、`data.go` 装配项、`wire.go` / `main.go` / server 中间件链与构造器参数（含 `newApp` 的 `app-params` / `app-servers`）、`server.ProviderSet`、`go.mod`（require 与 tool） / `mise.toml`，以及组件声明的项目级 `deploy/compose/dev/<component>.{yml,env,sh}`。
+- 按组件清单写叶子文件、`conf_<component>.proto`、共享 `conf.proto` 的 import 与字段（含首个数据组件按需创建 `Data` 消息）、`config.yaml` 的 data / clients / 组件配置段、`data.go` 装配项、`wire.go` / `main.go` / server 中间件链与构造器参数（含 `newApp` 的 `app-params` / `app-servers`）、`server.ProviderSet`、`go.mod`（require 与 tool） / `mise.toml`，以及组件声明的项目级 `deploy/compose/dev/<component>.{yml,env,sh}`、`script/gen.d/<component>.sh`、`script/setup.d/<component>.sh` 与 `gen.files`。
 - `redis` 启动探测失败时释放客户端并显式忽略关闭错误（`_ = client.Close()`），避免生成项目启用 errcheck 时告警；探测成功返回客户端交由 `Data.Close` 关闭。
 - `grpc-client` 只安装 Clients 壳与接缝：`conf_grpc_client.proto` 的空 `Clients` 消息、`Bootstrap` 字段 3、`configs/config.yaml` 的 `clients: {}` 根（内联空映射，YAML null 会让 required 的 `Clients` 校验失败）、`data.go` 的 `data-downstreams` 标记与 `clientsCfg *conf.Clients` 参数、`data-init` 处的 `_ = clientsCfg`（无下游时避免未使用参数告警，有下游后保留无副作用）、`wire.go` / `main.go` 接线；不装 leaf 文件、不装 `data-close`，也不手写 `clientsCfg` 的 nil 校验。它不在 `Data` 里放连接 map，也不统一关闭；强类型下游字段、适配器、连接与 endpoint 由 `gen data --downstream` 生成。
 
@@ -144,6 +155,6 @@ v1 不启用外部组件安装：不暴露 `--from`，只读内置组件目录�
 1. 受信来源：allowlist，或签名 commit/tag + 钉死 commit。
 2. 安装到 staging，强制 diff 审查，显式 `--apply` 才写项目。
 3. 禁止 hooks 与外部生成器；只允许清单、模板、依赖与装配缝声明。
-4. 路径逃逸校验：只允许 app 目录、`deploy/docker/<app>.Dockerfile`、`deploy/compose/services/<app>.yml`、`deploy/compose/dev/<component>.*` 与声明的 modules/tools 结构化修改（外部组件启用后生效）。
+4. 路径逃逸校验：只允许 app 目录、`deploy/docker/<app>.Dockerfile`、`deploy/compose/services/<app>.yml`、`deploy/compose/dev/<component>.*`、`script/gen.d/<component>.sh`、`script/setup.d/<component>.sh`、声明且不逃逸的 `gen.files` 目标与 modules/tools 结构化修改（外部组件启用后生效）。
 
 沙箱/签名只解决来源与安装进程隔离，不能证明生成的 Go 代码安全；真正的闸门是 allowlist + diff 审查 + 代码 review。

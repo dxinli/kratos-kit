@@ -48,6 +48,8 @@ func (r *run) printPlan(changes *changes, manifests []component.Manifest) error 
 				if err := printSeamDetails(out, manifest, entry); err != nil {
 					return err
 				}
+			case changeRegister:
+				_, _ = fmt.Fprintln(out, "  register component")
 			case changeDep:
 				label := entry.Dep.Kind
 				if entry.Dep.Kind == "go.mod" && entry.Dep.Directive == "tool" {

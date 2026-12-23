@@ -60,7 +60,7 @@ func (f *fakeCatalog) Manifest(name string) (Manifest, error) {
 func TestEmbeddedCatalogListsV1Components(t *testing.T) {
 	catalog := EmbeddedCatalog{}
 	got := catalog.Components()
-	want := []string{"auth", "grpc-client", "logging", "postgres", "redis", "rocketmq", "sqlc", "tracing"}
+	want := []string{"auth", "client-contract", "grpc-client", "logging", "postgres", "redis", "rocketmq", "sqlc", "tracing"}
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("components = %v, want %v", got, want)
 	}
@@ -91,14 +91,15 @@ func TestEmbeddedCatalogManifestsAreValid(t *testing.T) {
 		rulePacks  []string
 		fieldCount int
 	}{
-		"postgres":    {"data", []string{"service", "admin"}, nil, "", []string{"service-data"}, 1},
-		"sqlc":        {"codegen", []string{"service", "admin"}, []string{"postgres"}, "data", []string{"service-data"}, 0},
-		"redis":       {"data", []string{"service", "admin", "interface"}, nil, "", []string{"service-data"}, 1},
-		"rocketmq":    {"data", []string{"service", "admin"}, nil, "", []string{"messaging"}, 1},
-		"grpc-client": {"client", []string{"interface"}, nil, "", []string{"interface-client"}, 1},
-		"auth":        {"contrib", []string{"service", "admin", "interface"}, nil, "", nil, 1},
-		"logging":     {"contrib", []string{"service", "admin", "interface"}, nil, "", nil, 0},
-		"tracing":     {"contrib", []string{"service", "admin", "interface"}, nil, "", nil, 1},
+		"postgres":        {"data", []string{"service", "admin"}, nil, "", []string{"service-data"}, 1},
+		"sqlc":            {"codegen", []string{"service", "admin"}, []string{"postgres"}, "data", []string{"service-data"}, 0},
+		"redis":           {"data", []string{"service", "admin", "interface"}, nil, "", []string{"service-data"}, 1},
+		"rocketmq":        {"data", []string{"service", "admin"}, nil, "", []string{"messaging"}, 1},
+		"grpc-client":     {"client", []string{"interface"}, nil, "", []string{"interface-client"}, 1},
+		"client-contract": {"client", []string{"interface"}, nil, "", []string{"interface-client"}, 0},
+		"auth":            {"contrib", []string{"service", "admin", "interface"}, nil, "", nil, 1},
+		"logging":         {"contrib", []string{"service", "admin", "interface"}, nil, "", nil, 0},
+		"tracing":         {"contrib", []string{"service", "admin", "interface"}, nil, "", nil, 1},
 	}
 	for name, expect := range want {
 		m, err := catalog.Manifest(name)
@@ -269,6 +270,51 @@ func TestEmbeddedCatalogDevAssets(t *testing.T) {
 			}
 			if _, err := fs.Stat(fsys, src); err != nil {
 				t.Errorf("%s dev template %s missing: %v", name, src, err)
+			}
+		}
+	}
+}
+
+// TestEmbeddedCatalogGenAndSetupAssets proves generation and setup
+// contributions are declared and shipped by their components.
+func TestEmbeddedCatalogGenAndSetupAssets(t *testing.T) {
+	catalog := EmbeddedCatalog{}
+	want := map[string]struct {
+		genScript, setupScript bool
+		genFiles               int
+	}{
+		"sqlc":            {true, false, 0},
+		"client-contract": {true, true, 3},
+	}
+	for name, expect := range want {
+		m, err := catalog.Manifest(name)
+		if err != nil {
+			t.Fatalf("manifest %s: %v", name, err)
+		}
+		if got := (m.Gen.Script != ""); got != expect.genScript {
+			t.Errorf("%s gen script = %v, want %v", name, got, expect.genScript)
+		}
+		if got := (m.Setup.Script != ""); got != expect.setupScript {
+			t.Errorf("%s setup script = %v, want %v", name, got, expect.setupScript)
+		}
+		if len(m.Gen.Files) != expect.genFiles {
+			t.Errorf("%s gen files = %d, want %d", name, len(m.Gen.Files), expect.genFiles)
+		}
+		fsys, err := catalog.Open(name)
+		if err != nil {
+			t.Fatalf("open %s: %v", name, err)
+		}
+		for _, src := range []string{m.Gen.Script, m.Setup.Script} {
+			if src == "" {
+				continue
+			}
+			if _, err := fs.Stat(fsys, src); err != nil {
+				t.Errorf("%s template %s missing: %v", name, src, err)
+			}
+		}
+		for _, file := range m.Gen.Files {
+			if _, err := fs.Stat(fsys, file.Src); err != nil {
+				t.Errorf("%s gen file template %s missing: %v", name, file.Src, err)
 			}
 		}
 	}

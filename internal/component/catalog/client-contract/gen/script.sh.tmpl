@@ -1,0 +1,23 @@
+# shellcheck shell=bash
+# client-contract 组件生成钩子：按接入层应用生成 TS 类型与 OpenAPI。
+
+root="${1:?root required}"
+cd "$root" || exit 1
+paths=()
+for d in app/interface/*/; do
+  [ -d "$d" ] || continue
+  name="${d%/}"
+  name="${name##*/}"
+  paths+=(--path "api/$name/v1")
+done
+if [ "${#paths[@]}" -eq 0 ]; then
+  echo "===========> buf generate (client): no interface apps, skipped"
+  exit 0
+fi
+if [ ! -f buf.gen.client.yaml ]; then
+  echo "client-contract: buf.gen.client.yaml is missing" >&2
+  exit 1
+fi
+export PATH="$root/clients/packages/types/node_modules/.bin:$PATH"
+echo "===========> buf generate (client)"
+buf generate --template buf.gen.client.yaml "${paths[@]}"

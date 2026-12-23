@@ -27,3 +27,6 @@ seams = []
 
 [dev]
 script = "dev/script.sh.tmpl"
+
+[gen]
+script = "gen/script.sh.tmpl"

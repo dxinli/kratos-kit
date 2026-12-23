@@ -109,3 +109,42 @@ func writeDevScript(t *testing.T, root, name, src string) {
 		t.Fatal(err)
 	}
 }
+
+func TestDeployMigrateSkipsAppWithoutApplicableHook(t *testing.T) {
+	repo, err := filepath.Abs(filepath.Join("..", ".."))
+	if err != nil {
+		t.Fatal(err)
+	}
+	script := filepath.Join(repo, "layout", "script", "deploy.sh")
+	root := t.TempDir()
+	if err := os.WriteFile(filepath.Join(root, "go.mod"), []byte("module example.com/testproj\n\ngo 1.27\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	appDir := filepath.Join(root, "app", "service", "svc")
+	if err := os.MkdirAll(appDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	writeDevScript(t, root, "postgres", "dev/script.sh.tmpl")
+	writeDevScript(t, root, "sqlc", "dev/script.sh.tmpl")
+
+	logPath := filepath.Join(t.TempDir(), "calls.log")
+	cmd := exec.Command("bash", script, "migrate", "svc")
+	cmd.Env = append(os.Environ(),
+		"ROOT_DIR="+root,
+		"APP_DIR="+appDir,
+		"COMPOSE=true",
+		"GOOSE=true",
+		"ENV_FILE="+filepath.Join(root, ".env.dev"),
+		"FAKE_LOG="+logPath,
+	)
+	out, err := cmd.CombinedOutput()
+	if err != nil {
+		t.Fatalf("deploy.sh migrate without migrations failed: %v\n%s", err, out)
+	}
+	if !strings.Contains(string(out), "no applicable migrations") {
+		t.Errorf("output lacks skip notice:\n%s", out)
+	}
+	if _, err := os.Stat(logPath); !os.IsNotExist(err) {
+		t.Errorf("migrate ran hooks for an app without applicable migrations: %v", err)
+	}
+}

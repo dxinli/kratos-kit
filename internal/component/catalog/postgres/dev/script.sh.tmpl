@@ -1,5 +1,9 @@
 # shellcheck shell=bash
-# postgres 组件提供的本地开发钩子：DSN 派生与本地数据库准备。
+# postgres 组件提供的本地开发钩子：DSN 派生、环境变量与本地数据库准备。
+
+kratos_dev_postgres_dsn_var() {
+  printf '%s_DATABASE_DSN' "$(app_env_prefix "$1")"
+}
 
 kratos_dev_postgres_dsn() {
   local app="$1" dir="$2" var
@@ -9,7 +13,7 @@ kratos_dev_postgres_dsn() {
     "$root"/app/service/*|"$root"/app/admin/*) ;;
     *) return 0 ;;
   esac
-  var="$(app_env_prefix "$app")_DATABASE_DSN"
+  var="$(kratos_dev_postgres_dsn_var "$app")"
   if [ -n "${!var:-}" ]; then
     printf '%s' "${!var}"
     return 0
@@ -21,6 +25,20 @@ kratos_dev_postgres_dsn() {
 }
 KRATOS_DSN_HOOKS+=("kratos_dev_postgres_dsn")
 
+kratos_dev_postgres_env() {
+  local app="$1" dir="$2" dsn
+  case "$dir" in
+    "$root"/app/service/*|"$root"/app/admin/*) ;;
+    *) return 0 ;;
+  esac
+  # root 由 deploy.sh 提供。
+  # shellcheck disable=SC2154
+  dsn="$(kratos_dev_postgres_dsn "$app" "$dir")"
+  [ -n "$dsn" ] || return 0
+  printf '%s=%s\n' "$(kratos_dev_postgres_dsn_var "$app")" "$dsn"
+}
+KRATOS_ENV_HOOKS+=("kratos_dev_postgres_env")
+
 kratos_dev_postgres_prepare() {
   local app="$1" dir="$2" compose="${3:-}" var db exists dsn
   local -a compose_cmd
@@ -28,7 +46,9 @@ kratos_dev_postgres_prepare() {
     "$root"/app/service/*|"$root"/app/admin/*) ;;
     *) return 0 ;;
   esac
-  var="$(app_env_prefix "$app")_DATABASE_DSN"
+  var="$(kratos_dev_postgres_dsn_var "$app")"
+  # root 由 deploy.sh 提供。
+  # shellcheck disable=SC2154
   if [ -n "${!var:-}" ]; then
     return 0
   fi

@@ -28,7 +28,7 @@
 - 项目骨架默认来自 kratos-kit 仓库内的内建 layout；外部 `--layout` 可选覆盖。
 - v1 不支持 `app component remove`、项目级模板覆盖、外部组件安装（不暴露 `--from`）。
 - 不维护组件版本清单；依赖与工具版本以 `go.mod` / `mise.toml` 为准。
-- 应用骨架模板、组件目录、preset 与能力规则包内嵌在 kratos-kit；layout 只保留项目骨架、通用本地开发入口与核心文档/核心规则；组件本地开发贡献（dev compose/env/脚本）由组件目录声明并随组件安装写入，preset 只选择组件。
+- 应用骨架模板、组件目录、preset 与能力规则包内嵌在 kratos-kit；layout 只保留项目骨架、通用本地开发/生成/安装钩子入口与核心文档/核心规则；组件的项目级贡献（dev compose/env/脚本、gen 模板/文件/脚本、setup 脚本）由组件目录声明并随组件安装写入，preset 只选择组件。
 
 ## 3. 命令语法
 
@@ -87,7 +87,7 @@ kratos-kit gen api <app> \
 1. `project new` 缺省使用内建 layout、显式 `--layout` 使用外部 layout，生成项目骨架：`api/`、`app/`、`deploy/compose/services/` 为空；`tools/kratos-kit/templates/` 不存在；layout 自带的 `kratos-kit.toml` 不复制；写出的元数据含 project 与 layout（内建为 `layout = "builtin"`，无 ref/commit）。
 2. `app new <name> --service` / `--admin` / `--interface` 生成核心骨架、conf/config、Compose 片段、Dockerfile、最小 `data.go`、本单元编译产物与元数据条目；`admin` 除目录 `app/admin/<name>` 与元数据 `layer = "admin"` 外与 service 一致（同 gRPC 端口、同文件集合与内容路径替换）；`conf.proto` 不含 Data 消息或 Data 字段；在生成项目里 `go build ./...` 通过。
 3. `project init` 在已有 layout 项目写出元数据；`app list` 能列出应用；`app list --check` 在目录缺失或组件缺文件时非零退出。
-4. `app component add <app> postgres sqlc`：自动带 postgres；生成 `conf_postgres.proto`、`internal/data/postgres.go`、`Data.Database`、`data.database`、`sqlc.yaml`、单文件 goose 迁移 `migrations/00001_init.sql`、`internal/data/queries/`、`deploy/compose/dev/postgres.{yml,env,sh}` 与 `deploy/compose/dev/sqlc.sh`；`go.mod` 增加 sqlc 与 goose 的 `require` 以及两条 `tool` 指令，不写 `mise.toml`；`go build ./...` 通过；重复执行幂等；元数据记录组件。
+4. `app component add <app> postgres sqlc`：自动带 postgres；生成 `conf_postgres.proto`、`internal/data/postgres.go`、`Data.Database`、`data.database`、`sqlc.yaml`、单文件 goose 迁移 `migrations/00001_init.sql`、`internal/data/queries/`、`deploy/compose/dev/postgres.{yml,env,sh}`、`deploy/compose/dev/sqlc.sh` 与 `script/gen.d/sqlc.sh`；`go.mod` 增加 sqlc 与 goose 的 `require` 以及两条 `tool` 指令，不写 `mise.toml`；`go build ./...` 通过；重复执行幂等；元数据记录组件。
 5. 组件层限制：interface 加 postgres、service 加 grpc-client 报错；`sqlc` 自动解析 `postgres`；循环依赖报错。
 6. `gen data <app> --all`：不修改 conf/config；生成 `biz/repo.go`、`internal/data/<table>.go`、queries、ProviderSet 条目；跑 wire 后可编译。
 7. `gen proto <app> --all`：为缺失的 Repo 生成标准 CRUD proto；只写源码，不跑 buf，不产生 `*.pb.go`；已有对应 proto service 的 Repo 跳过；重复执行幂等。
@@ -105,3 +105,4 @@ kratos-kit gen api <app> \
 19. `docs render` 默认不覆盖已有文档，`--force` 才覆盖受管渲染输出；`app new` / `component add` / `gen *` 不触碰 `docs/`；消费者自写文档不影响任何 kit 命令；`docs check --adr` 只检查带 frontmatter 的 ADR 并跳过自由格式文档。
 20. `skills install` 支持 global/workspace 与 claude/agents 目标，只更新清单内 kit 资产；skill 流程通过非交互 JSON 命令完成访谈→ADR→blueprint→dry-run→生成→校验，不直接写元数据或生成结构。
 21. 旧 `schema = 1` 项目（无 preset、外部 `--layout`）升级 kit 后所有既有命令与元数据解析不变；显式 `docs render --preset` 才记录 preset 来源并渲染文档。
+22. `app component add <interface-app> client-contract`：写入 `buf.gen.client.yaml`、`clients/packages/types/package.json`、`pnpm-lock.yaml`、`script/gen.d/client-contract.sh`、`script/setup.d/client-contract.sh` 与 `mise.toml` 的 `protoc-gen-openapi` 工具；`make gen` 的组件阶段按 `app/interface/*` 生成 TS/OpenAPI；layout 不含 `buf.gen.client.yaml`、`clients/packages/types`、`mise.toml` 客户端生成器、sqlc/goose 生成命令或 `migrations/` 发现逻辑；compose/env/gen/setup 贡献均由组件安装生成。

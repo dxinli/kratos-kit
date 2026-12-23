@@ -568,3 +568,39 @@ script = "dev/script.sh.tmpl"
 		}
 	}
 }
+
+func TestParseManifestGenAndSetupContributions(t *testing.T) {
+	data := validManifest("client-contract") + `[gen]
+script = "gen/script.sh.tmpl"
+files = [
+  { src = "files/buf.gen.client.yaml.tmpl", dst = "buf.gen.client.yaml" },
+  { src = "files/clients/types/package.json.tmpl", dst = "clients/packages/types/package.json" },
+]
+
+[setup]
+script = "setup/script.sh.tmpl"
+`
+	m, err := ParseManifest([]byte(data))
+	if err != nil {
+		t.Fatalf("parse manifest: %v", err)
+	}
+	if m.Gen.Script != "gen/script.sh.tmpl" || len(m.Gen.Files) != 2 || m.Setup.Script != "setup/script.sh.tmpl" {
+		t.Errorf("gen/setup = %+v / %+v", m.Gen, m.Setup)
+	}
+	if err := m.Validate("client-contract"); err != nil {
+		t.Fatalf("validate manifest: %v", err)
+	}
+	for _, bad := range []string{
+		`[gen]` + "\n" + `files = [{ src = "a", dst = "../escape" }]`,
+		`[gen]` + "\n" + `script = "/abs.sh"`,
+		`[setup]` + "\n" + `script = "../escape.sh"`,
+	} {
+		badManifest, err := ParseManifest([]byte(validManifest("client-contract") + bad))
+		if err != nil {
+			t.Fatalf("parse bad gen/setup manifest: %v", err)
+		}
+		if err := badManifest.Validate("client-contract"); err == nil {
+			t.Errorf("manifest with bad gen/setup path %q validated", bad)
+		}
+	}
+}

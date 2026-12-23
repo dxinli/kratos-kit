@@ -42,6 +42,30 @@ func TestLayoutDevInfrastructureIsGeneric(t *testing.T) {
 			t.Errorf("layout deploy.sh contains component-specific content %q", forbidden)
 		}
 	}
+	for _, rel := range []string{
+		"layout/buf.gen.client.yaml",
+		"layout/clients/packages/types/package.json",
+		"layout/clients/packages/types/pnpm-lock.yaml",
+	} {
+		if _, err := os.Stat(filepath.Join(repo, rel)); !os.IsNotExist(err) {
+			t.Errorf("layout still ships client contract asset %s", rel)
+		}
+	}
+	for rel, forbidden := range map[string][]string{
+		"layout/script/make-rules/gen.mk":    {"sqlc", "goose", "buf.gen.client", "clients/packages/types"},
+		"layout/script/make-rules/tools.mk":  {"pnpm", "clients/packages/types", "protoc-gen-es"},
+		"layout/script/make-rules/deploy.mk": {"MIGRATING_APPS", "migrations/"},
+		"layout/Makefile":                    {"sqlc", "Node/pnpm"},
+		"layout/.github/workflows/ci.yml":    {"pnpm/action-setup", "setup-node", "clients/packages/types"},
+		"layout/mise.toml":                   {"protoc-gen-openapi"},
+	} {
+		text := readFile(t, filepath.Join(repo, rel))
+		for _, needle := range forbidden {
+			if strings.Contains(text, needle) {
+				t.Errorf("%s contains component-specific content %q", rel, needle)
+			}
+		}
+	}
 }
 
 func TestDeployLoadsComponentEnvWithProjectAndShellPrecedence(t *testing.T) {

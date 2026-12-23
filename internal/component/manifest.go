@@ -97,6 +97,20 @@ type Dev struct {
 	Script  string `toml:"script"`
 }
 
+// Gen declares component-owned generation contributions: an optional hook
+// script installed to script/gen.d/<name>.sh and optional project-root files
+// (for example a buf generation template or client package manifest).
+type Gen struct {
+	Script string `toml:"script"`
+	Files  []File `toml:"files"`
+}
+
+// Setup declares an optional component setup hook installed to
+// script/setup.d/<name>.sh and run by `make setup` / `make tools.install`.
+type Setup struct {
+	Script string `toml:"script"`
+}
+
 // Manifest is the parsed component.toml of one component. Fields with
 // no v1 content are empty; validation reports them missing only where the
 // spec requires presence (name, category, layers, description, paths).
@@ -121,7 +135,9 @@ type Manifest struct {
 	ProtoFiles  []ProtoFile  `toml:"proto_files"`
 	ProtoFields []ProtoField `toml:"proto_fields"`
 	Seams       []Seam
-	Dev         Dev `toml:"dev"`
+	Dev         Dev   `toml:"dev"`
+	Gen         Gen   `toml:"gen"`
+	Setup       Setup `toml:"setup"`
 }
 
 // ParseManifest parses component.toml content and enforces the format
@@ -150,6 +166,7 @@ func ParseManifest(data []byte) (Manifest, error) {
 	m.ProtoFiles = normalizeNil(m.ProtoFiles)
 	m.ProtoFields = normalizeNil(m.ProtoFields)
 	m.Seams = normalizeNil(m.Seams)
+	m.Gen.Files = normalizeNil(m.Gen.Files)
 	m.Modules = normalizeNil(m.Modules)
 	for i := range m.Modules {
 		m.Modules[i].Tools = normalizeNil(m.Modules[i].Tools)
@@ -215,7 +232,37 @@ func (m Manifest) validateShape() error {
 	if err := m.validateDevPaths(); err != nil {
 		return err
 	}
+	if err := m.validateGenAndSetup(); err != nil {
+		return err
+	}
 	return m.validateProtoFields()
+}
+
+// validateGenAndSetup checks the optional generation and setup contributions.
+func (m Manifest) validateGenAndSetup() error {
+	for _, entry := range []struct {
+		what string
+		path string
+	}{
+		{"gen script template", m.Gen.Script},
+		{"setup script template", m.Setup.Script},
+	} {
+		if entry.path == "" {
+			continue
+		}
+		if err := checkRelativePath(m.Name, entry.what, entry.path); err != nil {
+			return err
+		}
+	}
+	for _, file := range m.Gen.Files {
+		if strings.TrimSpace(file.Src) == "" {
+			return fmt.Errorf("component %q gen file has no src", m.Name)
+		}
+		if err := checkRelativePath(m.Name, "gen file dst", file.Dst); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // validateDevPaths checks the optional dev contribution template paths.

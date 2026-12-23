@@ -59,7 +59,7 @@
 
 - Dockerfile：`deploy/docker/<name>.Dockerfile`，多阶段；构建阶段用 `golang:<go.mod 的 go 指令主次版本>`，`CGO_ENABLED=0 go build -trimpath -ldflags "-s -w" -o /out/<name> ./app/<layer>/<name>/cmd`；运行阶段 `alpine:3.20` + `ca-certificates`，service / admin 放 `grpc-health-probe` 及其下载依赖，interface 装 `curl`；非 root；`EXPOSE` 端口。
 - Compose 片段：镜像 `<image-prefix>/<name>:dev`，service / admin 用 `<grpc-port>`，interface 用 `<http-port>`，`restart: unless-stopped`，healthcheck 与现有 layout 一致；增加 `build: { context: ../../.., dockerfile: deploy/docker/<name>.Dockerfile }`。
-- 编译产物用项目级 `buf.gen.config.yaml` / `buf.gen.yaml` 加 `--path` 生成，不引入 app 专用 buf 模板；`app new` 不更新 buf 配置。interface 的 TS/OpenAPI 由 layout 的 `buf.gen.client.yaml` 按 `app/interface/*` 生成。
+- 编译产物用项目级 `buf.gen.config.yaml` / `buf.gen.yaml` 加 `--path` 生成，不引入 app 专用 buf 模板；`app new` 不更新 buf 配置。interface 的 TS/OpenAPI 由 `client-contract` 组件安装的客户端契约模板与生成钩子按 `app/interface/*` 生成；`app new` 不安装该组件。
 
 ### 执行与输出
 
@@ -75,7 +75,7 @@
 - `--check`：只读，检查登记表 ↔ 文件系统的结构一致性，任一漂移非零退出：
   - 元数据里的 app 目录不存在；
   - 目录存在但元数据没有登记；
-  - 元数据里的组件缺 manifest 声明的文件、装配缝片段未应用，或项目级 `deploy/compose/dev/<component>.*` 缺失；
+  - 元数据里的组件缺 manifest 声明的文件、装配缝片段未应用，或项目级贡献（`deploy/compose/dev/`、`script/gen.d/`、`script/setup.d/`、`gen.files`）缺失；
   - 元数据引用了组件目录里已不存在的组件；
   - 目录里存在组件的特征文件但元数据没有登记该组件：只报告漂移并提示 `app component add <app> <component> --adopt`，不自动登记。
 - 不比较 `port` / `image` 与 `config.yaml` / Compose 片段里的值。

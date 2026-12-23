@@ -13,7 +13,7 @@ components = ["postgres", "sqlc", "rocketmq"]
 
 [profiles.interface]
 port = 8080
-components = ["redis", "grpc-client"]
+components = ["redis", "grpc-client", "client-contract"]
 
 [policies]
 "api.page.default_size" = 20

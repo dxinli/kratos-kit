@@ -35,12 +35,12 @@ flowchart LR
 | Go 工具链 | 编译、测试、依赖管理 | `go.mod` 的 `toolchain` 行 | Go 自身按 `go.mod` 选择；CI 用 setup-go 读 `go.mod` |
 | Go 工具 | 装配生成、proto 生成以及已安装组件提供的工具 | `go.mod` 的 `tool` 指令（及其 `require` 版本） | 经 `go tool <name>` 调用（约束见 `engineering.md` TOOL-02） |
 | `mise` | 生成器与 linter 等非 Go 工具 | `mise.toml` | mise 由用户安装并在 `PATH` 中；根上下文 Make 把 mise 的 PATH 拼入 |
-| Node / `pnpm` | `clients/packages/types` 的 TS 依赖与 TS 生成器 | `clients/packages/types/package.json` + `pnpm-lock.yaml` | `make setup` 安装依赖；生成时从 `node_modules/.bin` 入 PATH |
+| Node / `pnpm` | 客户端契约组件安装的 TS 依赖与生成器 | 组件安装的 `package.json` + `pnpm-lock.yaml` | 组件 setup 钩子在 `make setup` 安装依赖，生成钩子把 `node_modules/.bin` 纳入 PATH |
 | Docker Compose | 本地依赖服务、集成测试与迁移 | 通用入口 `deploy/compose/docker-compose.dev.yml` 与组件安装生成的 `deploy/compose/dev/*` | `make up` / `down` / `migrate` / `test-integration`；环境文件由 `.env.<env>` 与组件默认值组合 |
 
 ### 2.2 安装与环境初始化
 
-`make setup` 是本地工具链的唯一安装入口，幂等：先 `tools.install`（`go mod download`、`mise install`、`pnpm --dir clients/packages/types install --frozen-lockfile`），再 `deploy.env.init` 从 `.env.example` 生成 `.env.dev`（已存在不覆盖）。组件安装会在 `deploy/compose/dev/` 写入组件的本地服务片段、默认环境变量与迁移/DSN 钩子；前置 Go、mise、Node、pnpm 由用户安装并在 `PATH` 中；CI 复用 `make tools.install`。
+`make setup` 是本地工具链的唯一安装入口，幂等：先 `tools.install`（`go mod download`、`mise install`、组件 setup 钩子安装组件依赖），再 `deploy.env.init` 从 `.env.example` 生成 `.env.dev`（已存在不覆盖）。组件安装会在 `deploy/compose/dev/`、`script/gen.d/`、`script/setup.d/` 与项目根 `gen.files` 写入组件自有贡献；前置 Go、mise 及组件 setup 钩子所需工具由用户安装并在 `PATH` 中；CI 复用 `make tools.install`。
 
 ### 2.3 实际应用与典型开发流程
 
@@ -51,9 +51,9 @@ flowchart LR
 {{end}}
 - **初始化与现状**：`kratos-kit project new` 生成工程骨架与元数据，`project init` 为已有项目补写元数据；`app list [--json|--check]`、`app component list [<app>]` 查看现状。
 - **新增应用与组件**：命令顺序与约束见 `coding.md` §1.6。
-- **生成与日常检查**：`make gen` 执行 proto/配置、TS/OpenAPI、组件生成器与 wire 生成流程；构建、测试、集成测试、lint、兼容性检查等目标以 `make help` 为准。应用目录的 `Makefile` include `Makefile.svc`，提供单服务目标。
+- **生成与日常检查**：`make gen` 执行 proto/配置、组件生成钩子（含客户端契约组件提供的 TS/OpenAPI 生成）与 wire 生成流程；构建、测试、集成测试、lint、兼容性检查等目标以 `make help` 为准。应用目录的 `Makefile` include `Makefile.svc`，提供单服务目标。
 - **文档更新**：受管文档只在项目创建与显式执行 `kratos-kit docs render` 时渲染；默认不覆盖已有文件，`--force` 才覆盖受管输出；`app new`、`app component add` 与 `gen *` 不修改 `docs/`。
-- **本地运行与迁移**：`make up` 启动本地依赖服务；`make migrate` 对全部有 `migrations/` 的领域服务执行迁移，单服务在应用目录运行。
+- **本地运行与迁移**：`make up` 启动组件提供的本地依赖服务；`make migrate` 对组件迁移钩子适用的应用执行迁移，单服务在应用目录运行。
 
 完整命令以根 `Makefile` 的 `make help`、各脚本与 `kratos-kit <command> --help` 为准。
 

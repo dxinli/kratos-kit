@@ -1,0 +1,13 @@
+# shellcheck shell=bash
+# sqlc 组件生成钩子：对已安装 sqlc 的服务执行 sqlc generate。
+
+root="${1:?root required}"
+go_cmd="${GO:-go}"
+read -r -a go_arr <<< "$go_cmd"
+for d in "$root"/app/service/* "$root"/app/admin/*; do
+  [ -d "$d" ] || continue
+  if [ -f "$d/sqlc.yaml" ]; then
+    echo "===========> sqlc generate ${d#"$root"/}"
+    (cd "$d" && "${go_arr[@]}" tool sqlc generate)
+  fi
+done

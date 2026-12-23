@@ -11,8 +11,10 @@ shift
 
 # 组件钩子注册表；由 deploy/compose/dev/*.sh 追加。
 KRATOS_DSN_HOOKS=()
+KRATOS_ENV_HOOKS=()
 KRATOS_PREPARE_HOOKS=()
 KRATOS_MIGRATE_HOOKS=()
+KRATOS_MIGRATE_APPLIES_HOOKS=()
 
 # 加载 .env.<env>；已存在的环境变量优先（shell / 命令行）。
 load_env_file() {
@@ -70,11 +72,38 @@ app_env_prefix() {
   printf '%s' "$1" | tr '[:lower:]' '[:upper:]' | sed 's/[^A-Z0-9]/_/g; s/_*$//'
 }
 
-app_dsn_var() {
-  printf '%s_DATABASE_DSN' "$(app_env_prefix "$1")"
+# 组件的环境变量钩子：每个已安装数据组件为 app 生成 KEY=VALUE 行。
+app_env_args() {
+  local app="$1" dir="$2" hook line
+  case "$dir" in
+    "$root"/app/service/*|"$root"/app/admin/*) ;;
+    *) return 0 ;;
+  esac
+  if [ "${#KRATOS_ENV_HOOKS[@]}" -eq 0 ]; then
+    return 0
+  fi
+  for hook in "${KRATOS_ENV_HOOKS[@]}"; do
+    while IFS= read -r line; do
+      [ -n "$line" ] && printf '%s\n' "$line"
+    done < <("$hook" "$app" "$dir")
+  done
 }
 
-# service / admin app 的 DSN 由已安装组件的 DSN 钩子派生；显式 <APP>_DATABASE_DSN 由组件钩子优先处理。
+# 迁移适用性由组件钩子判断（例如组件拥有 migrations 目录约定）。
+app_migration_applies() {
+  local dir="$1" hook
+  if [ "${#KRATOS_MIGRATE_APPLIES_HOOKS[@]}" -eq 0 ]; then
+    return 1
+  fi
+  for hook in "${KRATOS_MIGRATE_APPLIES_HOOKS[@]}"; do
+    if "$hook" "$dir"; then
+      return 0
+    fi
+  done
+  return 1
+}
+
+# service / admin app 的 DSN 由已安装组件的 DSN 钩子派生。
 app_dsn() {
   local app="$1" dir="$2" hook dsn
   case "$dir" in
@@ -113,21 +142,20 @@ cmd_env_init() {
 }
 
 cmd_run() {
-  local app="${APP:?APP is required}" dir="${APP_DIR:-}" go="${GO:-go}" dsn var
+  local app="${APP:?APP is required}" dir="${APP_DIR:-}" go="${GO:-go}" line
   if [ -z "$dir" ]; then
     echo "未知 app: $app（可用：${UNITS:-}）" >&2
     exit 1
   fi
-  local -a go_cmd
+  local -a go_cmd env_args
   read -r -a go_cmd <<< "$go"
   load_project_env
-  dsn="$(app_dsn "$app" "$dir")"
+  env_args=()
+  while IFS= read -r line; do
+    [ -n "$line" ] && env_args+=("$line")
+  done < <(app_env_args "$app" "$dir")
   cd "$dir"
-  if [ -n "$dsn" ]; then
-    var="$(app_dsn_var "$app")"
-    exec env "$var=$dsn" "${go_cmd[@]}" run ./cmd -conf configs/config.yaml
-  fi
-  exec "${go_cmd[@]}" run ./cmd -conf configs/config.yaml
+  exec env "${env_args[@]}" "${go_cmd[@]}" run ./cmd -conf configs/config.yaml
 }
 
 migrate_one() {
@@ -137,9 +165,9 @@ migrate_one() {
     echo "未知 app: $app（可用：${UNITS:-}）" >&2
     exit 1
   fi
-  if [ ! -d "$dir/migrations" ]; then
-    echo "$app 没有 migrations 目录" >&2
-    exit 1
+  if ! app_migration_applies "$dir"; then
+    echo "===========> migrate $app: no applicable migrations, skipped"
+    return 0
   fi
   if [ "${#KRATOS_PREPARE_HOOKS[@]}" -gt 0 ]; then
     for hook in "${KRATOS_PREPARE_HOOKS[@]}"; do
@@ -148,7 +176,7 @@ migrate_one() {
   fi
   dsn="$(app_dsn "$app" "$dir")"
   if [ -z "$dsn" ]; then
-    echo "未找到 $app 的 DSN：请设置 $(app_dsn_var "$app")（外部库）或安装提供本地依赖的组件并运行 make setup 生成 ${ENV_FILE:-.env.<env>}" >&2
+    echo "未找到 $app 的 DSN：请设置对应组件的环境变量（外部库）或安装提供本地依赖的组件并运行 make setup 生成 ${ENV_FILE:-.env.<env>}" >&2
     exit 1
   fi
   if [ "${#KRATOS_MIGRATE_HOOKS[@]}" -eq 0 ]; then
@@ -169,7 +197,7 @@ cmd_migrate() {
     return
   fi
   local name
-  for name in ${MIGRATING_APPS:-}; do
+  for name in ${SERVICE_APPS:-}; do
     dir="$(app_dir_for "$name")"
     migrate_one "$name" "$dir" "$compose"
   done
@@ -181,8 +209,8 @@ cmd_test_integration() {
   local -a go_cmd env_args
   read -r -a go_cmd <<< "$go"
 
-  local dsn dir app
-  for app in ${MIGRATING_APPS:-}; do
+  local dir app line
+  for app in ${SERVICE_APPS:-}; do
     dir="$(app_dir_for "$app")"
     migrate_one "$app" "$dir" "$compose"
   done
@@ -195,10 +223,9 @@ cmd_test_integration() {
   env_args=()
   for app in ${SERVICE_APPS:-}; do
     dir="$(app_dir_for "$app")"
-    dsn="$(app_dsn "$app" "$dir")"
-    if [ -n "$dsn" ]; then
-      env_args+=("$(app_dsn_var "$app")=$dsn")
-    fi
+    while IFS= read -r line; do
+      [ -n "$line" ] && env_args+=("$line")
+    done < <(app_env_args "$app" "$dir")
   done
   cd "$root"
   env "${env_args[@]}" "${go_cmd[@]}" test -tags=integration ./app/... -count=1

@@ -1,0 +1,25 @@
+# client-contract — 客户端契约生成组件：按接入层契约生成 TS 类型与 OpenAPI；
+# 拥有 buf.gen.client.yaml、clients/packages/types 与 pnpm 依赖安装/生成钩子。
+schema = 1
+name = "client-contract"
+category = "client"
+layers = ["interface"]
+requires = []
+description = "Client contract generation: TS types and OpenAPI from interface API protos."
+rule_packs = ["interface-client"]
+generator = ""
+
+tools = [
+  { name = "protoc-gen-openapi", manager = "mise", spec = "go:github.com/google/gnostic/cmd/protoc-gen-openapi", default = "v0.7.1", min = "v0.7.1" },
+]
+
+[gen]
+script = "gen/script.sh.tmpl"
+files = [
+  { src = "files/buf.gen.client.yaml.tmpl", dst = "buf.gen.client.yaml" },
+  { src = "files/clients/packages/types/package.json.tmpl", dst = "clients/packages/types/package.json" },
+  { src = "files/clients/packages/types/pnpm-lock.yaml.tmpl", dst = "clients/packages/types/pnpm-lock.yaml" },
+]
+
+[setup]
+script = "setup/script.sh.tmpl"

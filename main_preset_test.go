@@ -109,7 +109,7 @@ func TestPresetListJSON(t *testing.T) {
 	wantProfiles := presetProfilesJSON{
 		Service:   presetProfileJSON{Port: 9000, Components: []string{"postgres", "sqlc", "rocketmq"}},
 		Admin:     presetProfileJSON{Port: 9000, Components: []string{"postgres", "sqlc", "rocketmq"}},
-		Interface: presetProfileJSON{Port: 8080, Components: []string{"redis", "grpc-client"}},
+		Interface: presetProfileJSON{Port: 8080, Components: []string{"redis", "grpc-client", "client-contract"}},
 	}
 	if !reflect.DeepEqual(def.Profiles, wantProfiles) {
 		t.Errorf("default profiles = %+v, want %+v", def.Profiles, wantProfiles)
@@ -218,7 +218,7 @@ func TestPresetShowDefaultJSON(t *testing.T) {
 	wantProfiles := presetProfilesJSON{
 		Service:   presetProfileJSON{Port: 9000, Components: []string{"postgres", "sqlc", "rocketmq"}},
 		Admin:     presetProfileJSON{Port: 9000, Components: []string{"postgres", "sqlc", "rocketmq"}},
-		Interface: presetProfileJSON{Port: 8080, Components: []string{"redis", "grpc-client"}},
+		Interface: presetProfileJSON{Port: 8080, Components: []string{"redis", "grpc-client", "client-contract"}},
 	}
 	if !reflect.DeepEqual(show.Profiles, wantProfiles) {
 		t.Errorf("profiles = %+v, want %+v", show.Profiles, wantProfiles)
@@ -300,7 +300,7 @@ func TestPresetShowHumanSections(t *testing.T) {
 		"postgres, sqlc, rocketmq",
 		"interface",
 		"8080",
-		"redis, grpc-client",
+		"redis, grpc-client, client-contract",
 		"Extra packs:",
 		"api-policies",
 		"Packs:",

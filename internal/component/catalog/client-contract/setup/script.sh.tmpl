@@ -1,0 +1,14 @@
+# shellcheck shell=bash
+# client-contract 组件的依赖安装钩子：安装 TS 契约包依赖。
+
+root="${1:?root required}"
+dir="$root/clients/packages/types"
+[ -f "$dir/package.json" ] || exit 0
+if command -v pnpm >/dev/null 2>&1; then
+  pnpm --dir "$dir" install --frozen-lockfile
+elif command -v corepack >/dev/null 2>&1; then
+  corepack pnpm --dir "$dir" install --frozen-lockfile
+else
+  echo "client-contract 需要 pnpm 或 corepack/Node；请先安装 Node 与 pnpm" >&2
+  exit 1
+fi

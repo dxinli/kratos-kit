@@ -135,13 +135,14 @@ type run struct {
 // installData is the template value shared by component-owned templates and
 // seam fragments.
 type installData struct {
-	Module    string
-	Name      string
-	Layer     string
-	EnvPrefix string
-	Component string
-	AppDir    string
-	ConfDir   string
+	Module      string
+	ProjectName string
+	Name        string
+	Layer       string
+	EnvPrefix   string
+	Component   string
+	AppDir      string
+	ConfDir     string
 }
 
 // newRun resolves the module and the app-relative paths shared by every
@@ -152,18 +153,23 @@ func newRun(opts Options) (*run, error) {
 		return nil, fmt.Errorf("read module: %w", err)
 	}
 	appDir := filepath.ToSlash(filepath.Join("app", opts.App.Layer, opts.App.Name))
+	projectName := opts.App.Name
+	if rec, err := meta.Load(meta.ProjectRoot(opts.ProjectRoot)); err == nil && rec.Project.Name != "" {
+		projectName = rec.Project.Name
+	}
 	r := &run{
 		opts:   opts,
 		root:   opts.ProjectRoot,
 		appDir: appDir,
 		module: module,
 		data: installData{
-			Module:    module,
-			Name:      opts.App.Name,
-			Layer:     opts.App.Layer,
-			EnvPrefix: naming.EnvPrefixFromName(opts.App.Name),
-			AppDir:    appDir,
-			ConfDir:   filepath.ToSlash(filepath.Join(appDir, "internal", "conf")),
+			Module:      module,
+			ProjectName: projectName,
+			Name:        opts.App.Name,
+			Layer:       opts.App.Layer,
+			EnvPrefix:   naming.EnvPrefixFromName(opts.App.Name),
+			AppDir:      appDir,
+			ConfDir:     filepath.ToSlash(filepath.Join(appDir, "internal", "conf")),
 		},
 	}
 	return r, nil

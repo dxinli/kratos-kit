@@ -25,7 +25,7 @@ export USAGE_OPTIONS
 .PHONY: all
 all: tidy gen format lint test build
 
-## setup: Install Go modules, mise tools and pnpm deps, and initialize local .env.dev; Go/mise/Node/pnpm must be on PATH.
+## setup: Install Go modules, mise tools and component setup hooks, and initialize local .env.dev; Go/mise must be on PATH.
 .PHONY: setup
 setup:
 	@$(MAKE) tools.install
@@ -41,7 +41,7 @@ tidy:
 format:
 	@$(MAKE) go.fmt
 
-## gen: Generate everything (proto → sqlc → wire).
+## gen: Generate everything (proto → component generators → wire).
 .PHONY: gen
 gen:
 	@$(MAKE) gen.run
@@ -92,7 +92,7 @@ buf-breaking:
 ci:
 	@$(MAKE) check.ci
 
-## migrate: Run component-provided migrations for every app that has migrations.
+## migrate: Run component-provided migrations for applicable apps.
 .PHONY: migrate
 migrate:
 	@$(MAKE) deploy.migrate

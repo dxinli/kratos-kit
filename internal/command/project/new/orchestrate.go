@@ -467,7 +467,7 @@ func componentsInstalled(root string, app meta.App, closure []string, catalog co
 				return false, nil
 			}
 		}
-		for _, rel := range install.DevPaths(manifest) {
+		for _, rel := range install.ProjectPaths(manifest) {
 			info, err := os.Stat(filepath.Join(root, filepath.FromSlash(rel)))
 			if err != nil || info.IsDir() {
 				return false, nil

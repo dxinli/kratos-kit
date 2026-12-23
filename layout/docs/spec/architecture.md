@@ -68,7 +68,7 @@ api/
         └── error_reason.proto / .pb.go  # 业务 reason enum
 ```
 
-`api` 只放 `v1` proto 与生成的 Go；TS 落 `clients/packages/types/src/gen`，OpenAPI 落 `docs/openapi/openapi.yaml`。API 契约与生成约束见 [`coding.md`](../agents/rules/coding.md) §2。
+`api` 只放 `v1` proto 与生成的 Go；安装客户端契约组件（`client-contract`）后，接入层契约生成 TS 到 `clients/packages/types/src/gen`、OpenAPI 到 `docs/openapi/openapi.yaml`。API 契约与生成约束见 [`coding.md`](../agents/rules/coding.md) §2。
 
 ## 4 请求链路与依赖
 
@@ -98,7 +98,7 @@ API 契约以 `api/<svc>/v1/*.proto` 为源，服务端、客户端、HTTP 与�
 | --- | --- | --- | --- |
 | `api/**/*.proto` | `buf.gen.yaml` | Go / gRPC / HTTP 生成代码 | `buf.yaml` 负责 lint 与 breaking |
 | `app/**/internal/conf/*.proto` | `buf.gen.config.yaml` | 启动配置 `conf*.pb.go` | 配置结构与校验 proto |
-| 接入层 `api/<svc>/v1/*.proto` | `buf.gen.client.yaml` + `--path` | `clients/packages/types/src/gen`、`docs/openapi/openapi.yaml` | 只暴露接入层契约 |
+| 接入层 `api/<svc>/v1/*.proto`（安装 `client-contract` 时） | 组件生成的模板 + `--path` | `clients/packages/types/src/gen`、`docs/openapi/openapi.yaml` | 只暴露接入层契约 |
 | 各类数据与代码生成器 | 对应配置文件 | 组件声明的生成物 | 按组件与规则文档约定 |
 | 各层 `ProviderSet` | wire | `wire_gen.go` | 注入图装配 |
 
@@ -134,9 +134,9 @@ API 契约以 `api/<svc>/v1/*.proto` 为源，服务端、客户端、HTTP 与�
 | 应用框架 | Kratos（v3 线） | 生命周期、配置、传输、中间件、错误模型 |
 | 依赖注入 | `google/wire` | 组合根与 `ProviderSet` |
 | 契约 | Protocol Buffers；buf 做 lint/breaking | proto-first，服务间 gRPC |
-| 契约生成 | `protoc-gen-go` / `-go-grpc` / `-go-http`、`protoc-gen-es`、`protoc-gen-openapi` | Go/gRPC/HTTP/TS/OpenAPI |
+| 契约生成 | 核心 `protoc-gen-go` / `-go-grpc` / `-go-http`；客户端契约组件按安装提供 `protoc-gen-es` / `protoc-gen-openapi` | Go/gRPC/HTTP/TS/OpenAPI |
 | 校验 | protovalidate + `buf.validate` CEL | 请求与启动配置的运行时校验 |
-| 前端 | TypeScript / pnpm；共享类型在 `clients/packages/types` | 端侧与共享类型，端侧框架由项目补充 |
+| 前端 | TypeScript / pnpm；安装客户端契约组件后共享类型在 `clients/packages/types` | 端侧与共享类型，端侧框架由项目补充 |
 | 构建 | 后端 `make`；TS 依赖用 pnpm | 后端目标由根 `Makefile` 编排，端侧构建由项目补充 |
 
 ### 8.2 基础边界

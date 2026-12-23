@@ -24,7 +24,11 @@ func (r *run) apply(changes *changes) error {
 	// may rewrite are the rollback authority: buf and wire rewrite compile
 	// artifacts no change entry tracks (conf.pb.go, wire_gen.go), and tidy
 	// rewrites go.sum, so a failed run restores the pre-run tree.
-	snap := snapshot.Take(r.root, []string{r.appDir, "deploy/compose/dev"}, []string{"go.mod", "go.sum", "mise.toml", meta.FileName})
+	projectFiles := []string{"go.mod", "go.sum", "mise.toml", meta.FileName}
+	for _, manifest := range r.manifests {
+		projectFiles = append(projectFiles, ProjectPaths(manifest)...)
+	}
+	snap := snapshot.Take(r.root, []string{r.appDir, "deploy/compose/dev", "script/gen.d", "script/setup.d"}, projectFiles)
 	fail := func(err error) error {
 		if restoreErr := snap.Restore(); restoreErr != nil {
 			_, _ = fmt.Fprintf(r.opts.Err, "rollback: %v\n", restoreErr)
@@ -193,7 +197,7 @@ func registeredComponents(changes *changes, manifests []component.Manifest, adop
 		return components
 	}
 	for _, entry := range changes.entries {
-		if entry.kind != changeFile && entry.kind != changeSeam && entry.kind != changeDep {
+		if entry.kind != changeFile && entry.kind != changeSeam && entry.kind != changeDep && entry.kind != changeRegister {
 			continue
 		}
 		if !hasComponent(components, entry.Component) {

@@ -15,9 +15,10 @@ import (
 type changeKind int
 
 const (
-	changeFile changeKind = iota // a component-owned leaf file
-	changeSeam                   // an assembly-seam fragment written into a target file
-	changeDep                    // a go.mod / mise.toml entry added
+	changeFile     changeKind = iota // a component-owned leaf or project file
+	changeSeam                       // an assembly-seam fragment written into a target file
+	changeDep                        // a go.mod / mise.toml entry added
+	changeRegister                   // a component registration in metadata
 )
 
 // change is one planned write of the run.
@@ -48,7 +49,7 @@ type change struct {
 func (c *changes) hasWork() bool {
 	for _, entry := range c.entries {
 		switch entry.kind {
-		case changeFile, changeSeam:
+		case changeFile, changeSeam, changeRegister:
 			return true
 		case changeDep:
 			if entry.Dep != nil && entry.Dep.Added {
@@ -101,6 +102,15 @@ func (c *changes) addProjectFile(componentName, dst string, create bool, content
 		Root:      true,
 		Create:    create,
 		Fragment:  string(content),
+	})
+}
+
+// addRegister records a component registration without file writes (for
+// example a shared project-level contribution installed into another app).
+func (c *changes) addRegister(componentName string) {
+	c.entries = append(c.entries, change{
+		kind:      changeRegister,
+		Component: componentName,
 	})
 }
 
@@ -205,6 +215,9 @@ func (r *run) readTarget(target string) (string, error) {
 //     seams only and never rewrites leaf files.
 func (r *run) buildComponentChanges(manifest component.Manifest, ch *changes) error {
 	registered := r.hasComponent(manifest.Name)
+	if !registered {
+		ch.addRegister(manifest.Name)
+	}
 	files := r.missingFiles(manifest)
 	if !registered && len(files) < len(manifest.Files) {
 		if !r.opts.Adopt {
@@ -233,9 +246,10 @@ func (r *run) buildComponentChanges(manifest component.Manifest, ch *changes) er
 		}
 	}
 
-	// Project-level dev infrastructure owned by the component: compose
-	// fragment, default env values and script hooks under deploy/compose/dev/.
-	if err := r.devChanges(manifest, fsys, ch); err != nil {
+	// Project-level contributions owned by the component: dev compose/env/
+	// hooks under deploy/compose/dev/, generation/setup hooks under
+	// script/gen.d and script/setup.d, and generation input files.
+	if err := r.projectChanges(manifest, fsys, ch); err != nil {
 		return err
 	}
 
@@ -264,16 +278,16 @@ func (r *run) buildComponentChanges(manifest component.Manifest, ch *changes) er
 	return nil
 }
 
-// devArtifact is one project-level dev file a component contributes.
-type devArtifact struct {
+// projectArtifact is one project-root file a component contributes.
+type projectArtifact struct {
 	Src string
 	Dst string
 }
 
-// DevPaths returns the project-relative dev files one component contributes.
-// It is the read-only companion of devChanges for resume and drift checks.
-func DevPaths(manifest component.Manifest) []string {
-	artifacts := devArtifacts(manifest)
+// ProjectPaths returns the project-relative files one component contributes.
+// It is the read-only companion of projectChanges for resume and drift checks.
+func ProjectPaths(manifest component.Manifest) []string {
+	artifacts := projectArtifacts(manifest)
 	out := make([]string, 0, len(artifacts))
 	for _, artifact := range artifacts {
 		out = append(out, artifact.Dst)
@@ -281,31 +295,40 @@ func DevPaths(manifest component.Manifest) []string {
 	return out
 }
 
-// devArtifacts maps the manifest's dev templates to their fixed project-root
-// destinations. The destination name is the component name, so a component
-// owns exactly one file per contribution kind.
-func devArtifacts(manifest component.Manifest) []devArtifact {
-	var out []devArtifact
+// projectArtifacts maps the manifest's dev/gen/setup contributions to their
+// fixed project-root destinations. Hook scripts are named by component so a
+// component owns exactly one file per hook kind.
+func projectArtifacts(manifest component.Manifest) []projectArtifact {
+	var out []projectArtifact
 	if manifest.Dev.Compose != "" {
-		out = append(out, devArtifact{Src: manifest.Dev.Compose, Dst: "deploy/compose/dev/" + manifest.Name + ".yml"})
+		out = append(out, projectArtifact{Src: manifest.Dev.Compose, Dst: "deploy/compose/dev/" + manifest.Name + ".yml"})
 	}
 	if manifest.Dev.Env != "" {
-		out = append(out, devArtifact{Src: manifest.Dev.Env, Dst: "deploy/compose/dev/" + manifest.Name + ".env"})
+		out = append(out, projectArtifact{Src: manifest.Dev.Env, Dst: "deploy/compose/dev/" + manifest.Name + ".env"})
 	}
 	if manifest.Dev.Script != "" {
-		out = append(out, devArtifact{Src: manifest.Dev.Script, Dst: "deploy/compose/dev/" + manifest.Name + ".sh"})
+		out = append(out, projectArtifact{Src: manifest.Dev.Script, Dst: "deploy/compose/dev/" + manifest.Name + ".sh"})
+	}
+	if manifest.Gen.Script != "" {
+		out = append(out, projectArtifact{Src: manifest.Gen.Script, Dst: "script/gen.d/" + manifest.Name + ".sh"})
+	}
+	if manifest.Setup.Script != "" {
+		out = append(out, projectArtifact{Src: manifest.Setup.Script, Dst: "script/setup.d/" + manifest.Name + ".sh"})
+	}
+	for _, file := range manifest.Gen.Files {
+		out = append(out, projectArtifact{Src: file.Src, Dst: file.Dst})
 	}
 	return out
 }
 
-// devChanges plans the component's project-level dev files under the same
+// projectChanges plans the component's project-level files under the same
 // install states as leaf files: missing files are created, existing files are
 // never overwritten, and an unregistered existing file requires --adopt
 // unless it already matches the rendered contribution (for example another
 // app in the same project installed the same shared component first).
-func (r *run) devChanges(manifest component.Manifest, fsys fs.FS, ch *changes) error {
+func (r *run) projectChanges(manifest component.Manifest, fsys fs.FS, ch *changes) error {
 	registered := r.hasComponent(manifest.Name)
-	for _, artifact := range devArtifacts(manifest) {
+	for _, artifact := range projectArtifacts(manifest) {
 		content, err := r.renderComponentFile(fsys, manifest.Name, artifact.Src)
 		if err != nil {
 			return err
@@ -320,9 +343,9 @@ func (r *run) devChanges(manifest component.Manifest, fsys fs.FS, ch *changes) e
 				continue
 			}
 			if err != nil {
-				return fmt.Errorf("read component dev file %s: %w", artifact.Dst, err)
+				return fmt.Errorf("read component project file %s: %w", artifact.Dst, err)
 			}
-			return fmt.Errorf("component %q dev file %s already exists but %s does not record it; run `kratos-kit app component add %s %s --adopt` to register the existing install", manifest.Name, artifact.Dst, meta.FileName, r.opts.App.Name, manifest.Name)
+			return fmt.Errorf("component %q project file %s already exists but %s does not record it; run `kratos-kit app component add %s %s --adopt` to register the existing install", manifest.Name, artifact.Dst, meta.FileName, r.opts.App.Name, manifest.Name)
 		}
 		ch.addProjectFile(manifest.Name, artifact.Dst, true, []byte(content))
 	}

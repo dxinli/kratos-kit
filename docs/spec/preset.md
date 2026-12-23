@@ -32,7 +32,7 @@ components = ["postgres", "sqlc", "rocketmq"]
 
 [profiles.interface]
 port = 8080
-components = ["redis", "grpc-client"]
+components = ["redis", "grpc-client", "client-contract"]
 
 [policies]                       # 可选；扁平 key/value，值仅 string / int / bool
 "api.page.default_size" = 20
@@ -66,7 +66,7 @@ responsibility = "履约与库存"     # 可选
 
 - `default`：推荐组合。
   - `profiles.service` / `profiles.admin`：`port = 9000`，`components = ["postgres", "sqlc", "rocketmq"]`。
-  - `profiles.interface`：`port = 8080`，`components = ["redis", "grpc-client"]`。
+  - `profiles.interface`：`port = 8080`，`components = ["redis", "grpc-client", "client-contract"]`。
   - `extra_packs = ["api-policies"]`。
   - `policies` 包含上例 `api.page.default_size = 20`、`api.page.max_size = 100`、`api.export.sync_max_rows = 50000`、`api.idempotency.ttl = "24h"`、`api.batch.max_items = 200`、`api.upload.temp_ttl = "24h"`。
   - `apps` 为空：默认预设不隐式命名应用，应用清单来自 blueprint；无 blueprint 时生成空骨架项目。
@@ -123,7 +123,7 @@ kratos-kit preset show <ref> [--preset-ref <ref>] [--json]
   "profiles": {
     "service": {"port": 9000, "components": ["postgres", "sqlc", "rocketmq"]},
     "admin": {"port": 9000, "components": ["postgres", "sqlc", "rocketmq"]},
-    "interface": {"port": 8080, "components": ["redis", "grpc-client"]}
+    "interface": {"port": 8080, "components": ["redis", "grpc-client", "client-contract"]}
   },
   "apps": [],
   "extra_packs": ["api-policies"],
