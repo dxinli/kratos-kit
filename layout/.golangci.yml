@@ -20,13 +20,13 @@ linters:
             - "**/pkg/**"
           deny:
             - pkg: "github.com/dxinli/layout/app"
-              desc: "pkg 只放机制，不允许依赖业务（ADR-0021 规则②）"
+              desc: "pkg 只放机制，不允许依赖业务（见 docs/agents/rules/coding.md §1.2）"
         app-must-not-import-tools:
           files:
             - "**/app/**"
           deny:
             - pkg: "github.com/dxinli/layout/tools"
-              desc: "tools 只被 go run，不允许被业务 import（ADR-0021 规则③）"
+              desc: "tools 只被 go run，不允许被业务 import（见 docs/agents/rules/coding.md §1.2）"
 formatters:
   enable:
     - gofumpt

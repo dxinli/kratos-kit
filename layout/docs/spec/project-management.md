@@ -39,11 +39,11 @@ flowchart LR
 
 ### 2.2 安装与环境初始化
 
-`make setup` 是本地工具链的唯一安装入口，幂等：先 `tools.install`（`go mod download`、`mise install`、组件 setup 钩子安装组件依赖），再 `deploy.env.init` 从 `.env.example` 生成 `.env.dev`（已存在不覆盖）。组件安装会在 `deploy/compose/dev/`、`script/gen.d/`、`script/setup.d/` 与项目根 `gen.files` 写入组件自有贡献；前置 Go、mise 及组件 setup 钩子所需工具由用户安装并在 `PATH` 中；CI 复用 `make tools.install`。
+`make setup` 是本地工具链的唯一安装入口，幂等：先 `tools.install`（`go mod download`、`mise install`、组件 setup 钩子安装组件依赖），再 `deploy.env.init` 从 `.env.example` 生成 `.env.dev`（已存在不覆盖）。组件安装会在 `deploy/compose/dev/`、`script/gen.d/`、`script/setup.d/` 与 `gen.files` 声明的项目根文件写入组件自有贡献；前置 Go、mise 及组件 setup 钩子所需工具由用户安装并在 `PATH` 中；CI 复用 `make tools.install`。
 
 ### 2.3 典型开发流程
 
-- **初始化与现状**：`kratos-kit project new` 基于内建或指定 layout 生成工程骨架与元数据，`project init` 为已有项目补写元数据；`app list [--json|--check]`、`app component list [<app>]` 查看现状。
+- **初始化与现状**：`kratos-kit project new` 生成工程骨架与元数据，`project init` 为已有项目补写元数据；`app list [--json|--check]`、`app component list [<app>]` 查看现状。
 - **新增应用与组件**：命令顺序与约束见 `coding.md` §1.6。
 - **生成与日常检查**：`make gen` 执行 proto/配置、契约与数据等组件生成器及 wire 生成流程；构建、测试、集成测试、lint、兼容性检查等目标以 `make help` 为准。应用目录的 `Makefile` include `Makefile.svc`，提供单服务目标。
 - **文档更新**：受管文档只在项目创建与显式执行 `kratos-kit docs render` 时渲染；默认不覆盖已有文件，`--force` 才覆盖受管输出；`app new`、`app component add` 与 `gen *` 不修改 `docs/`。
@@ -64,9 +64,9 @@ flowchart LR
 | `.env.example` | 本地默认值模板 | 是 | 项目维护 |
 | `.env.dev` | 本地开发环境 | 否 | `make setup` 由 `.env.example` 生成，不覆盖已有文件 |
 | `.env.ci` | CI 固定无机密配置 | 是 | 项目维护，CI 通过 `ENV=ci` 选择 |
-| `deploy/compose/dev/*.env` | 组件默认环境变量 | 由组件安装生成 | 组件目录模板；项目 `.env.<env>` 与 shell 环境变量优先 |
+| `deploy/compose/dev/*.env` | 组件默认环境变量 | 由组件安装生成 | 由组件安装写入；项目 `.env.<env>` 与 shell 环境变量优先 |
 
-`script/deploy.sh` 在 `run`、`migrate`、`test-integration` 前按“shell/命令行环境变量 > 根 `.env.<env>` > 组件默认值”加载并导出变量，不覆盖调用方已设置的环境变量；DSN 派生、本地依赖准备与迁移由已安装组件提供的钩子脚本执行。经根 `Makefile` 或应用目录 `Makefile` 启动时，应用变量在任意工作目录均可从根 `.env.<env>` 与进程环境读取。
+`script/deploy.sh` 在 `run`、`migrate`、`test-integration` 前按“shell/命令行环境变量 > 根 `.env.<env>` > 组件默认值”加载并导出变量，不覆盖调用方已设置的环境变量；DSN 派生、本地依赖准备与迁移由已安装组件提供的钩子脚本执行。经根 `Makefile` 或应用目录 `Makefile` 启动时，组件声明的变量在任意工作目录均可从根 `.env.<env>` 与进程环境读取。
 
 环境文件约束见 `engineering.md` §4；运行时配置结构与校验见 [`architecture.md`](./architecture.md) §6 与 `coding.md` §3。业务配置的版本、下发与回滚策略由项目自行定义。
 
@@ -82,12 +82,12 @@ flowchart LR
 
 ## 5 质量门禁
 
-本地与 CI 共用根 `Makefile` 的门禁入口（`make ci`、`make test-integration`）；门禁的组成、顺序与实现以根 `Makefile`、`script/make-rules/` 和 `make help` 为准，不在本文复制完整命令清单。CI 约束见 `engineering.md` §3，PR 门禁见 `engineering.md` COLLAB-03，集成测试约束见 `coding.md` TEST-02。
+本地与 CI 共用根 `Makefile` 的门禁入口（`make ci`、`make test-integration`）；门禁的组成、顺序与实现以根 `Makefile`、`script/make-rules/` 和 `make help` 为准，不在本文复制完整命令清单。CI 约束见 `engineering.md` §3，PR 门禁见 `engineering.md` COLLAB-03，测试约束见 `coding.md` §4。
 
 ## 6 文档维护
 
 文档分层、写作与变更顺序见 `docs/spec/README.md` 与 `AGENTS.md`，术语口径见 [`GLOSSARY.md`](../../GLOSSARY.md)；设计文档与约束各司其职，不在两处重复。变更时：
 
-- 架构、目录、分层、请求链路、契约生成流程、配置、数据/部署拓扑 → 更新 [`architecture.md`](./architecture.md) 与受影响的 `coding.md`。
-- 协作流程、工具与版本事实源、安装升级、环境文件、CI 门禁、生成物/元数据 → 更新本文与受影响的 `engineering.md`。
+- 架构、目录、分层、请求链路、契约生成流程、配置、数据/部署拓扑 → 更新 [`architecture.md`](./architecture.md) 与受影响的规则文档。
+- 协作流程、工具与版本事实源、安装升级、环境文件、CI 门禁、生成物/元数据 → 更新本文与受影响的规则文档。
 - 新术语或含义变化 → 更新 `GLOSSARY.md` 及引用处；难以回退的决策 → 按 `docs/agents/rules/adr.md` 写入 `docs/adr/`。

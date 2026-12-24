@@ -39,3 +39,4 @@ check.ci:
 check.ci.gen-drift:
 	@$(MAKE) gen
 	@git diff --exit-code
+	@test -z "$$(git ls-files --others --exclude-standard)"

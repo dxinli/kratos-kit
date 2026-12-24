@@ -1,5 +1,5 @@
 # 本地依赖层、集成测试与迁移；具体服务、环境变量与钩子由已安装组件提供。
-COMPOSE_FILE ?= deploy/compose/docker-compose.dev.yml
+COMPOSE_FILE ?= $(ROOT_DIR)/deploy/compose/docker-compose.dev.yml
 
 # 组件把本地服务片段与默认环境变量写到 deploy/compose/dev/；Make 只做通用合并。
 COMPOSE_DEV_DIR := $(ROOT_DIR)/deploy/compose/dev

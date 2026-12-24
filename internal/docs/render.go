@@ -233,6 +233,10 @@ func Render(input Input) ([]RenderedFile, error) {
 	}
 	model.ArchitectureDiagram = buildArchitectureDiagram(model, relApps, relFrontends, isDataComponent)
 
+	glossaryRaw, err := sources.read("GLOSSARY.md")
+	if err != nil {
+		return nil, &RenderError{Code: "core_docs_missing", Message: "read glossary source: " + err.Error(), Err: err}
+	}
 	codingRaw, err := sources.read("docs/agents/rules/coding.md")
 	if err != nil {
 		return nil, &RenderError{Code: "core_docs_missing", Message: "read core coding rules: " + err.Error(), Err: err}
@@ -259,6 +263,7 @@ func Render(input Input) ([]RenderedFile, error) {
 	if !ok {
 		adrTemplateRaw = fallbackADRTemplate
 	}
+	glossaryDoc := NormalizeContent(glossaryRaw)
 	codingDoc := NormalizeContent(codingRaw)
 	engineeringDoc := NormalizeContent(engineeringRaw)
 	adrRuleDoc := NormalizeContent(adrRuleRaw)
@@ -279,7 +284,6 @@ func Render(input Input) ([]RenderedFile, error) {
 		"docs/spec/project-management.md": "templates/project-management.md.tmpl",
 		"README.md":                       "templates/readme.md.tmpl",
 		"CLAUDE.md":                       "templates/claude.md.tmpl",
-		"GLOSSARY.md":                     "templates/glossary.md.tmpl",
 		"docs/spec/README.md":             "templates/spec-readme.md.tmpl",
 	}
 	archTemp := "templates/architecture.md.tmpl"
@@ -306,6 +310,8 @@ func Render(input Input) ([]RenderedFile, error) {
 				return nil, &RenderError{Code: "render_failed", Message: fmt.Sprintf("render rules README: %v", err), Err: err}
 			}
 			contents[rel] = body
+		case "GLOSSARY.md":
+			contents[rel] = glossaryDoc
 		case "docs/agents/rules/coding.md":
 			contents[rel] = codingDoc
 		case "docs/agents/rules/engineering.md":

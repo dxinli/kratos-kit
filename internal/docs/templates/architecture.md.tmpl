@@ -22,7 +22,7 @@
 
 ## 2 架构图
 
-架构图由应用元数据、blueprint 或预设应用声明与组件目录确定性生成；未声明的调用关系不推断，并以 Mermaid 注释标记。
+架构图由应用元数据、blueprint 或预设应用声明与已安装组件确定性生成；未声明的调用关系不推断，并以 Mermaid 注释标记。
 
 ```mermaid
 {{.ArchitectureDiagram}}
@@ -90,7 +90,7 @@
 
 - 应用单元结构与分层约束见 [`coding.md`](../agents/rules/coding.md)。
 - 契约生成流程：`api/**/*.proto` 经 `buf.gen.yaml` 生成 Go / gRPC / HTTP 代码；`app/**/internal/conf/*.proto`
-  经 `buf.gen.config.yaml` 生成启动配置；接入层契约在安装客户端契约组件后由其生成钩子产出 TS 与 OpenAPI；各层 `ProviderSet`
+  经 `buf.gen.config.yaml` 生成启动配置；接入层契约派生产物由已安装组件的生成钩子产出；各层 `ProviderSet`
   经 wire 生成 `wire_gen.go`。
 - 配置与启动：每个应用的 `internal/conf/conf.proto` 与 `configs/config.yaml` 是配置结构与默认值事实源，密钥、
   DSN 与下游地址由环境变量注入；`Bootstrap.Validate()` 在 wire 装配前完成启动校验。

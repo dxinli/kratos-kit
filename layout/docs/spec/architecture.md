@@ -4,7 +4,7 @@
 [`docs/agents/rules/coding.md`](../agents/rules/coding.md)、
 [`docs/agents/rules/engineering.md`](../agents/rules/engineering.md) 与
 [`docs/agents/rules/adr.md`](../agents/rules/adr.md)。代码、Makefile、buf 配置、proto、`go.mod`、
-`mise.toml` 是最终事实源；与本文不一致时以事实源为准并回修本文。
+`mise.toml` 与 `kratos-kit.toml` 是最终事实源；与本文不一致时以事实源为准并回修本文。
 
 **何时读**：新增应用/组件、调整模块边界、改 API 契约或生成链路、改配置/数据访问方案、排查跨层依赖与请求链路。
 **何时改**：应用类型与分层职责、目录结构、契约生成流程、配置结构、数据所有权与一致性策略、运行拓扑或技术选型变化时；同步检查受影响的 rules 与 `AGENTS.md` 路由。
