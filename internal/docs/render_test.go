@@ -155,3 +155,27 @@ func TestRenderAgentsStaticSourceAndLegacyMarkerFallback(t *testing.T) {
 		t.Errorf("static external AGENTS.md was not preserved:\n%s", agents)
 	}
 }
+
+func TestRenderGlossaryUsesLayoutSource(t *testing.T) {
+	layoutDir := t.TempDir()
+	source := "# 自定义术语\n\n## 领域服务\n\n项目自有定义。\n"
+	if err := os.WriteFile(filepath.Join(layoutDir, "GLOSSARY.md"), []byte(source), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	files, err := docs.Render(docs.Input{
+		ProjectRoot: t.TempDir(),
+		Module:      "example.com/demo",
+		Project:     meta.Project{Name: "demo"},
+		LayoutRoot:  layoutDir,
+	})
+	if err != nil {
+		t.Fatalf("Render custom glossary: %v", err)
+	}
+	glossary := renderFile(t, files, "GLOSSARY.md")
+	if !strings.Contains(glossary, "项目自有定义。") {
+		t.Errorf("GLOSSARY.md did not use the layout source:\n%s", glossary)
+	}
+	if strings.Contains(glossary, "## preset（预设）") {
+		t.Errorf("GLOSSARY.md leaked the embedded fallback instead of the layout source:\n%s", glossary)
+	}
+}

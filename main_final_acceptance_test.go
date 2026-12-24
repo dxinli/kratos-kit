@@ -54,10 +54,16 @@ func TestFinalGeneratedProjectConsistencyAndAbsence(t *testing.T) {
 		glossary := readMainFile(t, filepath.Join(target, "GLOSSARY.md"))
 		for _, heading := range []string{
 			"## preset（预设）", "## blueprint（蓝图）", "## 核心规则", "## 能力规则包",
-			"## 激活规则包", "## 消费者文档", "## 项目元数据", "## 装配缝",
+			"## 生效规则包", "## 受管文档", "## 项目元数据", "## 装配缝",
+			"## 业务拒绝", "## 传输失败",
 		} {
 			if !strings.Contains(glossary, heading) {
 				t.Errorf("rendered GLOSSARY.md lacks %q", heading)
+			}
+		}
+		for _, heading := range []string{"## 项目模板", "## 激活规则包", "## 消费者文档"} {
+			if strings.Contains(glossary, heading) {
+				t.Errorf("rendered GLOSSARY.md contains kit-side term %q", heading)
 			}
 		}
 

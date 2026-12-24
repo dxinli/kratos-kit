@@ -31,6 +31,7 @@ func TestLayoutCoreDocsArePresetAndComponentIndependent(t *testing.T) {
 		"idempotency_key", "transaction_id", "X-Request-Id", "幂等快照", "权限点", "request_id",
 		"模板与 kratos-kit 的分工", "模板、应用骨架与组件的分工", "尚未生成", "由 kratos-kit 发布版本",
 		"若安装", "如果安装", "按需", "只有安装", "只有使用", "docs/agents/rules/packs/",
+		"## 项目模板", "## 激活规则包", "## 消费者文档",
 	}
 	for _, rel := range files {
 		data, err := os.ReadFile(filepath.Join(root, filepath.FromSlash(rel)))
