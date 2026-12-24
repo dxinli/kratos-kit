@@ -36,7 +36,7 @@
 - **preset 字段**：`preset.toml` 顶层 `schema` / `name` / `description` / `extends` / `doc_template` / `extra_packs` / `profiles.{service,admin,interface}` / `policies` / `apps`；内置 `default`、`minimal`；详见 [preset.md](../spec/preset.md)。
 - **blueprint 字段**：`blueprint.toml` 顶层 `schema` / `preset` / `preset_ref` / `[policies]` / `[[app]]` / `[[frontend]]` / `[[external_system]]` / `[[data_ownership]]`；详见 [blueprint.md](../spec/blueprint.md)。
 - **元数据兼容**：不升 `schema`（保持 `1`）；`[project]` 可选 `preset`、`preset_ref`、`preset_commit`；无 preset 旧项目不迁移、不改行为。
-- **skill 打包与安装位置**：kit 内嵌 `skills/init-project/` 与 `commands/init-project.md`；`skills install` 默认 `--scope global --agent all`：`~/.claude/skills/init-project/` + `~/.claude/commands/init-project.md` 与 `~/.agents/skills/init-project/`，workspace 安装写入项目根的对应目录；清单管理且只更新 kit 拥有的文件。
+- **skill 打包与安装位置**：kit 内嵌 `skills/init-project/` 与 `commands/init-project.md`；`skills install` 默认 `--scope workspace --agent all`：写入项目根的 `.claude/skills/init-project/` + `.claude/commands/init-project.md` 与 `.agents/skills/init-project/`；显式 `--scope global` 才安装到 `$HOME` 的对应目录；清单管理且只更新 kit 拥有的文件。
 - **文档覆盖语义**：`docs render` 默认跳过已存在文件（不覆盖、不删除）；只有显式 `--force` 覆盖受管渲染输出，并可清理已知未激活包文件；`project new` 初始创建写完成态文档但保留预置蓝图/ADR。
 - **规则大小预算**：`AGENTS.md` ≤ 12 KiB，核心 `coding.md` ≤ 12 KiB、`engineering.md` ≤ 8 KiB、`adr.md` ≤ 4 KiB，单包 ≤ 8 KiB，核心合计 ≤ 24 KiB，激活规则合计 ≤ 48 KiB；跨任务通用约束提升到核心。
 

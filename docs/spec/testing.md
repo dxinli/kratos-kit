@@ -53,7 +53,7 @@ golden 清单在比较完整内容之外，必须对渲染后的项目树与文�
 - preset/blueprint 编排：蓝图校验失败在任何写入前失败；编排步骤中途失败（模拟组件安装/buf/wire 失败）后已完成步骤与元数据一致、失败步骤回滚、`--resume` 续跑剩余步骤；`docs render` 不覆盖消费者文档、`--force` 才覆盖。
 - 消费者自写文档（如 `docs/spec/data-model.md`）存在时，`app list --check` 与 `gen *`/`component add` 不受影响；`docs check --adr` 只检查带 frontmatter 的 ADR 并跳过自由格式文档与 `_template.md`。
 - 元数据兼容：无 preset 的旧 `schema = 1` 项目所有既有命令通过；preset 来源 round-trip；`project new --preset --blueprint` 的 preset 来源写入元数据且外部源文件未进入项目。
-- 真实端到端验收（不伪造工具）：使用真实内建 layout + default preset + 多应用蓝图（service/admin/interface、依赖、postgres/sqlc/rocketmq/redis/grpc-client/client-contract、前端、外部系统、数据所有权、ADR 引用）生成项目，按约定流程执行 `go mod download`、`go build ./...`、`go vet ./...`、`go test ./...` / `make build` / `make test`、`app list --check --json`、`docs check --adr --json`、`docs render --dry-run --json` 与 `--force` 确定性、`skills install --scope workspace --dry-run --json`；`make gen`/`make lint` 在工具链/客户端依赖可用时执行并如实记录环境限制。
+- 真实端到端验收（不伪造工具）：使用真实内建 layout + default preset + 多应用蓝图（service/admin/interface、依赖、postgres/sqlc/rocketmq/redis/grpc-client/client-contract、前端、外部系统、数据所有权、ADR 引用）生成项目，按约定流程执行 `go mod download`、`go build ./...`、`go vet ./...`、`go test ./...` / `make build` / `make test`、`app list --check --json`、`docs check --adr --json`、`docs render --dry-run --json` 与 `--force` 确定性、`skills install --dry-run --json`；`make gen`/`make lint` 在工具链/客户端依赖可用时执行并如实记录环境限制。
 - skill 安装：global/workspace 安装写 kit 资产、重装只更新清单内文件、不触碰项目文档与元数据。
 - 单一最高测试接缝：复用根命令执行接缝（`executeWith`，注入 fake ToolRunner/Catalog）在临时目录驱动各命令；不新增 preset/blueprint/docgen 包级测试接缝，行为通过命令输出与生成树断言。
 - sqlc 依赖：单元测试用 fixture `models.go`；需要 sqlc 的集成测试在 sqlc 缺失时跳过。

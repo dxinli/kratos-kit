@@ -25,15 +25,15 @@ type options struct {
 
 // NewCommand returns the kratos-kit skills install command.
 func NewCommand() *cobra.Command {
-	opts := options{scope: skill.ScopeGlobal, agent: skill.AgentAll}
+	opts := options{scope: skill.ScopeWorkspace, agent: skill.AgentAll}
 	cmd := &cobra.Command{
 		Use:   "install",
 		Short: "Install the init-project skill and /init-project command",
 		Long: `Install the kit-owned init-project skill assets into an agent root.
 
-Scopes: --scope global (default) installs under $HOME and works before a
-project exists; --scope workspace installs under the nearest project root
-(kratos-kit.toml or go.mod found upward) or an explicit --dir <workspace-root>.
+Scopes: --scope workspace (default) installs under the nearest project root
+(kratos-kit.toml or go.mod found upward) or an explicit --dir <workspace-root>;
+--scope global installs under $HOME and works before a project exists.
 
 Agents: --agent all (default) installs both targets; claude installs
 <root>/.claude/skills/init-project/ (SKILL.md and references) plus
@@ -54,9 +54,9 @@ directories, manifests or files. --json prints the stable result object
 {"ok":false,"error":{code,message,details?}} object on failure, and exits
 non-zero.`,
 		Example: `  kratos-kit skills install --dry-run
+  kratos-kit skills install --agent agents --json
   kratos-kit skills install --scope global --agent all --json
-  kratos-kit skills install --scope workspace --dir . --agent agents
-  kratos-kit skills install --scope workspace --agent claude --force --json`,
+  kratos-kit skills install --scope workspace --dir . --agent claude --force --json`,
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			// Runtime errors are single-line; only usage errors print usage.
@@ -85,7 +85,7 @@ non-zero.`,
 			return nil
 		},
 	}
-	cmd.Flags().StringVar(&opts.scope, "scope", skill.ScopeGlobal, "install scope: global ($HOME) or workspace (project root or --dir)")
+	cmd.Flags().StringVar(&opts.scope, "scope", skill.ScopeWorkspace, "install scope: workspace (project root or --dir, default) or global ($HOME)")
 	cmd.Flags().StringVar(&opts.agent, "agent", skill.AgentAll, "agent target: claude, agents or all")
 	cmd.Flags().StringVar(&opts.dir, "dir", "", "workspace root for --scope workspace (default: nearest kratos-kit.toml or go.mod upward)")
 	cmd.Flags().BoolVar(&opts.force, "force", false, "claim and overwrite existing unmanaged target files")

@@ -119,7 +119,7 @@ blueprint 是消费者拥有的可选声明文件，默认位于项目根 `bluep
 
 ## 8. skill 与 agent 入口
 
-- 安装随 kit 发布的 skill 资产：`kratos-kit skills install [--scope global|workspace] [--agent claude|agents|all] --json`（可加 `--dry-run`）；安装只写清单拥有的 `.claude/` / `.agents/` 资产，不修改 `kratos-kit.toml`、`docs/` 或 `AGENTS.md`。
+- 安装随 kit 发布的 skill 资产：`kratos-kit skills install [--scope workspace|global] [--agent claude|agents|all] --json`（可加 `--dry-run`）；默认 `--scope workspace` 安装到项目根，`--scope global` 安装到 `$HOME`；安装只写清单拥有的 `.claude/` / `.agents/` 资产，不修改 `kratos-kit.toml`、`docs/` 或 `AGENTS.md`。
 - 支持 skill 的宿主可用 `/init-project` 或自然语言触发完整流程：查询选项 → 分轮访谈 → 确认 ADR → 组装并校验蓝图 → dry-run 确认 → 执行生成 → 校验交付。
 - 没有 skill 宿主的 agent 直接读取渲染后的 `AGENTS.md` 核心路由、规则索引 `docs/agents/rules/README.md` 与 `kratos-kit --help` / 各命令 `--json` 输出走同一流程；`kratos-kit project new --help`、`preset`、`blueprint`、`docs`、`skills` 命令的 `--help` 给出完整参数与示例。
 - skill/agent 不直接写 `kratos-kit.toml`、应用目录、组件装配、生成代码或受管文档；所有结构写入都经 kit 命令。

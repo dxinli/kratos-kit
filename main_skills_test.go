@@ -340,6 +340,9 @@ func TestSkillsInstallErrorsAreUnifiedJSON(t *testing.T) {
 func TestSkillsInstallHumanOutputAndDryRun(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("HOME", home)
+	ws := t.TempDir()
+	writeMainFixture(t, ws, "go.mod", "module example.com/ws\n\ngo 1.27.4\n")
+	t.Chdir(ws)
 
 	stdout, stderr, code := runSkillsAt(t, "install", "--dry-run")
 	if code != 0 {
@@ -353,7 +356,14 @@ func TestSkillsInstallHumanOutputAndDryRun(t *testing.T) {
 			t.Errorf("dry-run output lacks %q:\n%s", needle, stdout)
 		}
 	}
-	entries, err := os.ReadDir(home)
+	entries, err := os.ReadDir(ws)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(entries) != 1 || entries[0].Name() != "go.mod" {
+		t.Errorf("dry-run created entries in workspace: %v", entries)
+	}
+	entries, err = os.ReadDir(home)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -370,6 +380,12 @@ func TestSkillsInstallHumanOutputAndDryRun(t *testing.T) {
 			t.Errorf("human output lacks %q:\n%s", needle, stdout)
 		}
 	}
+	if _, err := os.Stat(filepath.Join(ws, ".claude", "skills", "init-project", "SKILL.md")); err != nil {
+		t.Errorf("default install did not write workspace asset: %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(home, ".claude")); !os.IsNotExist(err) {
+		t.Errorf("default install wrote into HOME: %v", err)
+	}
 	stdout, _, code = runSkillsAt(t, "install", "--agent", "claude")
 	if code != 0 {
 		t.Fatalf("second human install exit = %d", code)
@@ -383,7 +399,7 @@ func TestSkillsInstallIsIdempotentUpdatesOwnedAndRemovesStale(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("HOME", home)
 
-	_, stderr, code := runSkillsAt(t, "install", "--agent", "claude", "--json")
+	_, stderr, code := runSkillsAt(t, "install", "--scope", "global", "--agent", "claude", "--json")
 	if code != 0 {
 		t.Fatalf("initial install exit = %d; stderr:\n%s", code, stderr)
 	}
@@ -393,7 +409,7 @@ func TestSkillsInstallIsIdempotentUpdatesOwnedAndRemovesStale(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	stdout, _, code := runSkillsAt(t, "install", "--agent", "claude", "--json")
+	stdout, _, code := runSkillsAt(t, "install", "--scope", "global", "--agent", "claude", "--json")
 	if code != 0 {
 		t.Fatalf("second install exit = %d", code)
 	}
@@ -423,7 +439,7 @@ func TestSkillsInstallIsIdempotentUpdatesOwnedAndRemovesStale(t *testing.T) {
 	if err := os.WriteFile(customPath, []byte("my notes\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	stdout, _, code = runSkillsAt(t, "install", "--agent", "claude", "--json")
+	stdout, _, code = runSkillsAt(t, "install", "--scope", "global", "--agent", "claude", "--json")
 	if code != 0 {
 		t.Fatalf("update install exit = %d", code)
 	}
@@ -472,7 +488,7 @@ func TestSkillsInstallIsIdempotentUpdatesOwnedAndRemovesStale(t *testing.T) {
 	if err := os.WriteFile(stalePath, []byte("old asset\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	stdout, _, code = runSkillsAt(t, "install", "--agent", "claude", "--json")
+	stdout, _, code = runSkillsAt(t, "install", "--scope", "global", "--agent", "claude", "--json")
 	if code != 0 {
 		t.Fatalf("stale-removal install exit = %d", code)
 	}
@@ -507,7 +523,7 @@ func TestSkillsInstallConflictForceAndDryRunPlan(t *testing.T) {
 	conflictPath := filepath.Join(home, ".claude", "skills", "init-project", "references", "commands.md")
 	writeMainFixture(t, home, ".claude/skills/init-project/references/commands.md", "consumer notes\n")
 
-	stdout, stderr, code := runSkillsAt(t, "install", "--agent", "claude", "--json")
+	stdout, stderr, code := runSkillsAt(t, "install", "--scope", "global", "--agent", "claude", "--json")
 	if code == 0 {
 		t.Fatalf("conflicting install exit = 0; stdout:\n%s", stdout)
 	}
@@ -533,7 +549,7 @@ func TestSkillsInstallConflictForceAndDryRunPlan(t *testing.T) {
 
 	// Empty unowned target files are claimed without --force.
 	writeMainFixture(t, home, ".claude/commands/init-project.md", "")
-	stdout, _, code = runSkillsAt(t, "install", "--agent", "claude", "--force", "--json")
+	stdout, _, code = runSkillsAt(t, "install", "--scope", "global", "--agent", "claude", "--force", "--json")
 	if code != 0 {
 		t.Fatalf("force install exit = %d; stdout:\n%s", code, stdout)
 	}
@@ -565,7 +581,7 @@ func TestSkillsInstallConflictForceAndDryRunPlan(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	stdout, _, code = runSkillsAt(t, "install", "--agent", "claude", "--dry-run", "--json")
+	stdout, _, code = runSkillsAt(t, "install", "--scope", "global", "--agent", "claude", "--dry-run", "--json")
 	if code != 0 {
 		t.Fatalf("dry-run update exit = %d; stdout:\n%s", code, stdout)
 	}
@@ -595,7 +611,7 @@ func TestSkillsInstallEmptyUnownedFileClaimed(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("HOME", home)
 	writeMainFixture(t, home, ".claude/skills/init-project/SKILL.md", "")
-	stdout, stderr, code := runSkillsAt(t, "install", "--agent", "claude", "--json")
+	stdout, stderr, code := runSkillsAt(t, "install", "--scope", "global", "--agent", "claude", "--json")
 	if code != 0 {
 		t.Fatalf("empty file install exit = %d; stderr:\n%s\nstdout:\n%s", code, stderr, stdout)
 	}
@@ -615,7 +631,7 @@ func TestSkillsInstallRejectsInvalidManifest(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("HOME", home)
 	writeMainFixture(t, home, ".claude/.kratos-kit-manifest.json", "{not json")
-	stdout, stderr, code := runSkillsAt(t, "install", "--agent", "claude", "--json")
+	stdout, stderr, code := runSkillsAt(t, "install", "--scope", "global", "--agent", "claude", "--json")
 	if code == 0 {
 		t.Fatalf("invalid manifest exit = 0; stdout:\n%s", stdout)
 	}
@@ -634,7 +650,7 @@ func TestSkillsInstallRejectsInvalidManifest(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(home, ".claude", ".kratos-kit-manifest.json"), []byte(unsafe), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	stdout, _, code = runSkillsAt(t, "install", "--agent", "claude", "--json")
+	stdout, _, code = runSkillsAt(t, "install", "--scope", "global", "--agent", "claude", "--json")
 	if code == 0 {
 		t.Fatalf("unsafe manifest exit = 0; stdout:\n%s", stdout)
 	}
@@ -701,7 +717,7 @@ func TestSkillsInstallRollsBackOnWriteFailure(t *testing.T) {
 	}
 	t.Cleanup(func() { _ = os.Chmod(refsDir, 0o755) })
 
-	stdout, stderr, code := runSkillsAt(t, "install", "--agent", "claude", "--json")
+	stdout, stderr, code := runSkillsAt(t, "install", "--scope", "global", "--agent", "claude", "--json")
 	if code == 0 {
 		t.Fatalf("install into read-only directory exit = 0; stdout:\n%s", stdout)
 	}
@@ -1093,7 +1109,7 @@ func TestRenderedAgentsRoutesFallbackWorkflow(t *testing.T) {
 	rendered := readMainFile(t, filepath.Join(target, "AGENTS.md"))
 	tokens := []string{
 		".agents/skills/init-project/SKILL.md",
-		"kratos-kit skills install --scope workspace --agent agents",
+		"kratos-kit skills install --agent agents",
 		"kratos-kit --help",
 		"kratos-kit preset list --json",
 		"kratos-kit preset show <ref> --json",

@@ -77,7 +77,7 @@ type agentPlan struct {
 // AGENTS.md; only files under the selected .claude/.agents roots.
 func Install(opts Options) (*Result, error) {
 	if opts.Scope == "" {
-		opts.Scope = ScopeGlobal
+		opts.Scope = ScopeWorkspace
 	}
 	if opts.Agent == "" {
 		opts.Agent = AgentAll

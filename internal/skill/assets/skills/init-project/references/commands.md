@@ -10,7 +10,7 @@
 kratos-kit skills install [--scope global|workspace] [--agent claude|agents|all] [--dir <workspace-root>] [--force] [--dry-run] [--json]
 ```
 
-- `--scope` 默认 `global`（在项目创建前也可用，根为 `$HOME`）；`workspace` 需要项目根（向上最近的 `kratos-kit.toml` 或 `go.mod`，或用 `--dir <workspace-root>` 显式指定），找不到报 `project_root_not_found`。
+- `--scope` 默认 `workspace`（安装到项目根，避免侵入全局目录）；`workspace` 需要项目根（向上最近的 `kratos-kit.toml` 或 `go.mod`，或用 `--dir <workspace-root>` 显式指定），找不到报 `project_root_not_found`；`global` 安装到 `$HOME`，在项目创建前也可用。
 - `--agent` 默认 `all`：`claude` 安装 `<root>/.claude/skills/init-project/` 与 `<root>/.claude/commands/init-project.md`；`agents`（通用回退）安装 `<root>/.agents/skills/init-project/`（SKILL.md 与 references）；`all` 两者都装。
 - 每个 agent 根维护 `.kratos-kit-manifest.json`（如 `.claude/.kratos-kit-manifest.json`、`.agents/.kratos-kit-manifest.json`），记录 kit 拥有的相对路径与 `sha256:` 内容哈希；重装幂等，只更新/清理清单内 kit 资产，不触碰同目录用户文件。
 - 目标文件存在、未被清单拥有且非空时报 `install_conflict`；询问用户后才可用 `--force` 声明/覆盖。
@@ -130,4 +130,4 @@ kratos-kit docs check --adr --json --adr-dir <target>/docs/adr
 7. 校验：`kratos-kit app list --check --json`；有 ADR 时 `kratos-kit docs check --adr --json`；可选构建/生成先征得用户同意。
 8. 需要刷新文档时（仅在用户明确要求后）：`kratos-kit docs render --dry-run --json` 预览，再 `kratos-kit docs render --json`；不要在未获明确同意时使用 `--force`。
 
-安装指引：`kratos-kit skills install --scope global --agent all --json` 可把 `SKILL.md`、references 与 `/init-project` 命令安装到 `$HOME/.claude` 与 `$HOME/.agents`；项目内使用 `--scope workspace --agent agents --json`（或 `--dir <workspace-root>`）安装到 `<root>/.agents/skills/init-project/`。已渲染项目的 `AGENTS.md` 指向 `.agents/skills/init-project/SKILL.md`（存在时）以及 `kratos-kit --help` / 各命令 `--json`。
+安装指引：项目内默认 `kratos-kit skills install --agent agents --json`（或 `--scope workspace --agent all --json`）会把 skill 安装到项目根的 `.claude/` 与 `.agents/`；需要安装到 `$HOME` 时显式使用 `kratos-kit skills install --scope global --agent all --json`。已渲染项目的 `AGENTS.md` 指向 `.agents/skills/init-project/SKILL.md`（存在时）以及 `kratos-kit --help` / 各命令 `--json`。

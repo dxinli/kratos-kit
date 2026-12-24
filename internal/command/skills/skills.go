@@ -18,8 +18,9 @@ Claude Code /init-project slash command. Installations are non-interactive,
 idempotent and manifest-owned: only files recorded in the per-agent
 .kratos-kit-manifest.json are created, updated or removed.`,
 		Example: `  kratos-kit skills install --dry-run
+  kratos-kit skills install --agent agents --json
   kratos-kit skills install --scope global --agent all --json
-  kratos-kit skills install --scope workspace --dir . --agent agents`,
+  kratos-kit skills install --dir . --agent claude`,
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			return cmd.Help()

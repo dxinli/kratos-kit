@@ -103,6 +103,6 @@ kratos-kit gen api <app> \
 17. `project new --preset default --blueprint blueprint.toml`（service/admin/interface、依赖、组件、前端、外部系统、数据所有权）生成骨架、应用、组件、元数据与完成态文档（Mermaid 架构图）；`--dry-run` 不写；`minimal` 只生成骨架与核心规则；失败按步骤回滚并可 `--resume`。
 18. 生成项目文档不含 preset/规则包源、模板槽位、条件规则原文、未激活规则包或生产视角内容；`AGENTS.md` 只路由核心规则并静态指向规则索引，`docs/agents/rules/README.md` 只列当前激活规则包与任务路由（组件/层/preset extra_packs 激活）。
 19. `docs render` 默认不覆盖已有文档，`--force` 才覆盖受管渲染输出；`app new` / `component add` / `gen *` 不触碰 `docs/`；消费者自写文档不影响任何 kit 命令；`docs check --adr` 只检查带 frontmatter 的 ADR 并跳过自由格式文档。
-20. `skills install` 支持 global/workspace 与 claude/agents 目标，只更新清单内 kit 资产；skill 流程通过非交互 JSON 命令完成访谈→ADR→blueprint→dry-run→生成→校验，不直接写元数据或生成结构。
+20. `skills install` 支持 workspace（默认，项目根）/global 与 claude/agents 目标，只更新清单内 kit 资产；skill 流程通过非交互 JSON 命令完成访谈→ADR→blueprint→dry-run→生成→校验，不直接写元数据或生成结构。
 21. 旧 `schema = 1` 项目（无 preset、外部 `--layout`）升级 kit 后所有既有命令与元数据解析不变；显式 `docs render --preset` 才记录 preset 来源并渲染文档。
 22. `app component add <interface-app> client-contract`：写入 `buf.gen.client.yaml`、`clients/packages/types/package.json`、`pnpm-lock.yaml`、`script/gen.d/client-contract.sh`、`script/setup.d/client-contract.sh` 与 `mise.toml` 的 `protoc-gen-openapi` 工具；`make gen` 的组件阶段按 `app/interface/*` 生成 TS/OpenAPI；layout 不含 `buf.gen.client.yaml`、`clients/packages/types`、`mise.toml` 客户端生成器、sqlc/goose 生成命令或 `migrations/` 发现逻辑；compose/env/gen/setup 贡献均由组件安装生成。
