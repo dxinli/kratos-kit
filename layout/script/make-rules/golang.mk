@@ -17,8 +17,9 @@ GO_FILES := $(shell find $(ROOT_DIR) -type f -name '*.go' \
 	-not -path '*/vendor/*' -not -path '*/.git/*' \
 	-not -path '$(ROOT_DIR)/.tmp/*' -not -path '$(OUTPUT_DIR)/*')
 NON_APP_GO_FILES := $(filter-out $(ROOT_DIR)/app/%,$(GO_FILES))
-# app 之外的包：根 test/vet 继续覆盖它们；骨架期尚未生成 api/ 时跳过。
-REPO_PKGS := $(if $(wildcard $(ROOT_DIR)/api),./api/...) ./pkg/...
+# app 之外的包：根 test/vet 继续覆盖它们；api/ 存在 Go 文件时纳入。
+API_GO_FILES := $(shell find $(ROOT_DIR)/api -type f -name '*.go' -print -quit 2>/dev/null)
+REPO_PKGS := $(if $(API_GO_FILES),./api/...) ./pkg/...
 
 # 先全量编译，保证 _output 里没有漏掉某个包。
 go.build.verify:
@@ -90,7 +91,7 @@ go.run.%:
 		APP="$*" APP_DIR="$(call APP_DIR_FOR,$*)" UNITS="$(UNITS)" \
 		bash $(ROOT_DIR)/script/deploy.sh run
 
-# app/*/bin 是历史上入库的骨架产物，不能在这里删；构建产物已统一到 _output。
+# 构建产物统一落在 _output；只清理构建产物，不删除源码目录中的其他文件。
 go.clean:
 	@echo "===========> Cleaning build output"
 	@-rm -rf $(OUTPUT_DIR)

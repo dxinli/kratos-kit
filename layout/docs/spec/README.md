@@ -4,7 +4,7 @@
 规范性“必须/禁止/数值策略”的唯一正文在 [`docs/agents/rules/`](../agents/rules/)；决策历史在
 [`docs/adr/`](../adr/)；代码、Makefile、buf 配置、proto、`go.mod`、`mise.toml` 等是最终事实源。
 
-设计文档：[`architecture.md`](./architecture.md)（架构、目录、请求链路、契约生成、配置、部署）与
+设计文档：[`architecture.md`](./architecture.md)（架构、目录、请求链路、契约生成、配置、数据、部署）与
 [`project-management.md`](./project-management.md)（协作流程、工具链、环境文件、生成物与元数据、质量门禁、文档维护）。
 写法、阅读顺序与变更顺序见 [`AGENTS.md`](../../AGENTS.md)。
 

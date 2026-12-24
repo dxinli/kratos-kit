@@ -33,7 +33,7 @@ gen.components:
 		ROOT_DIR="$(ROOT_DIR)" GO="$(GO)" bash "$$f" "$(ROOT_DIR)"; \
 	done
 
-# wire 的注入图有两代布局：试点单元在 cmd/wire.go，其余在 internal/wire/wire.go。
+# wire 在应用内查找 wire.go：兼容 cmd/wire.go 与 internal/wire/wire.go 两种布局。
 gen.wire:
 	@set -e; for d in $(APP_DIRS); do \
 		d=$${d%/}; \

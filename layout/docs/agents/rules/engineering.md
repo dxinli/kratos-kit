@@ -1,6 +1,6 @@
 # 工程与协作约束
 
-本文件是 Makefile、工具链、CI、环境文件与协作约束的唯一正文；条目编号稳定，供评审与 agent 引用。协作约定（COLLAB-*）为初始默认约定，可由消费者按项目实际调整；调整后仍以本文件为唯一事实源。设计背景与工具链全貌见
+本文件是 Makefile、工具链、CI、环境文件与协作约束的唯一正文；条目编号稳定，供评审与 agent 引用。协作约定（COLLAB-*）为初始默认约定，可由项目按实际情况调整；调整后仍以本文件为唯一事实源。设计背景与工具链全貌见
 [`docs/spec/project-management.md`](../../spec/project-management.md) 与 `docs/adr/`。
 
 ## 1 Makefile 构建约束

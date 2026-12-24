@@ -56,7 +56,7 @@ Kratos 把应用分为五种 layer，应用按 `app/<layer>/<name>` 组织；项
 - 文档渲染：`kratos-kit docs render`（默认跳过已有文件；`--force` 覆盖受管输出；`--dry-run` 仅输出计划）。
 - 没有专用 skill 的 agent：先读 `.agents/skills/init-project/SKILL.md`（如已安装；`kratos-kit skills install --scope workspace --agent agents` 或 `--scope global --agent all` 安装），或用 `kratos-kit --help` 与各命令的 `--json` 输出发现同一流程：
   1. 查询选项：`kratos-kit preset list --json` → `kratos-kit preset show <ref> --json` → `kratos-kit app component list --json`。
-  2. 与用户分轮访谈并给出默认值（选项来自 kit 输出，不编造决策）；按 `docs/agents/rules/adr.md` 起草 ADR，经用户明确确认后写入 `docs/adr/`，再组装消费者拥有的 `blueprint.toml`。
+  2. 与用户分轮访谈并给出默认值（选项来自 kit 输出，不编造决策）；按 `docs/agents/rules/adr.md` 起草 ADR，经用户明确确认后写入 `docs/adr/`，再组装本项目的 `blueprint.toml`。
   3. 校验与预览：`kratos-kit blueprint validate blueprint.toml --adr-dir docs/adr --json` → `kratos-kit blueprint plan blueprint.toml --json` → `kratos-kit project new <dir> --module <module> --name <name> --preset <ref> --blueprint blueprint.toml --dry-run --json`；展示计划并获得确认。
   4. 执行：`kratos-kit project new <dir> --module <module> --name <name> --preset <ref> --blueprint blueprint.toml --json`；失败时按错误提示使用相同输入与 `--resume` 继续。
   5. 校验与交付：`kratos-kit app list --check --json`；有 ADR 时 `kratos-kit docs check --adr --json`；需要刷新文档时显式运行 `kratos-kit docs render --json`（默认跳过已有文件，仅在用户明确要求时用 `--force`）。

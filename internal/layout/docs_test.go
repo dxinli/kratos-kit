@@ -1,6 +1,7 @@
 package layout
 
 import (
+	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
@@ -66,5 +67,47 @@ func TestLayoutCoreDocsArePresetAndComponentIndependent(t *testing.T) {
 		if strings.Contains(string(agents), pack) {
 			t.Errorf("layout AGENTS.md names capability pack %q", pack)
 		}
+	}
+}
+
+// TestLayoutCarriesNoProducerOnlyContentOrMissingFinalNewline guards the
+// project skeleton as shipped to consumers: no kit-side history, internal
+// paths, component-catalog wording or default-stack specifics, and every text
+// file ends with a newline.
+func TestLayoutCarriesNoProducerOnlyContentOrMissingFinalNewline(t *testing.T) {
+	root := filepath.Join("..", "..", "layout")
+	forbidden := []string{
+		"internal/versions", "go generate ./internal/layout", "内建 layout 快照",
+		"骨架期", "历史上入库", "试点单元", "两代布局", "真 PG", "ADR-0021",
+		"组件目录", "内建或指定 layout", "尚未生成", "消费者",
+	}
+	err := filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		if d.IsDir() {
+			return nil
+		}
+		rel, err := filepath.Rel(root, path)
+		if err != nil {
+			return err
+		}
+		data, err := os.ReadFile(path)
+		if err != nil {
+			return err
+		}
+		if len(data) > 0 && data[len(data)-1] != '\n' {
+			t.Errorf("%s lacks a trailing newline", filepath.ToSlash(rel))
+		}
+		text := string(data)
+		for _, needle := range forbidden {
+			if strings.Contains(text, needle) {
+				t.Errorf("%s contains producer-only content %q", filepath.ToSlash(rel), needle)
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
 	}
 }

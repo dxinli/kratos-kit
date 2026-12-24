@@ -912,6 +912,7 @@ func TestDocsRenderMinimalProjectHasNoInactivePackContent(t *testing.T) {
 		"sqlc", "postgres", "PostgreSQL", "redis", "RocketMQ", "rocketmq", "grpc-client", "client-contract", "outbox",
 		"kratos-kit:", "docs/agents/rules/packs/", "API-auth-", "API-idem-", "API-page-", "API-lim-", "API-open-",
 		"DATA-", "MQ-", "IFACE-", "POLICY-", "若安装", "如果安装", "按需",
+		"Node", "pnpm", "package.json", "OpenAPI", "组件目录", "客户端契约组件",
 	)
 	if _, err := os.Stat(filepath.Join(target, "docs/agents/rules/packs")); !os.IsNotExist(err) {
 		t.Errorf("minimal project has pack directory: %v", err)

@@ -12,7 +12,7 @@
 
 ### 1.2 依赖方向
 
-适用范围：本节导入白名单只约束项目内手写代码与项目内包（含子包）；组件装配缝与生成物（`wire_gen.go`、`*.pb.go`）的 import 不受限。项目内依赖方向由 `make lint` 检查（`script/boundary-check.sh`；`pkg→app` 由 `depguard`）。
+适用范围：本节导入白名单只约束项目内手写代码与项目内包（含子包）；组件装配缝与生成物（`wire_gen.go`、`*.pb.go`）的 import 不受限。项目内依赖方向由 `make lint` 检查（`script/boundary-check.sh`；`pkg→app` 与 `app→tools` 由 `depguard`）。
 
 - **ARCH-dep-01**：`cmd` 只可 import `conf`、各层 `ProviderSet`、`observability`；不得承载业务规则或具体查询。
 - **ARCH-dep-02**：`server` 只可 import 本服务 `api` 生成代码、`service`、`conf`、`observability`、`pkg`。

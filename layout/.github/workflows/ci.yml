@@ -43,5 +43,5 @@ jobs:
         with:
           go-version-file: go.mod
           cache: true
-      - name: 真 PG 集成测试
+      - name: 集成测试
         run: make test-integration
