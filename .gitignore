@@ -1,2 +1,8 @@
 # Local scratch notes and manual test records.
 docs/.scratch/
+
+# Go build / test outputs
+/kratos-kit
+/_output/
+*.test
+*.out
